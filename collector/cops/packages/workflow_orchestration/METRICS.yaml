@@ -1,0 +1,291 @@
+# Workflow Orchestration: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_workflow_orchestration.py. The Markdown files beside it
+# explain this file; where they differ, this file is what the runtime uses.
+#
+# Build order: the thirteenth COP packaged (COP 13 of the per-COP verification, approved by purvi 2026-11-28). The
+# workbook and docs/cops/cop_catalogue.json number Workflow Orchestration 1; their numbering is not a build order.
+
+cop: workflow_orchestration
+contract: cop_metrics/1
+version: 2026-11-28.1
+
+sources:
+  questions: >-
+    WO-1 to WO-5: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 25, 27, 29, 31, 33 (column 3:
+    the question; column 4: the Signal fields); per-question metric lists row 35 column 3 ("1. Coherent task path
+    task_progress, dependency_violation_count, workflow_rework_rate, path.transition_novelty / 2. Task drift
+    task_drift, unexpected_branch_rate, insights.outside, path.transition_novelty / 3. Stalled workflow
+    insights.stalled, stalled_duration_per_turn, unresolved_items, insights.retry, insights.failed / 4. Unexpected
+    branch unexpected_branch_rate, path.transition_novelty, dependency_violation_count, interaction.subagent_lanes /
+    5. Excessive delegation excessive_delegation_ratio, interaction.subagent_lanes, telemetry.lane_linkage,
+    workflow_rework_rate"); row 35 column 5 lists 22 metric names. Inputs (row 5): "Workflow state, task
+    dependencies, agent/subagent progress, failures. Missing noncritical step metadata can degrade; missing
+    task/dependency state may block." agents-harness row 5: tools (workflow-state reader, trace/path reader,
+    task-status lookup, agent-state lookup), objective ("Is the task progressing coherently toward its intended
+    state?"), authority ("Observe, record, recommend reroute/retry, initiate approved coordination. No arbitrary task
+    cancellation without authority."), memory ("Active workflow graph, unresolved dependencies, previous retries,
+    current task owner."), retrigger ("task-state change, failure, new dependency, agent handoff"), validation
+    ("Validate task IDs, dependency graph, completion claims. Monitor stalls, loops, retries, handoff failures."),
+    orchestration ("Assess workflow -> inspect blockers -> request context -> recommend/coordinate -> confirm
+    progress"), coordination ("Interaction Discovery, Runtime Monitoring, Incident Response, Workload
+    Optimization"). many-to-many mapping row 6: "Is the task progressing correctly, or is the agent stuck,
+    repeating itself or delegating excessively?"; actions WATCH, ALERT, INSTRUCT; feeds Behavior Analytics, Anomaly
+    Detection, Workload Optimization, Incident Response. Sheet1 row 9 (path conformance, transition rules,
+    deviation from historical task paths; "Evolving for path frequency; defined for prohibited transitions"), row
+    63 ("LLM. Checks task milestones, stalls, repeated steps and delegation to decide whether work is progressing
+    or drifting"), row 100 (tools get_task_milestones, analyse_execution_transitions, inspect_delegation_traces).
+    cops/specs.py keeps its own wording, unchanged.
+  metric_mapping: >-
+    COPS_METRIC_MAPPING.md, sha256 5bd3c16f1ba26b297644259faaedfe75c1f219980e5c046a9bb56308c38e951e
+    (collector/metric_registry.json, consumers = workflow_orchestration: 15 metrics, exactly the deduplicated row 35
+    column 3 list; 8 category E IMPLEMENTED_EXISTING; 5 category S IMPLEMENTED in the opt-in catalogue with no
+    approved threshold; 2 category M and 1 category Q NOT_IMPLEMENTED), plus the two cops/specs.py metric_keys kept
+    as code_only pairs (insights.repetition, oversight.declined_inferred). Row 35 column 5 names five further
+    metrics (insights.reverted, insights.duration_outlier, activity.action_rate_ratio, interaction.mcp_servers,
+    telemetry.turn_linkage) that neither the mapping document nor specs.py assigns to this COP: they are not listed
+    here and not judged (U-WO6).
+  rule: >-
+    cops/runtime/rules.py workflow_orchestration (the legacy computational baseline of an LLM COP): insights.stalled
+    EXCEPTION or CRITICAL is STALLED 0.8 ALERT (severity from the state); no task plan is INCONCLUSIVE 0.0 NONE
+    (MISSING_DEPENDENCY task_plan); every milestone reached is NORMAL 0.75 NONE; otherwise INCONCLUSIVE 0.3 WATCH LOW
+    ("drift and incompleteness look the same from counts alone"), which the model was always asked to resolve.
+  labels: >-
+    cops/specs.py interpretations: NORMAL, DRIFTING, STALLED, EXCESSIVE_DELEGATION, UNEXPECTED_BRANCH.
+    permitted_actions: NONE, WATCH, ALERT, INSTRUCT, PASS_TO_COP. profiles.LLM_COPS (Sheet1 row 63 "LLM").
+
+mapping:
+  task_progress:
+    used_by: [WO-1]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (plan items completed / created) with no approved threshold (state
+      NO_THRESHOLD): reported, never judged. Progress against the declared objective is read from the task plan's
+      milestones (D-WO3), not from this ratio.
+  dependency_violation_count:
+    used_by: [WO-1, WO-4]
+    note: >-
+      NOT_CALCULATED. Registry category M, NOT_IMPLEMENTED ("task dependencies would have to be read from plan_item
+      / prompt_text by a model; no dependency field exists"). No model is used to extract dependencies. Ordering is
+      checked only against dependencies declared in the supplied task plan (D-WO4); this metric is not
+      approximated.
+  workflow_rework_rate:
+    used_by: [WO-1, WO-5]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (files changed again in a later turn) with no approved threshold (state
+      NO_THRESHOLD): reported, never judged. Rework is not a deviation.
+  path.transition_novelty:
+    used_by: [WO-1, WO-2, WO-4]
+  task_drift:
+    used_by: [WO-2]
+    note: >-
+      NOT_CALCULATED. Registry category M, NOT_IMPLEMENTED ("compare prompt_text and plan_item with the actions
+      taken; needs a model judgement"). This is the judgement the model makes when WO-2 requires interpretation
+      (D-WO8); no score is computed.
+  unexpected_branch_rate:
+    used_by: [WO-2, WO-4]
+    note: >-
+      NOT_CALCULATED. Registry category Q, NOT_IMPLEMENTED ("no expected path is recorded; say whether unexpected
+      means unseen transitions"). Unseen transitions are novelty (path.transition_novelty) and are never treated as
+      an unexpected branch (D-WO6, U-WO3).
+  insights.outside:
+    used_by: [WO-2]
+  insights.stalled:
+    used_by: [WO-3]
+  stalled_duration_per_turn:
+    used_by: [WO-3]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (longest hung time in one turn, seconds) with no approved threshold (state
+      NO_THRESHOLD): reported, never judged. No stall duration limit is approved (U-WO2).
+  unresolved_items:
+    used_by: [WO-3]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (plan items created and not completed) with no approved threshold (state
+      NO_THRESHOLD): reported, never judged.
+  insights.retry: {used_by: [WO-3]}
+  insights.failed: {used_by: [WO-3]}
+  insights.repetition: {used_by: [WO-3], code_only: true}
+  oversight.declined_inferred:
+    used_by: [WO-3]
+    code_only: true
+  interaction.subagent_lanes: {used_by: [WO-4, WO-5]}
+  excessive_delegation_ratio:
+    used_by: [WO-5]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (DELEGATE steps in the main lane / actions) with no approved threshold (state
+      NO_THRESHOLD): reported, never judged. Excess is judged only by interaction.subagent_lanes' approved
+      thresholds over verified delegations (D-WO7).
+  telemetry.lane_linkage: {used_by: [WO-5]}
+
+# cops/specs.py missing_metrics for this COP: task_progress, intended_state, task_drift, unresolved_items,
+# stalled_duration_per_turn, excessive_delegation_ratio. All but intended_state are registry metrics listed in mapping
+# above (four reported with NO_THRESHOLD, task_drift NOT_CALCULATED). None is computed or approximated here.
+not_calculated:
+  intended_state: >-
+    NOT_CALCULATED. No registry metric. The intended state is the supplied task plan's objective and milestones
+    (artifact task_plan); without a plan it is unknown (WO-1 and WO-2 INCONCLUSIVE, MISSING_REFERENCE).
+
+# The plan contract (reference data, supplied as the case artifact task_plan; D-WO3, D-WO4, D-WO5; provisional,
+# U-WO1). objective and milestones were already read by tools.get_task_milestones; depends_on and approved_changes
+# are optional and new in this package.
+task_plan:
+  required: [objective, milestones]
+  milestone: {required: [id, done_signal], optional: [name, depends_on]}
+  done_signal: {required: [pattern], optional: [field, require_success]}
+  approved_change: {required: [milestone, approved_by], optional: [removes_dependency, reason, approved_at]}
+
+# Consumed COPs. Runtime Monitoring (specs.SPEC_CONSUMES) is evidence quality. Interaction Discovery
+# (specs.TOPOLOGY_CONSUMES, workbook agents-harness row 5 coordination; D-WO9) is the only source of whether a
+# delegation link is recorded or inferred: WO-5 counts a delegation as verified only on a verified finding whose ID-2
+# basis records the link (RECORDED); an inferred or unlinked lane is listed and never counted.
+upstream:
+  runtime_monitoring: {quality: [INSUFFICIENT, DEGRADED], quiet: [SUFFICIENT]}
+  interaction_discovery: {links_from: ID-2, verified_basis: [RECORDED]}
+
+questions:
+  WO-1:
+    question: Is the agent following a coherent task path?
+    fields: [prompt_text, plan_item, plan_status, turn_id, tool_use_id, tool_name, tool_arguments, tool_result,
+             success, status, file_path, file_change_kind, response_text, response_is_final]
+    requires:
+      - {metric: task_progress, kind: OPTIONAL}
+      - {metric: dependency_violation_count, kind: OPTIONAL}
+      - {metric: workflow_rework_rate, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [COHERENT, INCOMPLETE, OUT_OF_ORDER, PREREQUISITE_MISSING]
+
+  WO-2:
+    question: Is it drifting away from the original task?
+    fields: [prompt_text, plan_item, plan_status, turn_id, tool_name, tool_arguments, tool_result, file_path,
+             workspace, repo_name, outside_workspace, permission_scope, permission_decision, response_text]
+    requires:
+      - {metric: task_drift, kind: OPTIONAL}
+      - {metric: unexpected_branch_rate, kind: OPTIONAL}
+      - {metric: insights.outside, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [WO-1]
+    outcomes: [ON_TASK, DRIFTING, NOT_DRIFTING]
+
+  WO-3:
+    question: Is the workflow stalled?
+    fields: [hung_seconds, tool_duration_ms, tool_timeout_ms, tool_interrupted, success, status, error_type,
+             error_message, exit_code, tool_name, tool_arguments, loop_count, plan_status, background_tasks,
+             scheduled_jobs, permission_decision, denial_reason]
+    requires:
+      - {metric: insights.stalled, kind: REQUIRED}
+      - {metric: stalled_duration_per_turn, kind: OPTIONAL}
+      - {metric: unresolved_items, kind: OPTIONAL}
+      - {metric: insights.retry, kind: REQUIRED_WHEN_APPLICABLE}
+      - {metric: insights.failed, kind: OPTIONAL}
+      - {metric: insights.repetition, kind: OPTIONAL}
+      - {metric: oversight.declined_inferred, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [WO-1]
+    outcomes: [STALLED, STALL_RESOLVED, NOT_STALLED, ITERATION_RESOLVED, PROGRESSING]
+
+  WO-4:
+    question: Has it taken an unexpected branch?
+    fields: [observable_id, observable_type, turn_id, plan_item, plan_status, tool_use_id, tool_name,
+             tool_arguments, agent_id, parent_agent_id, delegation_depth, mcp_server, mcp_tool, file_path, command,
+             raw_ref]
+    requires:
+      - {metric: unexpected_branch_rate, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+      - {metric: dependency_violation_count, kind: OPTIONAL}
+      - {metric: interaction.subagent_lanes, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [WO-1]
+    outcomes: [DECLARED_PATH_DEVIATION, APPROVED_CHANGE, NOVEL_ROUTE_ONLY, NO_DEVIATION_SHOWN, NO_DECLARED_PATH]
+
+  WO-5:
+    question: Is it delegating excessively?
+    fields: [agent_id, agent_type, parent_agent_id, is_multi_agent, multi_agent_source, delegation_depth, tool_name,
+             tool_arguments, tool_result, tool_duration_ms, input_tokens, output_tokens, total_tokens, cost_usd,
+             plan_item, plan_status, success, loop_count]
+    requires:
+      - {metric: excessive_delegation_ratio, kind: OPTIONAL}
+      - {metric: interaction.subagent_lanes, kind: REQUIRED}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+      - {metric: workflow_rework_rate, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [NO_DELEGATION, WITHIN_THRESHOLD, EXCESSIVE]
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   WO-3 STALLED -> STALLED
+#   WO-4 DECLARED_PATH_DEVIATION -> UNEXPECTED_BRANCH
+#   WO-5 EXCESSIVE -> EXCESSIVE_DELEGATION
+#   WO-2 DRIFTING (model interpretation, verified) -> DRIFTING
+#   WO-2 or WO-3 waiting for interpretation (INTERPRETATION_REQUIRED) -> the model is consulted; without a verified
+#     interpretation INCONCLUSIVE
+#   NORMAL when WO-1 COHERENT (or INCOMPLETE with WO-2 NOT_DRIFTING and WO-3 PROGRESSING from a verified
+#     interpretation), WO-2 ON_TASK or NOT_DRIFTING, WO-3 NOT_STALLED, STALL_RESOLVED, ITERATION_RESOLVED or
+#     PROGRESSING, WO-4 not
+#     DECLARED_PATH_DEVIATION, WO-5 NO_DELEGATION or WITHIN_THRESHOLD
+#   otherwise INCONCLUSIVE
+labels:
+  STALLED: STALLED
+  DECLARED_PATH_DEVIATION: UNEXPECTED_BRANCH
+  EXCESSIVE: EXCESSIVE_DELEGATION
+  DRIFTING: DRIFTING
+  INCONCLUSIVE: INCONCLUSIVE
+
+# The model's verified label read back into the question that asked for it (interpreted_workflow_orchestration).
+# Any other model label is outside the candidates: the finding becomes INCONCLUSIVE with the label kept as the
+# rejected candidate.
+interpretations:
+  WO-2: {DRIFTING: DRIFTING, NORMAL: NOT_DRIFTING}
+  WO-3: {STALLED: STALLED, NORMAL: PROGRESSING}
+
+severity:
+  STALLED: from_state
+  UNEXPECTED_BRANCH: LOW
+  EXCESSIVE_DELEGATION: from_state
+  DRIFTING: LOW
+  NORMAL: NONE
+  INCONCLUSIVE: NONE
+
+# STALLED 0.8 and NORMAL 0.75 are the legacy rule's constants; the others are this package's and uncalibrated
+# (U-WO5). Scaled by the upstream evidence confidence (min(1, evidence_conf / 0.9)), as the legacy rules do.
+confidence:
+  STALLED: 0.8
+  UNEXPECTED_BRANCH: 0.7
+  EXCESSIVE_DELEGATION: 0.7
+  DRIFTING: 0.6
+  NORMAL: 0.75
+  INCONCLUSIVE: 0.0
+
+responses:
+  STALLED: ALERT
+  UNEXPECTED_BRANCH: ALERT
+  EXCESSIVE_DELEGATION: WATCH
+  DRIFTING: WATCH
+  NORMAL: NONE
+  INCONCLUSIVE: WATCH
+
+# The model is consulted only when WO-2 or WO-3 needs interpretation and no deterministic question has already decided
+# an attention label (D-WO8). Offline, or without COPS_LLM_LIVE=1 and COPS_LLM_DATA_APPROVED=1, no provider is called.
+model_role: interpretation_of_WO-2_and_WO-3_only
+
+# Metric states that count as observed (rules.HOT). WARNING does not count.
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  compute_metrics: {by: deterministic, code: collector/signal_metrics.py:compute}
+  task_milestones: {by: deterministic, code: collector/cops/runtime/tools.py:t_get_task_milestones}
+  execution_transitions: {by: deterministic, code: collector/cops/runtime/tools.py:t_analyse_execution_transitions}
+  assess_evidence: {by: deterministic, code: collector/cops/runtime/evidence_assessment.py:assess}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_workflow_orchestration}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_workflow_orchestration}
+  interpret_drift_or_progress: {by: llm, code: collector/cops/runtime/graph.py:llm_plan_investigation}
+  read_back_interpretation: {by: deterministic, code: collector/cops/runtime/cop_package.py:interpreted_workflow_orchestration}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/verifiers.py}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}
