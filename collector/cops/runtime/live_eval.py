@@ -475,7 +475,10 @@ def run_all(live, only=None, cap=None, budget=None):
         prov = AnthropicProvider() if live else offline_provider()
         r = run_one(case, prov, budget)
         spent += sum(i["cost_usd"] or 0 for i in r["invocations"])
-        failed_in_a_row = failed_in_a_row + 1 if r["outcome"] == "provider_failure" else 0
+        # a case its package decided without the model made no call and says nothing about the provider (COP 13,
+        # 2026-11-28: Workflow Orchestration's normal and missing cases are decided without it)
+        if r["invocations"]:
+            failed_in_a_row = failed_in_a_row + 1 if r["outcome"] == "provider_failure" else 0
         results.append(r)
     return results
 

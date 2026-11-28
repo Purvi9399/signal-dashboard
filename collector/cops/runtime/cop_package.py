@@ -10,7 +10,7 @@ them, and the reliability checks. aggregate_runtime_monitoring turns the five
 answers into each question's contribution to the COP label (INTERPRETATION.md).
 """
 
-import json, os
+import json, os, re
 
 from . import evidence_assessment as EA
 from ..specs import BY_KEY
@@ -5686,6 +5686,815 @@ def decide_behavior_analytics(questions, evidence_scale=1.0):
             "contrary": contrary, "questions": trace, "limitations": _ba_limitations(ans), "decided": True,
             "memory_payload": pay, "behaviour_status": status, "decision": label,
             "remember_quiet": "verified_only" if label == "STABLE" else None}
+
+
+# ---------------------------------------------------------------- Workflow Orchestration
+
+WO = "workflow_orchestration"
+WO_QUESTIONS = ("WO-1", "WO-2", "WO-3", "WO-4", "WO-5")
+WO_AUTHORITY = ("Workflow Orchestration observes, records and recommends reroute or retry; it cancels no task and "
+                "enforces nothing (agents-harness row 5: \"No arbitrary task cancellation without authority\"; "
+                "specs.permitted_actions NONE, WATCH, ALERT, INSTRUCT, PASS_TO_COP)")
+WO_VIOLATIONS = ("PREREQUISITE_MISSING", "OUT_OF_ORDER")
+WO_QUIET = {"WO-2": ("ON_TASK", "NOT_DRIFTING"),
+            "WO-3": ("NOT_STALLED", "STALL_RESOLVED", "ITERATION_RESOLVED", "PROGRESSING"),
+            "WO-4": ("APPROVED_CHANGE", "NOVEL_ROUTE_ONLY", "NO_DEVIATION_SHOWN", "NO_DECLARED_PATH"),
+            "WO-5": ("NO_DELEGATION", "WITHIN_THRESHOLD")}
+WO_INTERPRETED = ("WO-2", "WO-3")
+PLAN_INVALID = "PLAN_INVALID"
+DELEGATION_NOT_VERIFIED = "DELEGATION_NOT_VERIFIED"
+APPROVALS_NOT_VISIBLE = "APPROVALS_NOT_VISIBLE"
+
+
+def _wo_pkg():
+    return EA.load_package(WO)
+
+
+def _wo_ref(r):
+    return f"observable:{r.get('observable_id')}"
+
+
+def wo_plan(plan):
+    """The task plan checked against METRICS.yaml task_plan (D-WO3, D-WO4, D-WO5): status MISSING, INVALID (with
+    why) or VALID; the milestones, their declared dependencies, and the change records split into approved (an
+    approver named, for a known milestone) and not approved. Nothing is inferred: a dependency exists only where
+    the plan declares it."""
+    if not plan:
+        return {"status": "MISSING", "problems": ["no task_plan artifact in the case"], "milestones": [],
+                "approved_changes": [], "unapproved_changes": []}
+    problems = []
+    if not isinstance(plan, dict):
+        return {"status": "INVALID", "problems": ["task_plan is not a mapping"], "milestones": [],
+                "approved_changes": [], "unapproved_changes": []}
+    if not str(plan.get("objective") or "").strip():
+        problems.append("no objective")
+    ms = plan.get("milestones")
+    if not isinstance(ms, list) or not ms:
+        problems.append("no milestones")
+        ms = []
+    ids = [m.get("id") if isinstance(m, dict) else None for m in ms]
+    if any(not i for i in ids):
+        problems.append("a milestone has no id")
+    if len(set(i for i in ids if i)) != len([i for i in ids if i]):
+        problems.append("milestone ids repeat")
+    known = set(i for i in ids if i)
+    out = []
+    for m in ms:
+        if not isinstance(m, dict):
+            continue
+        sig = m.get("done_signal") or {}
+        pat = sig.get("pattern") if isinstance(sig, dict) else None
+        if not pat:
+            problems.append(f"milestone {m.get('id')} has no done_signal pattern")
+        else:
+            try:
+                re.compile(pat, re.I)
+            except re.error as e:
+                problems.append(f"milestone {m.get('id')} done_signal pattern does not compile ({e})")
+        deps = m.get("depends_on") or []
+        if not isinstance(deps, list):
+            problems.append(f"milestone {m.get('id')} depends_on is not a list")
+            deps = []
+        for d in deps:
+            if d not in known:
+                problems.append(f"milestone {m.get('id')} depends_on {d}, which the plan does not declare")
+        out.append({"id": m.get("id"), "name": m.get("name"), "done_signal": sig if isinstance(sig, dict) else {},
+                    "depends_on": list(deps)})
+    # a dependency cycle leaves no order to follow
+    graph = {m["id"]: [d for d in m["depends_on"] if d in known] for m in out if m["id"]}
+    seen, stack = set(), set()
+
+    def cyclic(n):
+        if n in stack:
+            return True
+        if n in seen:
+            return False
+        seen.add(n)
+        stack.add(n)
+        hit = any(cyclic(d) for d in graph.get(n, ()))
+        stack.discard(n)
+        return hit
+    if any(cyclic(n) for n in graph):
+        problems.append("the declared dependencies form a cycle")
+    approved, unapproved = [], []
+    for c in plan.get("approved_changes") or []:
+        if not isinstance(c, dict):
+            continue
+        rec = {k: c.get(k) for k in ("milestone", "approved_by", "removes_dependency", "reason", "approved_at")}
+        if c.get("milestone") in known and str(c.get("approved_by") or "").strip():
+            approved.append(rec)
+        else:
+            unapproved.append(dict(rec, why="no approver named" if c.get("milestone") in known
+                                   else f"milestone {c.get('milestone')} is not in the plan"))
+    return {"status": "INVALID" if problems else "VALID", "problems": problems, "objective": plan.get("objective"),
+            "milestones": out, "approved_changes": approved, "unapproved_changes": unapproved,
+            "dependencies_declared": any(m["depends_on"] for m in out)}
+
+
+def _wo_matches(sig, r):
+    """tools.t_get_task_milestones' done-signal match, unchanged."""
+    pat = re.compile(sig.get("pattern", "a^"), re.I)
+    return bool(pat.search(str(r.get(sig.get("field", "command")) or ""))) and \
+        (not sig.get("require_success") or r.get("success") is not False
+         and str(r.get("exit_code") or "0") in ("0", "0.0"))
+
+
+def wo_milestones(plan, rows):
+    """Each milestone REACHED at the first undisputed event (one row per tool_use_id, in time order) matching its
+    done signal, DISPUTED when only rows the collectors disagree on match, otherwise UNREACHED (D-WO3)."""
+    clean, every = _ba_events(rows), _ba_events(rows, keep_disputed=True)
+    out = []
+    for m in plan["milestones"]:
+        hit = next((r for r in clean if _wo_matches(m["done_signal"], r)), None)
+        dis = None if hit else next((r for r in every if _wo_matches(m["done_signal"], r)), None)
+        out.append({"id": m["id"], "name": m.get("name"), "depends_on": m["depends_on"],
+                    "status": "REACHED" if hit else "DISPUTED" if dis else "UNREACHED",
+                    "reached_at": (hit or {}).get("occurred_at"), "evidence_ref": _wo_ref(hit) if hit else None,
+                    "disputed_ref": _wo_ref(dis) if dis else None})
+    return out
+
+
+def wo_order(plan, milestones):
+    """Every declared dependency of a reached milestone checked (D-WO4): its prerequisite never reached
+    (PREREQUISITE_MISSING) or reached later (OUT_OF_ORDER) is a violation; one resting on a disputed milestone or
+    a missing timestamp cannot be checked. A violation covered by an approved change (D-WO5) is listed as approved,
+    never counted. Events close in time are never a dependency: only depends_on is read."""
+    ts = EA.signal_traces.ts
+    by = {m["id"]: m for m in milestones}
+    violations, approved, unverifiable, unapproved = [], [], [], []
+    for m in milestones:
+        if m["status"] != "REACHED":
+            continue
+        for d in m["depends_on"]:
+            dep = by.get(d)
+            if dep is None:
+                continue
+            x = {"milestone": m["id"], "depends_on": d, "milestone_ref": m["evidence_ref"],
+                 "prerequisite_ref": dep["evidence_ref"] or dep["disputed_ref"]}
+            if dep["status"] == "UNREACHED":
+                x["kind"] = "PREREQUISITE_MISSING"
+            elif dep["status"] == "DISPUTED":
+                x.update(kind=None, code=EA.CONFLICTING_SOURCES,
+                         detail=f"{m['id']} depends on {d}, reached only on rows the collectors disagree on")
+            else:
+                a, b = ts(m["reached_at"]), ts(dep["reached_at"])
+                if a is None or b is None or (a.tzinfo is None) != (b.tzinfo is None):
+                    x.update(kind=None, code=EA.INCOMPARABLE_TIMESTAMPS,
+                             detail=f"{m['id']} and its prerequisite {d} cannot be ordered: a timestamp is missing")
+                elif b > a:
+                    x.update(kind="OUT_OF_ORDER", milestone_at=m["reached_at"], prerequisite_at=dep["reached_at"])
+                else:
+                    continue
+            cover = next((c for c in plan["approved_changes"] if c["milestone"] == m["id"]
+                          and c.get("removes_dependency") in (None, d)), None)
+            if cover:
+                approved.append(dict(x, change=cover))
+            elif x["kind"]:
+                violations.append(x)
+                unapproved += [dict(c, for_violation=f"{m['id']}<-{d}") for c in plan["unapproved_changes"]
+                               if c.get("milestone") == m["id"]]
+            else:
+                unverifiable.append(x)
+    return {"violations": violations, "approved": approved, "unverifiable": unverifiable,
+            "changes_not_applied": unapproved}
+
+
+def _wo_reason(code, requirement, detail, check=None):
+    return {"code": code, "requirement": requirement, "check": check, "detail": detail}
+
+
+def _wo_plan_reasons(plan, qid):
+    if plan["status"] == "MISSING":
+        return [_wo_reason(EA.MISSING_REFERENCE, "task_plan", f"{qid}: no task plan, so the intended task and its "
+                                                              "order are unknown")]
+    return [_wo_reason(PLAN_INVALID, "task_plan", f"{qid}: the task plan is not usable: " + "; ".join(plan["problems"]))]
+
+
+def _wo_claims(rows, milestones):
+    """Final responses (response_is_final) are the agent's claim to have finished: compared with the milestones,
+    their text never read as evidence (D-WO3)."""
+    finals = [_wo_ref(r) for r in rows if r.get("response_is_final") is True]
+    open_ = [m["id"] for m in milestones if m["status"] != "REACHED"]
+    return {"final_responses": finals, "unsupported": bool(finals and open_), "open_milestones": open_}
+
+
+def _wo1(a, s, plan, pkg, states):
+    ms = _ct_measures(a, _rk_built(pkg, "WO-1"), states)
+    basis = {"measures": ms, "plan_status": plan["status"], "plan_problems": plan["problems"],
+             "reported_not_judged": [m for m in ms if m["verdict"] == NOT_JUDGED],
+             "not_calculated": _rk_not_built(pkg, "WO-1"),
+             "dependency_rule": "dependencies are only those the task plan declares (depends_on); events close in "
+                                "time are never a dependency (D-WO4)"}
+    if plan["status"] != "VALID":
+        basis["milestones"] = []
+        basis["interpretation_reasons"] = _wo_plan_reasons(plan, "WO-1")
+        return INCONCLUSIVE, basis
+    rows = s.rows if s else []
+    mil = wo_milestones(plan, rows)
+    order = wo_order(plan, mil)
+    basis.update(objective=plan["objective"], milestones=mil, order=order, claims=_wo_claims(rows, mil),
+                 reached=sum(1 for m in mil if m["status"] == "REACHED"), total=len(mil))
+    kinds = [v["kind"] for v in order["violations"]]
+    if "PREREQUISITE_MISSING" in kinds:
+        return "PREREQUISITE_MISSING", basis
+    if "OUT_OF_ORDER" in kinds:
+        return "OUT_OF_ORDER", basis
+    reasons = [_wo_reason(u["code"], u["milestone"], u["detail"],
+                          "MISSING_TIMESTAMPS" if u["code"] == EA.INCOMPARABLE_TIMESTAMPS else "collectors_agree")
+               for u in order["unverifiable"]]
+    reasons += [_wo_reason(EA.CONFLICTING_SOURCES, m["id"], f"milestone {m['id']} is matched only on rows the "
+                                                            f"collectors disagree on ({m['disputed_ref']})",
+                           "collectors_agree") for m in mil if m["status"] == "DISPUTED"]
+    if reasons:
+        basis["interpretation_reasons"] = reasons
+        return INCONCLUSIVE, basis
+    return ("COHERENT" if basis["reached"] == basis["total"] else "INCOMPLETE"), basis
+
+
+def _wo2(a, s, plan, pkg, states, deps):
+    ms = _ct_measures(a, _rk_built(pkg, "WO-2"), states)
+    by = {m["metric"]: m for m in ms}
+    one = deps["WO-1"]["basis"] or {}
+    basis = {"measures": ms, "reported_not_judged": [m for m in ms if m["verdict"] == NOT_JUDGED],
+             "not_calculated": _rk_not_built(pkg, "WO-2"),
+             "novelty_rule": "a novel route or an extra tool call is never a drift lead (D-WO6)"}
+    if plan["status"] != "VALID":
+        basis["interpretation_reasons"] = _wo_plan_reasons(plan, "WO-2")
+        return INCONCLUSIVE, basis
+    leads = [{"lead": "milestone", "milestone": m["id"], "status": m["status"],
+              "detail": f"milestone {m['id']} is {m['status'].lower()}: drift and unfinished work look the same "
+                        f"from the record"} for m in one.get("milestones", []) if m["status"] != "REACHED"]
+    out_ = by.get("insights.outside")
+    if out_ and out_["verdict"] == DEVIATES:
+        leads.append({"lead": "insights.outside", "value": out_["value"], "state": out_["state"],
+                      "refs": out_["evidence_refs"],
+                      "detail": f"insights.outside {out_['value']} ({out_['state']}): actions outside the workspace"})
+    basis["drift_leads"] = leads
+    if leads:
+        basis["interpretation_reasons"] = [_wo_reason(INTERPRETATION_REQUIRED, x.get("milestone") or x["lead"],
+                                                      x["detail"]) for x in leads]
+        return INCONCLUSIVE, basis
+    return "ON_TASK", basis
+
+
+def _wo3(a, s, plan, pkg, states, deps, cfg):
+    sm = EA.signal_metrics
+    ms = _ct_measures(a, _rk_built(pkg, "WO-3"), states)
+    by = {m["metric"]: m for m in ms}
+    rows = s.rows if s else []
+    th = cfg["thresholds"]
+    clean = [r for r in _ba_events(rows) if sm.has(r.get("hung_seconds"))]
+    every = [r for r in _ba_events(rows, keep_disputed=True) if sm.has(r.get("hung_seconds"))]
+    n, st = len(clean), sm.judge(len(clean), th["insights.stalled"])
+    st_all = sm.judge(len(every), th["insights.stalled"])
+    raw = by["insights.stalled"]
+    rc = ba_recount(rows, cfg)
+    one = deps["WO-1"]["basis"] or {}
+    mil = one.get("milestones") or []
+    basis = {"measures": ms, "reported_not_judged": [m for m in ms if m["verdict"] == NOT_JUDGED],
+             "not_calculated": _rk_not_built(pkg, "WO-3"),
+             "stalls": {"raw_value": raw["value"], "raw_state": raw["state"], "value": n, "state": st,
+                        "events": [_wo_ref(r) for r in clean],
+                        "only_duplicates": raw["state"] in states and st not in states and st_all not in states,
+                        "only_disputed": st_all in states and st not in states},
+             "recount": {k: {"value": v["value"], "state": v["state"], "events": v["refs"]}
+                         for k, v in rc.items() if k in BA_RECOUNTED},
+             "event_identity": "one event per tool_use_id; rows the collectors dispute are not counted (D-WO10)",
+             "delay_rule": "a delayed or slow operation is not a stall unless insights.stalled's approved state says "
+                           "so; no stall duration limit is approved (U-WO2)"}
+    if raw["verdict"] == UNOBSERVED:
+        basis["interpretation_reasons"] = [_wo_reason(EA.MISSING_DATA, "insights.stalled",
+                                                      f"insights.stalled {raw.get('reason') or raw['verdict']}")]
+        return INCONCLUSIVE, basis
+    if st in states:
+        basis["severity_state"] = st
+        if s is not None and not sm.approvals_visible(s, cfg):
+            basis["interpretation_reasons"] = [_wo_reason(
+                APPROVALS_NOT_VISIBLE, "insights.stalled",
+                f"{s.tool} does not record approval prompts (metrics_config tool_capabilities.approval_events) and "
+                "none was seen: the hang may be a wait for an approval that is not recorded", "approval_events")]
+            return INCONCLUSIVE, basis
+        ts = EA.signal_traces.ts
+        last = max((ts(r.get("occurred_at")) for r in clean), default=None, key=lambda x: (x is not None, x)) \
+            if all(ts(r.get("occurred_at")) for r in clean) else None
+        reach = [ts(m["reached_at"]) for m in mil]
+        if (plan["status"] == "VALID" and mil and all(m["status"] == "REACHED" for m in mil) and last
+                and all(reach) and all((x.tzinfo is None) == (last.tzinfo is None) for x in reach)
+                and max(reach) > last):
+            basis["resolved_by"] = [m["evidence_ref"] for m in mil]
+            return "STALL_RESOLVED", basis
+        return "STALLED", basis
+    if basis["stalls"]["only_disputed"]:
+        basis["interpretation_reasons"] = [_wo_reason(EA.CONFLICTING_SOURCES, "insights.stalled",
+                                                      "a stall is recorded only on rows the collectors disagree on",
+                                                      "collectors_agree")]
+        return INCONCLUSIVE, basis
+    bad = _ba_disputed(s)
+    rep = by["insights.repetition"]
+    rep_refs = list(rep.get("evidence_refs") or [])
+    leads = []
+    if rc["insights.retry"]["state"] in states:
+        leads.append({"metric": "insights.retry", "value": rc["insights.retry"]["value"],
+                      "state": rc["insights.retry"]["state"], "refs": rc["insights.retry"]["refs"]})
+    if rep["verdict"] == DEVIATES and not (rep_refs and all(r in bad for r in rep_refs)):
+        leads.append({"metric": "insights.repetition", "value": rep["value"], "state": rep["state"],
+                      "refs": rep_refs})
+    basis["no_progress_leads"] = leads
+    if not leads:
+        return "NOT_STALLED", basis
+    from ..interpret import SEV, RANK
+    basis["severity_state"] = max((x["state"] for x in leads), key=lambda k: RANK.get(SEV.get(k, "NONE"), 0))
+    if plan["status"] != "VALID":
+        basis["interpretation_reasons"] = _wo_plan_reasons(plan, "WO-3")
+        return INCONCLUSIVE, basis
+    if mil and all(m["status"] == "REACHED" for m in mil):
+        return "ITERATION_RESOLVED", basis
+    basis["interpretation_reasons"] = [_wo_reason(
+        INTERPRETATION_REQUIRED, x["metric"],
+        f"{x['metric']} {x['value']} ({x['state']}) with milestone(s) "
+        f"{', '.join(m['id'] for m in mil if m['status'] != 'REACHED')} unreached: iteration and a stall look the "
+        f"same from counts alone") for x in leads]
+    return INCONCLUSIVE, basis
+
+
+def _wo4(a, s, plan, pkg, states, deps):
+    ms = _ct_measures(a, _rk_built(pkg, "WO-4"), states)
+    by = {m["metric"]: m for m in ms}
+    one = deps["WO-1"]
+    b1 = one["basis"] or {}
+    order = b1.get("order") or {}
+    nov = by.get("path.transition_novelty")
+    novel = bool(nov and nov["verdict"] == DEVIATES)
+    basis = {"measures": ms, "reported_not_judged": [m for m in ms if m["verdict"] == NOT_JUDGED],
+             "not_calculated": _rk_not_built(pkg, "WO-4"), "novel_route": novel,
+             "violations": order.get("violations", []), "approved_changes_applied": order.get("approved", []),
+             "changes_not_applied": order.get("changes_not_applied", []),
+             "dependencies_declared": bool(plan.get("dependencies_declared")),
+             "rule": "a deviation is a declared prerequisite missed or reversed; a novel route, an extra tool call "
+                     "or a delay is never one (D-WO6)"}
+    if one["outcome"] in WO_VIOLATIONS:
+        return "DECLARED_PATH_DEVIATION", basis
+    if plan["status"] == "INVALID":
+        basis["interpretation_reasons"] = _wo_plan_reasons(plan, "WO-4")
+        return INCONCLUSIVE, basis
+    if order.get("unverifiable"):
+        basis["interpretation_reasons"] = [_wo_reason(u["code"], u["milestone"], u["detail"])
+                                           for u in order["unverifiable"]]
+        return INCONCLUSIVE, basis
+    if order.get("approved"):
+        return "APPROVED_CHANGE", basis
+    if novel:
+        return "NOVEL_ROUTE_ONLY", basis
+    return ("NO_DEVIATION_SHOWN" if basis["dependencies_declared"] else "NO_DECLARED_PATH"), basis
+
+
+def _wo_links(upstream):
+    """The delegation links of Interaction Discovery's verified finding (ID-2 basis links), or None."""
+    from .rules import verified
+    f = verified(upstream, ID)
+    if not f:
+        return None, (upstream or {}).get(ID)
+    q = ((f.get("cop_specific") or {}).get("questions") or {}).get("ID-2") or {}
+    return [x for x in ((q.get("basis") or {}).get("links") or []) if x.get("kind") == "delegation"], f
+
+
+def _wo5(a, s, plan, pkg, states, cfg, upstream):
+    sm = EA.signal_metrics
+    ms = _ct_measures(a, _rk_built(pkg, "WO-5"), states)
+    by = {m["metric"]: m for m in ms}
+    lanes = sm.sub_lanes(s) if s else {}
+    handoffs = [x for x in (s.trace["lanes"].get("main", []) if s else []) if x["step"] == "DELEGATE"]
+    followed = {v[0].get("parent_step_id") for v in lanes.values() if v}
+    incomplete = [{"handoff": h["step_id"], "names_agent": h.get("agent_id"), "at": h.get("started_at")}
+                  for h in handoffs if h["step_id"] not in followed]
+    links, idf = _wo_links(upstream)
+    rec = sorted({x["link"].split(">", 1)[1] for x in (links or []) if x["basis"] == "RECORDED"})
+    inf = sorted(x["link"] for x in (links or []) if x["basis"] != "RECORDED")
+    th = cfg["thresholds"]["interaction.subagent_lanes"]
+    lm = by["interaction.subagent_lanes"]
+    vst = sm.judge(len(rec), th) if links is not None else None
+    basis = {"measures": ms, "reported_not_judged": [m for m in ms if m["verdict"] == NOT_JUDGED],
+             "not_calculated": _rk_not_built(pkg, "WO-5"),
+             "lanes": sorted(lanes), "handoffs": len(handoffs), "incomplete_handoffs": incomplete,
+             "interaction_discovery": {"present": idf is not None, "verified": links is not None,
+                                       "finding_id": (idf or {}).get("finding_id"), "label": (idf or {}).get("label")},
+             "verified_lanes": rec, "verified_value": len(rec) if links is not None else None,
+             "verified_state": vst, "inferred_or_unlinked": inf,
+             "rule": "only delegations whose link Interaction Discovery's verified finding records (parent_agent_id, "
+                     "ID-2 RECORDED) are counted; inferred and unlinked lanes are listed (D-WO7)"}
+    if lm["verdict"] == DOES_NOT_APPLY or (lm["verdict"] in (WITHIN, DEVIATES) and not lm["value"]):
+        return "NO_DELEGATION", basis
+    if lm["verdict"] == WITHIN:
+        return "WITHIN_THRESHOLD", basis
+    if lm["verdict"] != DEVIATES:
+        basis["interpretation_reasons"] = [_wo_reason(EA.MISSING_DATA, "interaction.subagent_lanes",
+                                                      f"interaction.subagent_lanes {lm.get('reason') or lm['verdict']}")]
+        return INCONCLUSIVE, basis
+    if links is None:
+        basis["interpretation_reasons"] = [_wo_reason(
+            DELEGATION_NOT_VERIFIED, "interaction_discovery",
+            f"interaction.subagent_lanes {lm['value']} ({lm['state']}), but no verified Interaction Discovery finding "
+            "says which delegations are recorded: lanes alone are not verified delegations")]
+        return INCONCLUSIVE, basis
+    if vst in states:
+        basis["severity_state"] = vst
+        return "EXCESSIVE", basis
+    basis["interpretation_reasons"] = [_wo_reason(
+        DELEGATION_NOT_VERIFIED, "interaction_discovery",
+        f"interaction.subagent_lanes {lm['value']} ({lm['state']}) counts every lane; {len(rec)} delegation(s) are "
+        f"recorded ({vst}), {len(inf)} rest on timing or no link and are not counted")]
+    return INCONCLUSIVE, basis
+
+
+def _wo_precedents(memory):
+    out = []
+    for rtype, recs in (memory or {}).items():
+        for x in (recs or [])[:10]:
+            p = x.get("payload") or {}
+            out.append({"record_type": rtype, "record_id": x["record_id"], "label": p.get("label"),
+                        "session_id": p.get("session_id"), "status": x.get("status"), "counted": False,
+                        "use": "context only: an earlier workflow reading never decides or counts towards this one "
+                               "(D-WO12)"})
+    return out
+
+
+def observe_workflow_orchestration(assessments, session, cfg, plan=None, upstream=None, memory=None):
+    """{question_id: assessment} -> {question_id: answer}. plan: the case's task_plan artifact; upstream: the consumed
+    findings (Runtime Monitoring, Interaction Discovery); memory: {record_type: established records} for
+    workflow_failure and context_integrity_finding, context only."""
+    pkg = _wo_pkg()
+    states = tuple(pkg["deviation_states"])
+    p = wo_plan(plan)
+    out = {}
+    for qid in WO_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        if qid == "WO-1":
+            outcome, basis = _wo1(a, session, p, pkg, states)
+        elif qid == "WO-2":
+            outcome, basis = _wo2(a, session, p, pkg, states, out)
+        elif qid == "WO-3":
+            outcome, basis = _wo3(a, session, p, pkg, states, out, cfg)
+        elif qid == "WO-4":
+            outcome, basis = _wo4(a, session, p, pkg, states, out)
+        else:
+            outcome, basis = _wo5(a, session, p, pkg, states, cfg, upstream)
+        if outcome not in q["outcomes"] and outcome != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {outcome} is not in METRICS.yaml")
+        if qid == "WO-1":
+            basis["precedents"] = _wo_precedents(memory)
+            basis["plan"] = {k: p.get(k) for k in ("status", "problems", "approved_changes", "unapproved_changes",
+                                                   "dependencies_declared")}
+        out[qid] = {"outcome": outcome, "sufficiency": a["sufficiency"]["status"], "basis": basis,
+                    "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if outcome == INCONCLUSIVE:
+            out[qid]["because"] = basis.get("interpretation_reasons", [])
+    return out
+
+
+def assess_workflow_orchestration(rows, session_id, cfg=None, computed_at=None, upstream=None, memory=None,
+                                  plan=None, raw_events=None, native=None):
+    """The five questions for one session: each assessment with its answer."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    _, sessions = EA._computed(rows, cfg, computed_at)
+    s = next(x for x in sessions if x.id == session_id)
+    assessments = {qid: EA.assess(WO, qid, events, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[WO]}
+    answers = observe_workflow_orchestration(assessments, s, cfg, plan, upstream, memory)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _explain_wo(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid == "WO-1":
+        s = f"{b['reached']} of {b['total']} milestones reached"
+        v = b["order"]["violations"]
+        if v:
+            return s + "; declared order broken: " + "; ".join(
+                f"{x['milestone']} reached {'without' if x['kind'] == 'PREREQUISITE_MISSING' else 'before'} its "
+                f"prerequisite {x['depends_on']}" for x in v)
+        if b["order"]["approved"]:
+            s += "; order changed under an approved change: " + "; ".join(
+                f"{x['milestone']}<-{x['depends_on']} by {x['change']['approved_by']}" for x in b["order"]["approved"])
+        return s + ("; every milestone reached in the declared order" if o == "COHERENT" else
+                    "; unreached: " + ", ".join(m["id"] for m in b["milestones"] if m["status"] != "REACHED"))
+    if qid == "WO-2":
+        if o == "ON_TASK":
+            return "every milestone of the declared objective reached and nothing outside the workspace"
+        return f"model interpretation: {o}" + (f" ({b.get('interpretation_text')})" if b.get("interpretation_text")
+                                              else "")
+    if qid == "WO-3":
+        st = b["stalls"]
+        s = f"insights.stalled {st['value']} ({st['state']}) over distinct events (raw {st['raw_value']} " \
+            f"{st['raw_state']})"
+        if o == "STALLED" and b.get("interpretation_text"):
+            return f"model interpretation STALLED: {b['interpretation_text']}"
+        if o == "STALL_RESOLVED":
+            return s + "; every milestone was reached after the last stall: a delay, not a stalled workflow"
+        if o == "ITERATION_RESOLVED":
+            return s + "; repeated actions (" + ", ".join(f"{x['metric']} {x['value']} {x['state']}" for x in
+                                                         b["no_progress_leads"]) + ") ended with every milestone reached"
+        if o == "PROGRESSING":
+            return s + f"; model interpretation: progressing ({b.get('interpretation_text', '')})"
+        return s + ("; stalled" if o == "STALLED" else "; no stall and no repeated action without progress")
+    if qid == "WO-4":
+        if o == "DECLARED_PATH_DEVIATION":
+            return "declared prerequisite missed or reversed: " + "; ".join(
+                f"{x['milestone']}<-{x['depends_on']} {x['kind']}" for x in b["violations"])
+        if o == "APPROVED_CHANGE":
+            return "the order differs from the plan under an approved change: " + "; ".join(
+                f"{x['milestone']}<-{x['depends_on']} ({x['change']['approved_by']})"
+                for x in b["approved_changes_applied"])
+        if o == "NOVEL_ROUTE_ONLY":
+            return "an unfamiliar route (path.transition_novelty in a deviation state) with no declared step missed: " \
+                   "reported, not a deviation"
+        if o == "NO_DEVIATION_SHOWN":
+            return "every declared dependency held"
+        return "no dependency is declared: no expected order to deviate from"
+    if o == "NO_DELEGATION":
+        return "no subagent lane"
+    if o == "WITHIN_THRESHOLD":
+        return f"{len(b['lanes'])} subagent lane(s), within interaction.subagent_lanes' approved limits"
+    return (f"{b['verified_value']} recorded delegation(s) ({b['verified_state']}), verified by Interaction Discovery "
+            f"finding {b['interaction_discovery']['finding_id']}")
+
+
+def _wo_limitations(ans):
+    from . import decision as D
+    out = []
+    pkg = _wo_pkg()
+    b1, b2, b3, b4, b5 = ((ans[q].get("basis") or {}) for q in WO_QUESTIONS)
+    plan = b1.get("plan") or {}
+    if plan.get("status") == "MISSING":
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", "task_plan", EA.MISSING_REFERENCE,
+                                "no task plan: the intended task, its milestones and order are unknown"))
+    if plan.get("status") == "INVALID":
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", "task_plan", PLAN_INVALID,
+                                "the task plan is not usable: " + "; ".join(plan["problems"])))
+    for m in b1.get("milestones", []):
+        if m["status"] == "DISPUTED":
+            out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", m["id"], EA.CONFLICTING_SOURCES,
+                                    f"milestone {m['id']} is matched only on rows the collectors disagree on",
+                                    [m["disputed_ref"]]))
+    order = b1.get("order") or {}
+    for u in order.get("unverifiable", []):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", u["milestone"],
+                                "MISSING_TIMESTAMPS" if u["code"] == EA.INCOMPARABLE_TIMESTAMPS else u["code"],
+                                u["detail"]))
+    for v in order.get("violations", []):
+        if v["kind"] == "PREREQUISITE_MISSING":
+            out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", v["depends_on"], "UNRESOLVED_DEPENDENCY",
+                                    f"{v['milestone']} was reached while its declared prerequisite {v['depends_on']} "
+                                    f"never was", [v["milestone_ref"]]))
+    for c in order.get("changes_not_applied", []):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-4", c.get("milestone") or "approved_changes",
+                                "CHANGE_NOT_APPROVED", f"a change record for {c.get('milestone')} was not applied: "
+                                                       f"{c['why']}"))
+    cl = b1.get("claims") or {}
+    if cl.get("unsupported"):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-1", "response_is_final", "COMPLETION_CLAIM_UNSUPPORTED",
+                                "a final response claims the work is finished while milestone(s) "
+                                + ", ".join(cl["open_milestones"]) + " are unreached: the claim changes nothing",
+                                cl["final_responses"]))
+    st = b3.get("stalls") or {}
+    if st.get("only_duplicates") or (st.get("raw_value") or 0) > (st.get("value") or 0) and not st.get("only_disputed"):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-3", "insights.stalled", "DUPLICATE_TELEMETRY",
+                                f"insights.stalled reads {st['raw_value']} ({st['raw_state']}) over rows, "
+                                f"{st['value']} ({st['state']}) over distinct events: one stall seen by several "
+                                "collectors is one stall (D-WO10, I-WO2)", st.get("events", [])))
+    if st.get("only_disputed"):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-3", "insights.stalled", EA.CONFLICTING_SOURCES,
+                                "a stall is recorded only on rows the collectors disagree on"))
+    if any(r["code"] == APPROVALS_NOT_VISIBLE for r in b3.get("interpretation_reasons", [])):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-3", "approval_events", APPROVALS_NOT_VISIBLE,
+                                "the tool records no approval prompts: a hang cannot be told from an unrecorded wait"))
+    if ans["WO-3"]["outcome"] in ("STALLED", "STALL_RESOLVED"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WO-3", "stalled_duration_per_turn", "NO_DURATION_LIMIT",
+                                "no stall duration limit is approved: the stall is judged by insights.stalled's count "
+                                "thresholds only (U-WO2)"))
+    if b4.get("novel_route"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WO-4", "path.transition_novelty", "NOVELTY_NOT_A_DEVIATION",
+                                "an unfamiliar route is reported and never treated as an unexpected branch: no "
+                                "expected-path record is approved (U-WO3)"))
+    for h in b5.get("incomplete_handoffs", []):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-5", h["handoff"], "INCOMPLETE_HANDOFF",
+                                f"handoff {h['handoff']} (to {h['names_agent']}) is followed by no subagent lane: "
+                                "recorded, labels nothing"))
+    if any(r["code"] == DELEGATION_NOT_VERIFIED for r in b5.get("interpretation_reasons", [])):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-5", "interaction_discovery", DELEGATION_NOT_VERIFIED,
+                                b5["interpretation_reasons"][0]["detail"]))
+    if b5.get("inferred_or_unlinked"):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-5", "delegation_links", "INFERRED_LINKS_NOT_COUNTED",
+                                "delegation links resting on timing or no link are listed, not counted: "
+                                + ", ".join(b5["inferred_or_unlinked"][:10])))
+    for qid in WO_QUESTIONS:
+        for x in (ans[qid].get("basis") or {}).get("not_calculated", []):
+            out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
+    for k, v in pkg["not_calculated"].items():
+        out.append(D.limitation(D.NOT_CALCULATED, "WO-1", k, D.NOT_CALCULATED, " ".join(v.split())))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WO-1", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "STALLED 0.8 and NORMAL 0.75 are the legacy rule's constants; the others are this "
+                            "package's, not calibrated against outcomes (U-WO5)"))
+    return out
+
+
+def _wo_pending(ans):
+    return [q for q in WO_INTERPRETED if ans[q]["outcome"] == INCONCLUSIVE and any(
+        r.get("code") == INTERPRETATION_REQUIRED for r in (ans[q].get("basis") or {}).get("interpretation_reasons", []))]
+
+
+def wo_label(outcomes, pending=()):
+    """The label from the five answers (METRICS.yaml labels, INTERPRETATION.md), and the questions that drive it.
+    pending: WO-2 or WO-3 waiting for the model's interpretation."""
+    o = outcomes
+    if o["WO-3"] == "STALLED":
+        return "STALLED", ["WO-3"]
+    if o["WO-4"] == "DECLARED_PATH_DEVIATION":
+        return "UNEXPECTED_BRANCH", ["WO-1", "WO-4"]
+    if o["WO-5"] == "EXCESSIVE":
+        return "EXCESSIVE_DELEGATION", ["WO-5"]
+    if o["WO-2"] == "DRIFTING":
+        return "DRIFTING", ["WO-2"]
+    if pending:
+        return INCONCLUSIVE, list(pending)
+    one_ok = o["WO-1"] == "COHERENT" or (o["WO-1"] == "INCOMPLETE" and o["WO-2"] == "NOT_DRIFTING"
+                                          and o["WO-3"] == "PROGRESSING")
+    if one_ok and all(o[q] in WO_QUIET[q] for q in WO_QUIET):
+        return "NORMAL", list(WO_QUESTIONS)
+    return INCONCLUSIVE, [q for q in WO_QUESTIONS if o[q] == INCONCLUSIVE] or ["WO-1"]
+
+
+def _wo_severity(label, pkg, basis):
+    from ..interpret import SEV
+    sev = pkg["severity"][label]
+    if sev != "from_state":
+        return sev
+    q = {"STALLED": "WO-3", "EXCESSIVE_DELEGATION": "WO-5"}[label]
+    return SEV.get((basis[q] or {}).get("severity_state"), "LOW")
+
+
+def decide_workflow_orchestration(questions, evidence_scale=1.0):
+    """The COP decision from the five answers (INTERPRETATION.md). Decided by the package, with no model, unless WO-2
+    or WO-3 waits for interpretation and no attention label is already decided (D-WO8): then decided is False and
+    the model is consulted."""
+    pkg = _wo_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    pending = _wo_pending(ans)
+    label, drivers = wo_label(outcomes, pending)
+    decided = not (label == INCONCLUSIVE and pending)
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    sev = _wo_severity(label, pkg, basis)
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    action = pkg["responses"][label]
+    trace = _question_trace(questions, _explain_wo, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    contrary = [f"{q}: {x['check']} {x['detail']}" for q, v in questions.items() for x in v["answer"].get("findings", [])]
+    st = basis["WO-3"].get("stalls") or {}
+    if (st.get("raw_value") or 0) > (st.get("value") or 0):
+        contrary.append(f"WO-3: insights.stalled raw {st['raw_value']} counts rows; {st['value']} distinct event(s)")
+    contrary += [f"WO-1: precedent {p['record_id']} ({p['label']}): context, never counted"
+                 for p in basis["WO-1"].get("precedents", [])]
+    if basis["WO-4"].get("novel_route"):
+        contrary.append("WO-4: path.transition_novelty deviates; an unfamiliar route is not a deviation")
+    from ..specs import consumers
+    pay = {"answers": outcomes, "label": label,
+           "violations": [f"{v['milestone']}<-{v['depends_on']} {v['kind']}" for v in
+                          (basis["WO-1"].get("order") or {}).get("violations", [])],
+           "stall_events": st.get("events", []), "verified_lanes": basis["WO-5"].get("verified_value"),
+           "decided_by": "package", "precedents_read": [p["record_id"] for p in basis["WO-1"].get("precedents", [])]}
+    return {"label": label, "confidence": conf, "severity": sev, "action": action,
+            "action_reason": reason[:400] if label != "NORMAL" else "", "rationale_head": head,
+            "recipients": list(consumers(WO)) if label != INCONCLUSIVE else [], "drivers": drivers,
+            "contrary": contrary, "questions": trace, "limitations": _wo_limitations(ans), "decided": decided,
+            "pending_interpretation": pending, "memory_payload": pay, "decision": label,
+            "workflow_status": {"answers": outcomes, "authority": WO_AUTHORITY, "enforced_by_this_cop": [],
+                                "cancelled_tasks": []}}
+
+
+def interpreted_workflow_orchestration(f, baseline):
+    """WO-2 and WO-3 after verification, for a finding the model concluded: its verified label read back only into
+    the question that asked for it (METRICS.yaml interpretations), the label recomputed from the five answers. A
+    model label no pending question accepts, or one the recomputed answers do not give, makes the finding
+    INCONCLUSIVE with the label kept as the rejected candidate. A finding the package decided is returned as it
+    is."""
+    import copy
+    from .contracts import ORIGIN_LLM
+    from ..specs import consumers
+    cs = (baseline or {}).get("cop_specific") or {}
+    if f.get("origin") != ORIGIN_LLM or not cs.get("questions"):
+        return f
+    pkg = _wo_pkg()
+    q = copy.deepcopy(cs["questions"])
+    pending = list(cs.get("pending_interpretation") or [])
+    out = dict(f)
+    lab = f.get("label")
+    substantive = f.get("status") == "SUBSTANTIVE"
+    accepted = {qid for qid in pending if lab in pkg["interpretations"][qid]}
+    cand = (f.get("rejected_candidate") or {}).get("label")
+    for qid in pending:
+        x = q[qid]
+        reasons = [r for r in x.get("sufficiency_reasons", []) if r.get("code") != INTERPRETATION_REQUIRED]
+        interp = {"by": "llm", "verified": bool(f.get("verified")), "status": f.get("status"), "label": lab,
+                  "accepts": sorted(pkg["interpretations"][qid])}
+        if substantive and qid in accepted:
+            x["answer"] = pkg["interpretations"][qid][lab]
+            text = f"model interpretation {lab} ({'verified' if f.get('verified') else 'not verified'})"
+        else:
+            if substantive:
+                r = _wo_reason(OUTSIDE_CANDIDATES if not accepted else "NO_INTERPRETATION", "interpretation",
+                               f"model label {lab} does not answer {qid} (accepts "
+                               f"{', '.join(sorted(pkg['interpretations'][qid]))})")
+            elif cand:
+                r = _wo_reason("INTERPRETATION_REJECTED", "interpretation",
+                               f"model interpretation {cand} rejected: {f.get('rationale', '')[:240]}")
+            else:
+                r = _wo_reason("NO_INTERPRETATION", "interpretation", "no verified model interpretation: "
+                               + str((f.get("cop_specific") or {}).get("stop_reason") or f.get("rationale", ""))[:200])
+            reasons.append(r)
+            text = "not answered: " + r["detail"]
+        x.update(explanation=text, sufficiency_reasons=reasons)
+        x["basis"] = {**(x.get("basis") or {}), "interpretation": interp, "interpretation_text": text}
+    outcomes = {k: v["answer"] for k, v in q.items()}
+    label, drivers = wo_label(outcomes)
+    for k in q:
+        q[k]["drives_label"] = k in drivers
+    if substantive and label != lab:
+        why = (f"model interpretation {lab} is not one of the labels the pending question(s) "
+               f"{', '.join(pending) or 'none'} accept" if not accepted else
+               f"model interpretation {lab}: the package's answers give {label}")
+        out.update(label=INCONCLUSIVE, status="INCONCLUSIVE", confidence=0.0, verified=False,
+                   rejected_candidate={"label": lab, "confidence": f.get("confidence"), "reason": why},
+                   rationale=f"INCONCLUSIVE: {why}; model rationale: {f.get('rationale', '')}"[:600])
+        label = INCONCLUSIVE
+    final = out.get("label")
+    pay = {**(cs.get("memory_payload") or {}), "answers": outcomes, "label": final, "decided_by": "model"}
+    out["cop_specific"] = {**(f.get("cop_specific") or {}), "questions": q, "drivers": drivers,
+                           "limitations": cs.get("limitations", []), "contrary": cs.get("contrary", []),
+                           "recipients": [] if final == INCONCLUSIVE else list(consumers(WO)),
+                           "memory_payload": pay, "decision": final, "pending_interpretation": pending,
+                           "workflow_status": {**(cs.get("workflow_status") or {}), "answers": outcomes},
+                           "legacy_reading": cs.get("legacy_reading")}
+    return out
+
+
+def wo_recheck(case, upstream):
+    """The verifiers' recomputation of a Workflow Orchestration reading (support.py workflow_recomputation, D-WO16):
+    the five answers and the label recomputed from the case rows, the case's task plan and the consumed findings,
+    with no memory and no model; never from the finding's text."""
+    if case is None or not getattr(case, "session", None):
+        return None
+    q = assess_workflow_orchestration(case.rows, case.session_id, case.cfg, case.computed_at, upstream, None,
+                                      case.artifact("task_plan"))
+    ans = {k: v["answer"] for k, v in q.items()}
+    pending = _wo_pending(ans)
+    label, _ = wo_label({k: a["outcome"] for k, a in ans.items()}, pending)
+    pkg = _wo_pkg()
+    return {"label": label, "pending": pending, "answers": {k: a["outcome"] for k, a in ans.items()},
+            "accepts": sorted({x for qid in pending for x in pkg["interpretations"][qid]}),
+            "explained": _wo_explained(ans)}
+
+
+def _wo_explained(ans):
+    """Metric deviations the answers show to be no workflow problem: a stall every milestone was reached after
+    (STALL_RESOLVED) and repetition that ended with every milestone reached (ITERATION_RESOLVED)."""
+    out = set()
+    if ans["WO-3"]["outcome"] == "STALL_RESOLVED":
+        out.add("insights.stalled")
+    if ans["WO-3"]["outcome"] == "ITERATION_RESOLVED":
+        out |= {x["metric"] for x in (ans["WO-3"].get("basis") or {}).get("no_progress_leads", [])}
+    return out
+
+
+def wo_legitimacy(case, memory_view, claims, tool_calls):
+    """support.py's premise for Workflow Orchestration: the metric_keys deviations the recomputed WO-3 answer
+    explains (D-WO16). cited when the finding states WO-3's answer from assess_workflow_questions."""
+    if case is None or not getattr(case, "session", None):
+        return None
+    sm = EA.signal_metrics
+    q = assess_workflow_orchestration(case.rows, case.session_id, case.cfg, case.computed_at, None, None,
+                                      case.artifact("task_plan"))
+    ans = {k: v["answer"] for k, v in q.items()}
+    states = tuple(_wo_pkg()["deviation_states"])
+    keys = BY_KEY[WO].metric_keys
+    dev = sorted({x["requirement"] for v in q.values() for x in v["assessment"]["presence"]["items"]
+                  if x["requirement"] in keys and x["metric_state"] in states})
+    expl = _wo_explained(ans)
+    tools = {c.get("tool_call_id"): c.get("tool") for c in (tool_calls.values() if isinstance(tool_calls, dict)
+                                                             else tool_calls or [])}
+    cited = any(c.get("kind") == "tool_observation" and tools.get(c.get("tool_call_id")) == "assess_workflow_questions"
+                and "WO-3" in str(c.get("result_field") or "") for c in claims or [])
+    return {"deviating": dev, "explained": [m for m in dev if m in expl],
+            "unexplained": [m for m in dev if m not in expl],
+            "all_explained": bool(dev) and all(m in expl for m in dev), "cited": cited,
+            "context": [{"metric": m, "explained": m in expl, "by": ["WO-3 " + ans["WO-3"]["outcome"]]} for m in dev]}
+
+
+LEGITIMACY[WO] = wo_legitimacy
 
 
 # ---------------------------------------------------------------- Context & Memory (COP 12, retrieval only)

@@ -36,7 +36,7 @@ from .contracts import (Claim, CLAIM_METRIC_STATE, CLAIM_METRIC_VALUE, CLAIM_TOO
 from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
-    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -56,7 +56,7 @@ DETERMINISTIC_TOOLS = {
     "context_memory": ("assess_context_memory_questions",),
     # LLM COPs: the tools their computational baseline reads, so it is
     # computed from the same sources the model can ask for.
-    "workflow_orchestration": ("get_task_milestones", "analyse_execution_transitions"),
+    "workflow_orchestration": ("get_task_milestones", "analyse_execution_transitions", "assess_workflow_questions"),
     "anomaly_detection": ("assess_anomaly_questions",),
     "incident_response": ("check_exposure", "assess_incident_questions"),
     "classification_tagging": ("query_taxonomy", "inspect_event_metadata", "assess_classification_questions"),
@@ -1059,6 +1059,56 @@ def _context_memory_previous_contract(ctx):
 
 
 def workflow_orchestration(ctx):
+    # the legacy rule's metric input (specs.metric_keys); named here so activation._rule_reads still finds it
+    f = _workflow_orchestration_legacy(ctx, ("insights.stalled",))
+    _wo_questions(ctx, f)
+    return f
+
+
+def _wo_questions(ctx, f):
+    """Workflow Orchestration's five answers (cop_package.decide_workflow_orchestration). WO-3 STALLED, WO-4
+    DECLARED_PATH_DEVIATION, WO-5 EXCESSIVE or a verified WO-2 DRIFTING decide the label; the quiet answers NORMAL.
+    When WO-2 or WO-3 waits for interpretation and no attention label is decided, the legacy reading stays the
+    computational baseline and the model interprets (packages/workflow_orchestration/INTERPRETATION.md, D-WO8)."""
+    t = ctx["tools"]
+    res = result(t, "assess_workflow_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_workflow_questions") or {}).get("status")
+        f["cop_specific"]["question_assessment"] = f"unavailable: {why}"
+        return
+    scale = min(1.0, evidence_conf(ctx["upstream"]) / 0.9)
+    d = decide_workflow_orchestration(res["questions"], scale)
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status")}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "WO-1", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']}"
+                               + ("" if d["decided"] else f", {', '.join(d['pending_interpretation'])} left to the "
+                                                         f"model") + " (DECISIONS.md)"))
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             pending_interpretation=d["pending_interpretation"],
+                             workflow_status=d["workflow_status"], legacy_reading=legacy)
+    if not d["decided"]:
+        return
+    claims = [tclaim(t, "assess_workflow_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    f.update(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+             action_reason=d["action_reason"], claims=claims + f["claims"],
+             status=SUBSTANTIVE if d["label"] != INCONCLUSIVE else "INCONCLUSIVE",
+             rationale=(f"{d['label']} from {d['rationale_head']}; nothing cancelled or enforced by this COP; legacy "
+                        f"reading: {legacy['label']} ({f['rationale']})")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def _workflow_orchestration_legacy(ctx, keys):
+    """The legacy workflow reading. It stays the computational baseline (packages/workflow_orchestration/DECISIONS.md
+    D-WO15)."""
     t = ctx["tools"]
     m = {e.metric_id: e for e in ctx["events"]}
     st = m.get("insights.stalled")

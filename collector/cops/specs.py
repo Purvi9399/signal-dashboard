@@ -271,6 +271,11 @@ TOPOLOGY_CONSUMES = {
     # purvi, 2026-11-27 (U-RK1, COP 8): Risk Mitigation reads Classification & Tagging as context only; a family
     # is never a risk signal (cops/packages/risk_mitigation/DECISIONS.md, A-RK1)
     "risk_mitigation": ("classification_tagging",),
+    # purvi, 2026-11-28 (COP 13, workbook agents-harness row 5 coordination): Workflow Orchestration reads Interaction
+    # Discovery's verified finding for whether a delegation link is recorded or inferred; inferred links are never
+    # counted (cops/packages/workflow_orchestration/DECISIONS.md D-WO9). Interaction Discovery reads Runtime Monitoring
+    # only, so no cycle forms.
+    "workflow_orchestration": ("interaction_discovery",),
 }
 
 # The runtime's current-cycle graph: a COP runs after these and reads their

@@ -83,7 +83,10 @@ def test_deterministic_cops_make_no_model_calls():
     # (COP 9, D-IR11). Context & Memory is deterministic since U-CM5 (2026-11-28) and is checked with them above
     decided = {k for k in LLM_COPS if (out["cops"][k].get("cop_specific") or {}).get("stop_reason")
                == "decided_by_package_without_model"}
-    assert decided == {"anomaly_detection", "classification_tagging", "risk_mitigation", "incident_response"}
+    # Workflow Orchestration's package decides unless WO-2 or WO-3 waits for interpretation (COP 13, D-WO8); this
+    # case supplies no task plan, so it decides INCONCLUSIVE alone
+    assert decided == {"anomaly_detection", "classification_tagging", "risk_mitigation", "incident_response",
+                       "workflow_orchestration"}
     assert all(out["cops"][k]["llm_calls"] == 0 for k in decided)
     assert all(out["cops"][k]["llm_calls"] >= 1 for k in set(LLM_COPS) - decided)
 
@@ -105,7 +108,12 @@ def test_a_provider_that_refuses_every_call_is_never_counted_as_agreement(monkey
     monkeypatch.setattr(L, "AnthropicProvider", refuse)
     res = L.run_all(live=True, cap=100.0)
     ran = [r for r in res if not r.get("skipped")]
-    assert len(ran) == L.STOP_AFTER_FAILED_CASES                       # then it stops calling
-    assert all(r["outcome"] == "provider_failure" for r in ran)       # including the missing-evidence case
-    assert L.totals(res)["agree"] == 0
+    # COP 13 (2026-11-28): cases a package decides without the model make no call and neither count towards nor reset
+    # the stop; every case that called the provider failed, and it stops after two of them
+    called = [r for r in ran if r["invocations"]]
+    assert len(called) == L.STOP_AFTER_FAILED_CASES                    # then it stops calling
+    assert all(r["outcome"] == "provider_failure" for r in called)
+    assert all(r["outcome"] != "agree" or not r["invocations"] for r in ran)
+    # agreement comes only from cases decided without a model call, never from a refused call
+    assert L.totals(res)["agree"] == sum(1 for r in ran if r["outcome"] == "agree" and not r["invocations"])
     assert any("provider call failed" in p for p in L.verify_records(res, live=True))

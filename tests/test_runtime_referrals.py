@@ -104,7 +104,9 @@ def test_referral_request_is_typed_and_complete():
 
 
 def test_workflow_orchestration_refers_runtime_monitoring():
-    rt = runtime("rf-3", coding_session())
+    # COP 13 (D-WO10): WO-3 needs insights.stalled, whose basis is the CLI wrapper, so the session carries one.
+    # Without it the stall question is unanswerable and the scripted STALLED is rejected (next test).
+    rt = runtime("rf-3", coding_session(collectors=("local_hooks", "otel", "cli_wrapper")))
     inv = RF.run_investigation(rt, "workflow_orchestration")["investigation"]
     assert [r["receiver"] for r in inv["responses"]] == ["runtime_monitoring"]
     rm = inv["responses"][0]
@@ -114,6 +116,13 @@ def test_workflow_orchestration_refers_runtime_monitoring():
     assert a["verification_support"]["assumptions"] == ["telemetry_reliability"]
     assert b["verification_support"]["assumptions"] == []
     assert inv["resolution"]["status"] == RF.CONFIRMED
+
+
+def test_workflow_orchestration_without_a_stall_basis_does_not_accept_a_model_stall():
+    out = run_cop(runtime("rf-3b", coding_session()), "workflow_orchestration")
+    f = out["finding"]
+    assert f["label"] == "INCONCLUSIVE" and f["rejected_candidate"]["label"] == "STALLED"
+    assert f["cop_specific"]["questions"]["WO-3"]["sufficiency"] == "INSUFFICIENT"
 
 
 def test_nothing_is_referred_for_a_supported_finding_that_only_records():
@@ -239,8 +248,16 @@ def test_a_verified_answer_is_reused_not_re_run_and_no_receiver_is_asked_twice()
     out = RF.run_investigation(rt, "anomaly_detection")
     rm_runs = [e for e in out["events"] if e["kind"] == "assessment_started" and e["cop"] == "runtime_monitoring"]
     assert len(rm_runs) == 1
-    asked = [e["receiver"] for e in out["events"] if e["kind"] == "referral_requested"]
-    assert len(asked) == len(set(asked))
+    # a receiver may be asked again by a nested initiator (COP 13: an INCONCLUSIVE Workflow Orchestration asks
+    # Runtime Monitoring on Behavior Analytics' behalf); every repeat is answered by reuse, never dispatched again
+    disp = [e["receiver"] for e in out["events"] if e["kind"] == "referral_dispatched"]
+    assert len(disp) == len(set(disp))
+    asked = [e for e in out["events"] if e["kind"] == "referral_requested"]
+    reused = {e["referral_id"] for e in out["events"] if e["kind"] == "referral_answer_reused"}
+    seen = set()
+    for e in asked:
+        assert e["receiver"] not in seen or e["referral_id"] in reused, e
+        seen.add(e["receiver"])
     assert out["runs"] <= RF.MAX_RUNS
 
 
@@ -259,7 +276,11 @@ def test_a_receiver_can_refer_onward_once_within_the_depth_limit():
     out = RF.run_investigation(runtime("rf-nest", coding_session(collectors=("otel",))), "anomaly_detection")
     req = [(e["cop"], e["receiver"], e["depth"]) for e in out["events"] if e["kind"] == "referral_requested"]
     assert ("behavior_analytics", "workflow_orchestration", 2) in req      # BA asks WO on AD's behalf
-    assert all(d <= RF.MAX_DEPTH for _, _, d in req)
+    # a request past the depth limit is only ever answered by reuse of a verified answer, which is not a hop
+    reused = {e["referral_id"] for e in out["events"] if e["kind"] == "referral_answer_reused"}
+    assert all(int(e["depth"]) <= RF.MAX_DEPTH or e["referral_id"] in reused
+               for e in out["events"] if e["kind"] == "referral_requested")
+    assert all(int(e["depth"]) <= RF.MAX_DEPTH for e in out["events"] if e["kind"] == "referral_dispatched")
     # runtime_monitoring answered once and was not re-run for the nested investigation
     rm_runs = [e for e in out["events"] if e["kind"] == "referral_dispatched" and e["receiver"] == "runtime_monitoring"]
     assert len(rm_runs) == 1

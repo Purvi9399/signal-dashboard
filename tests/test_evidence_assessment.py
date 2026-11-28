@@ -389,6 +389,8 @@ def test_only_the_packaged_cops_and_shared_runtime_use_the_assessment():
                      # COP 8 (2026-11-27): the Risk Mitigation harness reads the package's answers
                      os.path.join("cops", "packages", "risk_mitigation", "harness.py"),
                      os.path.join("cops", "packages", "runtime_monitoring", "harness.py"),
+                     # COP 13 (2026-11-28): the Workflow Orchestration harness reads the package's constants
+                     os.path.join("cops", "packages", "workflow_orchestration", "harness.py"),
                      os.path.join("cops", "runtime", "decision.py"),
                      os.path.join("cops", "runtime", "evolution.py"), os.path.join("cops", "runtime", "graph.py"),
                      os.path.join("cops", "runtime", "replay.py"),

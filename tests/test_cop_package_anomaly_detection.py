@@ -168,11 +168,17 @@ def test_every_finding_carries_a_valid_decision_record_with_five_question_findin
 
 def test_the_legitimacy_recheck_and_warning_qualification_belong_to_anomaly_detection_only():
     from cops.runtime import support as SUP
-    assert set(P.LEGITIMACY) == {COP}
+    # COP 13 (2026-11-28, packages/workflow_orchestration/DECISIONS.md D-WO16): Workflow Orchestration uses the same
+    # premise mechanism for a stall or repetition its recomputed WO-3 answer explains; the warning qualification and
+    # the legitimacy context stay Anomaly Detection's only
+    WO = "workflow_orchestration"
+    assert set(P.LEGITIMACY) == {COP, WO}
+    want = {COP: ["deviation_metrics", "legitimacy_context"], WO: ["execution_transitions", "progress_metrics"]}
     for cop in BY_KEY:
         flagged = [c["name"] for c in SUP.profile(cop) if c.get("explainable") or c.get("warning_is_partial")
                    or c["kind"] == "legitimacy"]
-        assert flagged == ([] if cop != COP else ["deviation_metrics", "legitimacy_context"]), cop
+        assert flagged == want.get(cop, []), cop
+    assert not any(c.get("warning_is_partial") for c in SUP.profile(WO))
 
 
 def test_a_warning_still_opposes_another_cops_quiet_label():

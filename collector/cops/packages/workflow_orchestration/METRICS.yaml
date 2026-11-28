@@ -39,7 +39,7 @@ sources:
   metric_mapping: >-
     COPS_METRIC_MAPPING.md, sha256 5bd3c16f1ba26b297644259faaedfe75c1f219980e5c046a9bb56308c38e951e
     (collector/metric_registry.json, consumers = workflow_orchestration: 15 metrics, exactly the deduplicated row 35
-    column 3 list; 8 category E IMPLEMENTED_EXISTING; 5 category S IMPLEMENTED in the opt-in catalogue with no
+    column 3 list; 7 category E IMPLEMENTED_EXISTING; 5 category S IMPLEMENTED in the opt-in catalogue with no
     approved threshold; 2 category M and 1 category Q NOT_IMPLEMENTED), plus the two cops/specs.py metric_keys kept
     as code_only pairs (insights.repetition, oversight.declined_inferred). Row 35 column 5 names five further
     metrics (insights.reverted, insights.duration_outlier, activity.action_rate_ratio, interaction.mcp_servers,

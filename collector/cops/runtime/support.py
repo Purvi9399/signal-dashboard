@@ -221,12 +221,18 @@ def _policy():
 
 
 def _workflow():
+    """Workflow Orchestration (packages/workflow_orchestration/DECISIONS.md D-WO16, 2026-11-28): the package's answers
+    recomputed from the case rows, task plan and consumed findings are the required direct evidence. Milestone
+    progress bears on the progress labels only (NORMAL, STALLED, DRIFTING), not on order or delegation. A deviation
+    the recomputed WO-3 answer explains (a stall resolved, repetition that ended with every milestone reached) is
+    the premise, not evidence (cop_package.wo_legitimacy)."""
     m = tuple(BY_KEY["workflow_orchestration"].metric_keys)
-    return [C("task_milestones", "milestones", "direct", "quiet", "authoritative_record",
-              artifact="task_plan", tools=("get_task_milestones",)),
+    return [C("workflow_recomputation", "workflow_recomputation", "direct", "all", "package_recomputation"),
+            C("task_milestones", "milestones", "direct", "quiet", "authoritative_record",
+              artifact="task_plan", tools=("get_task_milestones",), bears_on=("NORMAL", "STALLED", "DRIFTING")),
             C("execution_transitions", "transitions", "direct", None, "execution_trace",
-              tools=("analyse_execution_transitions",)),
-            C("progress_metrics", "metrics", "direct", None, "telemetry", metrics=m)]
+              tools=("analyse_execution_transitions",), explainable=True),
+            C("progress_metrics", "metrics", "direct", None, "telemetry", metrics=m, explainable=True)]
 
 
 def _risk():
@@ -620,6 +626,8 @@ def _entitlements(ctx, comp, cls, label):
 
 
 def _milestones(ctx, comp, cls, label):
+    if comp.get("bears_on") and label not in comp["bears_on"]:
+        return _item("neutral", basis=f"milestone progress does not bear on {label}")
     calls = _calls(ctx, comp["tools"])
     ok = _ok(calls)
     if not ok:
@@ -646,6 +654,9 @@ def _transitions(ctx, comp, cls, label):
     r = _result(ok[-1])
     ref = [f"tool:{ok[-1].get('tool_call_id')}"]
     stalls = r.get("stalls") or []
+    if stalls and comp.get("explainable") and "insights.stalled" in _premise(ctx, cls):
+        return _item("neutral", basis=f"{len(stalls)} stalled lane(s), resolved: every milestone was reached after "
+                                      f"the stall (the premise, not evidence)", refs=ref)
     if stalls:
         if cls == "quiet":
             return _item("opposes", 1.0, 1.0, f"{len(stalls)} stalled lane(s) in the execution trace", ref)
@@ -656,6 +667,21 @@ def _transitions(ctx, comp, cls, label):
                                            "of a stall is not proof of progress)", ref)
     return _item("neutral", basis=f"no stalled lane; stall detection is sufficient, not necessary, for "
                                   f"{label}, so its absence does not oppose it", refs=ref)
+
+
+def _workflow_recomputation(ctx, comp, cls, label):
+    from .cop_package import wo_recheck
+    r = wo_recheck(ctx.get("case"), ctx.get("upstream"))
+    if r is None:
+        return UNKNOWN("no case session to recompute the workflow answers from")
+    basis = (f"recomputed from the case rows, task plan and consumed findings: "
+             + ", ".join(f"{k} {v}" for k, v in r["answers"].items()) + f" -> {r['label']}")
+    if r["label"] == label:
+        return _item("supports", 1.0, 1.0, basis)
+    if r["pending"] and label in r["accepts"]:
+        return _item("supports", 0.5, 1.0, basis + f"; {', '.join(r['pending'])} left to interpretation, which "
+                                                   f"accepts {label} (half strength)")
+    return _item("opposes", 1.0, 1.0, basis)
 
 
 def _risk_recomputation(ctx, comp, cls, label):
@@ -704,7 +730,7 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "memory": _memory, "baseline_history": _baseline_history,
               "policy_evaluation": _policy_evaluation, "entitlements": _entitlements,
               "milestones": _milestones, "transitions": _transitions,
-              "risk_recomputation": _risk_recomputation}
+              "risk_recomputation": _risk_recomputation, "workflow_recomputation": _workflow_recomputation}
 
 
 # ---------------------------------------------------------------- thresholds

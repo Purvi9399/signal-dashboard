@@ -235,7 +235,9 @@ def test_false_negative_risk_a_quiet_reading_on_missing_records_does_not_pass():
                [call("get_task_milestones", {"missing_dependency": {"dependency": "task_plan"}},
                      status="MISSING_DEPENDENCY"),
                 call("analyse_execution_transitions", {"stalls": []})], baseline={"label": "INCONCLUSIVE"})
-    assert s["decision"] == SUP.INSUFFICIENT and s["required_unknown"] == ["task_milestones"]
+    # COP 13 (2026-11-28, packages/workflow_orchestration/DECISIONS.md D-WO16): the package's recomputed answers are
+    # required direct evidence too; without a case session to recompute from they are unknown as well
+    assert s["decision"] == SUP.INSUFFICIENT and s["required_unknown"] == ["workflow_recomputation", "task_milestones"]
 
 
 def test_self_reported_confidence_is_not_an_input():

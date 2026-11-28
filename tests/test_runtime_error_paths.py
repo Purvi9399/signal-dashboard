@@ -121,6 +121,13 @@ def test_llm_quiet_label_without_required_artifact_is_rejected_by_ds01(cop):
         assert f["status"] == "MISSING_DEPENDENCY" and f["label"] == "INCONCLUSIVE"
         assert f["cop_specific"]["questions"]["RK-2"]["answer"] == "INCONCLUSIVE"
         return
+    if cop == "workflow_orchestration":
+        # COP 13 (2026-11-28, D-WO8): without a task plan the package decides INCONCLUSIVE without the model (WO-1
+        # and WO-2 unanswered, MISSING_REFERENCE), so no quiet candidate exists for a verifier to reject
+        assert out["llm_invocations"] == []
+        assert f["label"] == "INCONCLUSIVE" and f["status"] == "INCONCLUSIVE"
+        assert f["cop_specific"]["questions"]["WO-1"]["answer"] == "INCONCLUSIVE"
+        return
     ds = [v for v in out["verifier_results"] if v["check_id"] == "DS-01"][0]
     assert ds["result"] == "FAIL" and "required evidence unavailable" in ds["detail"]
     assert f["status"] == "REJECTED_BY_VERIFIER" and f["label"] == "INCONCLUSIVE"

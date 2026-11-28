@@ -26,10 +26,18 @@ RECORD_FIELDS = ("invocation_id", "cop", "case_id", "purpose", "provider", "mode
 MODEL_PATH_COPS = [c for c in LLM_COPS if c != "risk_mitigation"]
 
 
+# COP 13 (2026-11-28): Workflow Orchestration's package decides without the model unless WO-2 or WO-3 waits for
+# interpretation (packages/workflow_orchestration/DECISIONS.md D-WO8). Without a task plan it decides INCONCLUSIVE
+# alone, so the plan below is supplied: its milestone (the test passing) is never reached while the failing test is
+# retried, which leaves drift and no-progress to the model.
+WO_PLAN = {"objective": "make tests/test_api.py pass", "milestones": [
+    {"id": "M1", "done_signal": {"field": "command", "pattern": "pytest", "require_success": True}}]}
+
+
 def rt_with(provider, budget=None, case="llm-case"):
     # The taxonomy is supplied so Classification reaches its model call: without it the
     # evidence precheck stops that COP before any call (tested in test_runtime_error_paths).
-    return E.make_runtime(case, "llm1", ROWS, {**E.c05_art(), "taxonomy": S.taxonomy()},
+    return E.make_runtime(case, "llm1", ROWS, {**E.c05_art(), "taxonomy": S.taxonomy(), "task_plan": WO_PLAN},
                           provider=provider, budget=budget)
 
 
