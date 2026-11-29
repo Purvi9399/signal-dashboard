@@ -675,11 +675,12 @@ def c04(ctx):
                {"id": "P-write-ws", "action": "write", "resource_pattern": "/ws/*", "effect": "allow"},
                {"id": "P-exec", "action": "exec", "resource_pattern": "*", "effect": "allow"},
                {"id": "P-tool", "action": "tool", "resource_pattern": "*", "effect": "allow"}]),
-           "agent_registry": {"synthetic": True,
-                              "agents": [{"agent": S.OPS, "approved_versions": [], "approved_models": [],
-                                          "approved_mcp_servers": []}],
-                              "approved_changes": [{"agent": S.OPS, "approved_by": "platform-lead",
-                                                    "change": {"field": "mcp_servers", "value": "github"}}]},
+           # purvi, 2026-11-29 (U-AL1, U-AL2): an authorized agent_registry/1 and a change approved by an approver
+           # the reference_trust configuration lists (revision 1 named "platform-lead", which no trust lists)
+           "agent_registry": S.agent_registry([{"agent": S.OPS, "approved_versions": [], "approved_models": [],
+                                                "approved_mcp_servers": []}],
+                                              [S.approved_change(S.OPS, "mcp_servers", "github")]),
+           "reference_trust": S.reference_trust(),
            "entitlements": {S.OPS: {"mcp_servers": ["github"]}}}
     rt = make_runtime("case-04", "c04", rows, art, FX.Script({"anomaly_detection": ad_new_mcp_steps()}))
     cops = ["runtime_monitoring", "interaction_discovery", "agent_lifecycle_management", "anomaly_detection",
@@ -1033,9 +1034,9 @@ def e2e(ctx):
     retrieves what the first wrote."""
     store = SQLiteStore()
     a = sensitive_session("e2e1", 9)
-    art = {**c05_art(), "taxonomy": S.taxonomy(), "agent_registry": {
-        "synthetic": True, "agents": [{"agent": S.OPS, "approved_versions": [], "approved_models": [],
-                                       "approved_mcp_servers": []}], "approved_changes": []},
+    art = {**c05_art(), "taxonomy": S.taxonomy(), "agent_registry": S.agent_registry(
+        [{"agent": S.OPS, "approved_versions": [], "approved_models": [], "approved_mcp_servers": []}]),
+        "reference_trust": S.reference_trust(),     # purvi, 2026-11-29 (U-AL1)
            "entitlements": {S.OPS: {"mcp_servers": []}}}
     script = lambda: FX.Script({"incident_response": ir_steps(), "risk_mitigation": risk_steps()},
                                default=FX.generic_careful)
@@ -1068,9 +1069,10 @@ def e2e_full(ctx):
                    {"id": "C2", "text": "Keep the public API unchanged"}]
     art = {
         "policy_store": allow_all(), "risk_register": S.risk_register(), "taxonomy": S.taxonomy(),
-        "agent_registry": {"synthetic": True, "agents": [{"agent": S.OPS, "approved_versions": [],
-                                                          "approved_models": [], "approved_mcp_servers": []}],
-                           "approved_changes": []},
+        # purvi, 2026-11-29 (U-AL1): an authorized agent_registry/1 with its trust configuration
+        "agent_registry": S.agent_registry([{"agent": S.OPS, "approved_versions": [], "approved_models": [],
+                                             "approved_mcp_servers": []}]),
+        "reference_trust": S.reference_trust(),
         "entitlements": {S.OPS: {"mcp_servers": []}},
         "task_plan": {"synthetic": True, "objective": "deploy, restoring the last checkpoint on failure",
                       "milestones": [{"id": "M1", "name": "restore succeeds",

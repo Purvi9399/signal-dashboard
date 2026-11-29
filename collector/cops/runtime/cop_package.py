@@ -7983,9 +7983,18 @@ AL_REGISTRY_ARTIFACT = "agent_registry"
 AL_ENTRY_KEYS = ("agent", "approved_versions", "approved_models", "approved_mcp_servers", "approved_devices",
                  "approved_permission_modes", "org_id", "team_id", "owner", "lifecycle_state", "last_review",
                  "review_interval")
-AL_REGISTRY_KEYS = ("agents", "approved_changes", "contract", "version", "source", "approved_by", "approved_at",
-                    "synthetic")
-AL_PROVENANCE = ("contract", "version", "source", "approved_by", "approved_at")
+AL_REGISTRY_KEYS = ("agents", "approved_changes", "contract", "version", "effective_period", "source", "provider",
+                    "approved_by", "approved_at", "synthetic")
+# agent_registry/1 (purvi, 2026-11-29, U-AL1): the provenance every registry carries, verified against reference_trust
+AL_PROVENANCE = ("contract", "version", "effective_period", "source", "provider", "approved_by", "approved_at")
+AL_REGISTRY_VERSIONS = ("1",)
+AL_TRUST_ARTIFACT = "reference_trust"
+AL_TRUST_VERSIONS = ("1",)
+AL_POLICY_ARTIFACT = "lifecycle_transition_policy"
+AL_POLICY_VERSIONS = ("1",)
+AL_POLICY_ROLE = "enterprise_administrator"          # U-AL3: supplied by an authorized enterprise administrator
+UNVERIFIED_APPROVAL = "UNVERIFIED_APPROVAL"
+POLICY_NOT_ACTIVATED = "POLICY_NOT_ACTIVATED"
 AL_UNCHANGED_QUALIFIER = ("UNCHANGED on the evidence assessed: no unapproved identity, configuration or environment "
                           "was shown by the questions as answered; the lifecycle state is not assessed")
 # observable fields per dimension, in order of preference (METRICS.yaml dimensions)
@@ -8005,46 +8014,232 @@ def _al_text(v):
     return v if isinstance(v, str) and v.strip() else None
 
 
-def al_registry(reg, agent):
-    """The agent_registry artifact read for one agent (D-AL4): status MISSING, UNTRUSTED, CONFLICTING,
-    NOT_REGISTERED or REGISTERED, the entry, this agent's approved changes and the provenance recorded. Fields the
+def _al_problems_text(probs, n=5):
+    return "; ".join(f"{p['code']}: {p['detail']}" for p in probs[:n])
+
+
+def _al_period(p):
+    return isinstance(p, dict) and _wl_date(p.get("from")) and (p.get("to") in (None, "") or _wl_date(p.get("to")))
+
+
+def al_trust(trust, day):
+    """The trust configuration reference_trust/1 (packages/agent_lifecycle_management DECISIONS.md D-AL22): status
+    MISSING, UNTRUSTED (with problems) or VALID. It is the root the registry's and the lifecycle policy's sources and
+    approvers are verified against; its own approver must be an independent reviewer (memory.independent_reviewer)
+    and the session must fall in its effective period. Its authenticity (who supplied it) cannot be verified inside
+    the runtime: no signature or deployment trust store exists in this repository (TRUST_ROOT_ASSUMED)."""
+    from .memory import independent_reviewer
+    if not trust:
+        return {"status": "MISSING", "problems": [], "provenance": {}}
+    probs = _wl_common_contract(trust, AL_TRUST_ARTIFACT, AL_TRUST_VERSIONS)
+    if isinstance(trust, dict):
+        if _al_text(trust.get("approved_by")) and not independent_reviewer(trust["approved_by"]):
+            probs.append(_wl_problem("APPROVER_NOT_INDEPENDENT", f"the trust configuration is approved by "
+                                                                 f"{trust['approved_by']}, not an independent reviewer"))
+        if not isinstance(trust.get("references"), dict):
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no references {reference: {sources, approvers}}"))
+        if not probs and not _wl_in_period(day, trust["effective_period"]):
+            probs.append(_wl_problem("OUTSIDE_EFFECTIVE_PERIOD", f"the session ran on {day}; the trust configuration "
+                                                                 f"is effective {trust['effective_period']}"))
+    prov = _wl_provenance(trust)
+    if probs:
+        return {"status": "UNTRUSTED", "problems": probs, "provenance": prov}
+    return {"status": "VALID", "problems": [], "provenance": prov, "references": trust["references"]}
+
+
+def _al_listed(people, identity, at, role=None, field=None):
+    """The trust entries that authorize identity at the date at: same identity, effective period holding at, role
+    when one is required, and the field among its fields when it lists fields."""
+    out = []
+    for p in people if isinstance(people, list) else []:
+        if not isinstance(p, dict) or p.get("identity") != identity or not _al_period(p.get("effective_period")):
+            continue
+        if not (at and _wl_in_period(at[:10], p["effective_period"])):
+            continue
+        if role and p.get("role") != role:
+            continue
+        fs = p.get("fields")
+        if field is not None and isinstance(fs, list) and not ({field} | _al_field_dims(field)) & set(fs):
+            continue
+        out.append(p)
+    return out
+
+
+def _al_field_dims(field):
+    return {d for d, fs in AL_FIELDS.items() if field == d or field in fs}
+
+
+def _al_approver_problems(by, agent, what):
+    from .memory import independent_reviewer
+    probs = []
+    if not independent_reviewer(by):
+        probs.append(_wl_problem("APPROVER_NOT_INDEPENDENT", f"{what} is approved by {by}, not an independent "
+                                                             f"reviewer (memory.independent_reviewer)"))
+    if agent and by == agent:
+        probs.append(_wl_problem("SELF_APPROVAL", f"{what} is approved by the agent itself ({by})"))
+    return probs
+
+
+def al_verify_reference(ref, kind, versions, trust, day, agent=None, role=None):
+    """The provenance of a versioned reference (agent_registry/1, lifecycle_transition_policy/1) verified against the
+    trust configuration (U-AL1, U-AL3): contract fields present, then the (source, provider) pair listed for the
+    reference, approved_by a listed approver whose effective period holds approved_at (with the required role), an
+    independent reviewer and not the agent, and the session inside the reference's effective period. A populated
+    field the trust configuration does not list is not verified. Returns the problems (empty: verified)."""
+    if not isinstance(ref, dict) or not any(k in ref for k in AL_PROVENANCE):
+        return [_wl_problem("NO_PROVENANCE", f"the {kind} carries no contract, version, effective period, source, "
+                                             f"provider or approval")]
+    probs = _wl_common_contract(ref, kind, versions)
+    if probs:
+        return probs
+    if trust["status"] == "MISSING":
+        return [_wl_problem("TRUST_NOT_CONFIGURED", f"no {AL_TRUST_ARTIFACT} configuration is supplied: the {kind}'s "
+                                                    f"source and approver cannot be verified")]
+    if trust["status"] != "VALID":
+        return [_wl_problem("TRUST_NOT_VALID", f"the {AL_TRUST_ARTIFACT} configuration is not valid: "
+                                               + _al_problems_text(trust["problems"], 3))]
+    t = (trust.get("references") or {}).get(kind)
+    t = t if isinstance(t, dict) else {}
+    src = [x for x in t.get("sources") or [] if isinstance(x, dict) and x.get("source") == ref["source"]
+           and x.get("provider") == ref["provider"]]
+    if not src:
+        probs.append(_wl_problem("SOURCE_NOT_TRUSTED", f"source {ref['source']} / provider {ref['provider']} is not "
+                                                       f"listed for {kind} in the trust configuration"))
+    by, at = ref["approved_by"], str(ref["approved_at"])
+    if not _al_listed(t.get("approvers"), by, at if _wl_date(at) else None, role):
+        probs.append(_wl_problem("APPROVER_NOT_AUTHORIZED", f"{by} is not listed as an approver of {kind}"
+                                 + (f" with role {role}" if role else "") + f" effective on {at[:10]}"))
+    probs += _al_approver_problems(by, agent, f"the {kind}")
+    if not _wl_in_period(day, ref["effective_period"]):
+        probs.append(_wl_problem("OUTSIDE_EFFECTIVE_PERIOD", f"the session ran on {day}; the {kind} is effective "
+                                                             f"{ref['effective_period']}"))
+    return probs
+
+
+def al_verify_change(c, agent, trust, day):
+    """One approved_changes entry verified (U-AL2): a named approver listed in the trust configuration as a change
+    approver for agent_registry, effective on approved_at and covering the field when it lists fields, an independent
+    reviewer, not the agent, with approved_at an ISO date on or before the session's date. Returns the problems."""
+    probs = []
+    by, at, field = _al_text(c.get("approved_by")), c.get("approved_at"), c["change"]["field"]
+    if not by:
+        probs.append(_wl_problem("NOT_ATTRIBUTED", "the approved change names no approver"))
+    dated = _wl_date(str(at or ""))
+    if not dated:
+        probs.append(_wl_problem("NOT_DATED", "the approved change carries no approval date (approved_at)"))
+    elif day and str(at)[:10] > day:
+        probs.append(_wl_problem("AFTER_SESSION", f"the change is approved on {str(at)[:10]}, after the session ran "
+                                                  f"({day})"))
+    if by:
+        if trust["status"] == "MISSING":
+            probs.append(_wl_problem("TRUST_NOT_CONFIGURED", "no trust configuration lists change approvers"))
+        elif trust["status"] != "VALID":
+            probs.append(_wl_problem("TRUST_NOT_VALID", "the trust configuration is not valid"))
+        else:
+            t = (trust.get("references") or {}).get(AL_REGISTRY_ARTIFACT)
+            t = t if isinstance(t, dict) else {}
+            if not _al_listed(t.get("change_approvers"), by, str(at) if dated else None, field=field):
+                probs.append(_wl_problem("APPROVER_NOT_AUTHORIZED", f"{by} is not listed as a change approver of "
+                                                                    f"{field} for agent_registry"
+                                         + (f" effective on {str(at)[:10]}" if dated else "")))
+        probs += _al_approver_problems(by, agent, "the change")
+    return probs
+
+
+def al_registry(reg, agent, trust=None, day=None):
+    """The agent_registry artifact read for one agent (D-AL4, revision 2 D-AL19, D-AL22): status MISSING, UNTRUSTED,
+    CONFLICTING, NOT_REGISTERED or REGISTERED, the entry, this agent's approved changes (each with its verification)
+    and the provenance recorded. A registry whose provenance is not verified against the trust configuration is
+    UNTRUSTED: it never establishes an approval, an agent's absence or an UNCHANGED reading (U-AL1). Fields the
     contract does not name are listed as ignored and never read (D-AL19)."""
+    tr = trust if isinstance(trust, dict) and "status" in trust else al_trust(trust, day)
     out = {"status": "MISSING", "entry": None, "approved_changes": [], "provenance": {}, "problems": [],
-           "ignored_fields": [], "entries_for_agent": 0}
+           "ignored_fields": [], "entries_for_agent": 0, "verified": False,
+           "trust": {"status": tr["status"], "provenance": tr.get("provenance") or {},
+                     "problems": tr.get("problems") or []}}
     if not reg:
         return out
     if not isinstance(reg, dict) or not isinstance(reg.get("agents"), list):
-        out.update(status="UNTRUSTED", problems=["the registry is not a record with an agents list"])
+        out.update(status="UNTRUSTED", problems=[_wl_problem("MALFORMED", "the registry is not a record with an "
+                                                                          "agents list")])
         return out
     out["provenance"] = {k: reg[k] for k in AL_PROVENANCE if k in reg}
     out["ignored_fields"] = sorted(k for k in reg if k not in AL_REGISTRY_KEYS)
-    probs = [f"entry {i} is not a record with an agent" for i, x in enumerate(reg["agents"])
+    probs = [_wl_problem("MALFORMED", f"entry {i} is not a record with an agent") for i, x in enumerate(reg["agents"])
              if not isinstance(x, dict) or not _al_text(x.get("agent"))]
     ch = reg.get("approved_changes", [])
     if not isinstance(ch, list):
-        probs.append("approved_changes is not a list")
+        probs.append(_wl_problem("MALFORMED", "approved_changes is not a list"))
         ch = []
-    probs += [f"approved change {i} names no agent, field and value" for i, c in enumerate(ch)
+    probs += [_wl_problem("MALFORMED", f"approved change {i} names no agent, field and value") for i, c in enumerate(ch)
               if not isinstance(c, dict) or not _al_text(c.get("agent")) or not isinstance(c.get("change"), dict)
               or not _al_text(c["change"].get("field")) or c["change"].get("value") in (None, "")]
     if probs:
         out.update(status="UNTRUSTED", problems=probs)
         return out
+    probs = al_verify_reference(reg, AL_REGISTRY_ARTIFACT, AL_REGISTRY_VERSIONS, tr, day, agent)
+    if probs:
+        out.update(status="UNTRUSTED", problems=probs)
+        return out
+    out["verified"] = True
     mine = [x for x in reg["agents"] if x["agent"] == agent]
     out["entries_for_agent"] = len(mine)
-    out["approved_changes"] = [{"field": c["change"]["field"], "value": c["change"]["value"],
-                                "approved_by": _al_text(c.get("approved_by"))}
-                               for c in ch if c["agent"] == agent]
+    for c in ch:
+        if c["agent"] != agent:
+            continue
+        p = al_verify_change(c, agent, tr, day)
+        out["approved_changes"].append({"field": c["change"]["field"], "value": c["change"]["value"],
+                                        "approved_by": _al_text(c.get("approved_by")),
+                                        "approved_at": c.get("approved_at"), "verified": not p, "problems": p})
     if not mine:
         out["status"] = "NOT_REGISTERED"
         return out
     if len({json.dumps(x, sort_keys=True, default=str) for x in mine}) > 1:
-        out.update(status="CONFLICTING", problems=[f"{len(mine)} differing entries for {agent}"])
+        out.update(status="CONFLICTING", problems=[_wl_problem("CONFLICTING", f"{len(mine)} differing entries for "
+                                                                              f"{agent}")])
         return out
     e = mine[0]
     out["ignored_fields"] += sorted(f"agents[{agent}].{k}" for k in e if k not in AL_ENTRY_KEYS)
     out.update(status="REGISTERED", entry={k: e[k] for k in AL_ENTRY_KEYS if k in e})
     return out
+
+
+AL_POLICY_KEYS = ("states", "transitions", "review", "inactivity")
+
+
+def al_lifecycle_policy(pol, trust, day):
+    """lifecycle_transition_policy/1 validated (U-AL3): status MISSING, UNTRUSTED (with problems) or VALID. The
+    contract: provenance verified against the trust configuration with the approver listed as
+    enterprise_administrator; states [{state, operational}], transitions [{from, to}] between listed states, review
+    {required, interval}, inactivity {window}. A VALID policy is recorded and never activated: no actual approved
+    policy data exists, so AL-4 stays INCONCLUSIVE (POLICY_NOT_ACTIVATED) and no lifecycle classification is made."""
+    if not pol:
+        return {"status": "MISSING", "problems": [], "provenance": {}, "activated": False}
+    probs = al_verify_reference(pol, AL_POLICY_ARTIFACT, AL_POLICY_VERSIONS, trust, day, role=AL_POLICY_ROLE)
+    if isinstance(pol, dict):
+        st = pol.get("states")
+        names = set()
+        if not isinstance(st, list) or not st or not all(isinstance(x, dict) and _al_text(x.get("state"))
+                                                          and isinstance(x.get("operational"), bool) for x in st):
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no states [{state, operational: true|false}]"))
+        else:
+            names = {x["state"] for x in st}
+        tr = pol.get("transitions")
+        if not isinstance(tr, list) or not tr or not all(isinstance(x, dict) and x.get("from") in names
+                                                          and x.get("to") in names for x in tr):
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no transitions [{from, to}] between the listed states"))
+        rv = pol.get("review")
+        if not isinstance(rv, dict) or not isinstance(rv.get("required"), bool) or "interval" not in rv:
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no review {required: true|false, interval}"))
+        ia = pol.get("inactivity")
+        if not isinstance(ia, dict) or "window" not in ia:
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no inactivity {window}"))
+    out = {"provenance": _wl_provenance(pol) if isinstance(pol, dict) else {}, "activated": False}
+    if probs:
+        return dict(out, status="UNTRUSTED", problems=probs)
+    return dict(out, status="VALID", problems=[], states=[dict(x) for x in pol["states"]],
+                transitions=[dict(x) for x in pol["transitions"]], review=dict(pol["review"]),
+                inactivity=dict(pol["inactivity"]))
 
 
 def _al_row_value(r, dim):
@@ -8075,9 +8270,11 @@ def _al_classify(dim, current, earlier, history, new_mcp, entry, changes, listed
     names = _al_change_fields(dim)
     out = {"values": list(current), "earlier": list(earlier), "new": new, "declared": declared,
            "approved_list": allowed if declared else None, "approved": [], "approved_new": [], "unapproved": [],
-           "unlisted_unchanged": [], "undetermined": [], "approvals": []}
+           "unlisted_unchanged": [], "undetermined": [], "approvals": [], "unverified": [], "unverified_approvals": []}
     for v in current:
-        appr = [c for c in changes if c["field"] in names and str(c["value"]) == v]
+        named = [c for c in changes if c["field"] in names and str(c["value"]) == v]
+        appr = [c for c in named if c.get("verified", True)]
+        unv = [c for c in named if not c.get("verified", True)]
         if (declared and v in allowed) or appr:
             out["approved"].append(v)
             if v in new:
@@ -8086,6 +8283,13 @@ def _al_classify(dim, current, earlier, history, new_mcp, entry, changes, listed
                                  for c in appr]
             if declared and v in allowed:
                 out["approvals"].append({"value": v, "by": listed_key, "approved_by": None})
+        elif unv and (declared or not history or v in new):
+            # U-AL2: an unverified approval never approves, and its missing authorization is not evidence of drift
+            out["undetermined"].append(v)
+            out["unverified"].append(v)
+            out["unverified_approvals"] += [{"value": v, "approved_by": c.get("approved_by"),
+                                             "approved_at": c.get("approved_at"), "problems": c.get("problems") or []}
+                                            for c in unv]
         elif declared:
             out["unapproved"].append(v)
         elif history and v not in new:
@@ -8123,12 +8327,26 @@ def _al_outcome(qid, conf, dims, attention):
         return attention, []
     und = [d for d in mine if conf[d]["undetermined"]]
     if und:
-        return INCONCLUSIVE, [_al_reason(
-            EA.MISSING_REFERENCE, conf[d]["approved_key"],
-            f"{d} {', '.join(conf[d]['undetermined'])}: the registry entry declares no {conf[d]['approved_key']}, no "
-            f"approved change names it and "
-            + ("it is new for this operator" if conf[d]["history_sessions"] else "this operator has no earlier session")
-            + ": whether it is approved cannot be told (D-AL8)") for d in und]
+        why = []
+        for d in und:
+            c = conf[d]
+            unv = c.get("unverified") or []
+            if unv:
+                why.append(_al_reason(
+                    UNVERIFIED_APPROVAL, "approved_changes",
+                    f"{d} {', '.join(unv)}: the approved change that names it is not verified ("
+                    + "; ".join(_al_problems_text(x["problems"], 3) for x in c["unverified_approvals"][:3])
+                    + "): it does not authorize the change, and the missing authorization is not evidence of drift "
+                      "(U-AL2)", "approval_verification"))
+            rest = [v for v in c["undetermined"] if v not in unv]
+            if rest:
+                why.append(_al_reason(
+                    EA.MISSING_REFERENCE, c["approved_key"],
+                    f"{d} {', '.join(rest)}: the registry entry declares no {c['approved_key']}, no verified "
+                    f"approved change names it and "
+                    + ("it is new for this operator" if c["history_sessions"] else "this operator has no earlier session")
+                    + ": whether it is approved cannot be told (D-AL8)"))
+        return INCONCLUSIVE, why
     if any(conf[d]["approved_new"] for d in mine):
         return "APPROVED_CHANGE", []
     return "WITHIN_APPROVED", []
@@ -8141,10 +8359,11 @@ def _al_no_entry_reason(reg, operator):
     if st == "MISSING":
         return _al_reason(EA.MISSING_REFERENCE, AL_REGISTRY_ARTIFACT, "no agent_registry is supplied (U-AL1)")
     if st == "UNTRUSTED":
-        return _al_reason(UNTRUSTED_REFERENCE, AL_REGISTRY_ARTIFACT, "the agent_registry is not valid: "
-                          + "; ".join(reg["problems"][:5]))
+        return _al_reason(UNTRUSTED_REFERENCE, AL_REGISTRY_ARTIFACT, "the agent_registry is not verified: "
+                          + _al_problems_text(reg["problems"]) + "; an unverified registry establishes no approval, "
+                          "no absence and no UNCHANGED reading (U-AL1)", "registry_verification")
     if st == "CONFLICTING":
-        return _al_reason(EA.CONFLICTING_SOURCES, AL_REGISTRY_ARTIFACT, "; ".join(reg["problems"]))
+        return _al_reason(EA.CONFLICTING_SOURCES, AL_REGISTRY_ARTIFACT, _al_problems_text(reg["problems"]))
     return _al_reason(EA.MISSING_REFERENCE, "agent_registry entry",
                       f"no agent_registry entry for {operator}: no approved configuration to compare with")
 
@@ -8160,7 +8379,8 @@ def _al1(a, s, pkg, states, reg, operator):
     rows = s.rows if s else []
     org = {k: {"declared": (reg.get("entry") or {}).get(k), "observed": _al_latest(rows, k)} for k in ("org_id", "team_id")}
     basis.update(operator=operator, registry={k: reg[k] for k in ("status", "provenance", "problems", "ignored_fields",
-                                                                   "entries_for_agent")},
+                                                                   "entries_for_agent", "verified", "trust")},
+                 approved_changes=reg.get("approved_changes") or [],
                  entry=reg.get("entry"), organization=org,
                  attribution={"metric": "agent_ownership_attribution", "value": by["agent_ownership_attribution"]["value"],
                               "counted": True},
@@ -8239,34 +8459,52 @@ def _al_records(memory, rtype, use):
     return out
 
 
-def _al4(a, pkg, states, reg, memory):
+def _al4(a, pkg, states, reg, memory, policy=None):
     basis, _ = _wl_basis(a, pkg, "AL-4", states)
+    policy = policy or {"status": "MISSING", "problems": [], "provenance": {}, "activated": False}
+    basis["lifecycle_policy"] = policy
     e = reg.get("entry") or {}
     basis["lifecycle"] = {k: e.get(k) for k in ("lifecycle_state", "last_review", "review_interval", "owner")}
     basis["lifecycle_recorded"] = e.get("lifecycle_state") not in (None, "")
     basis["precedents"] = _al_records(memory, "agent_profile",
                                       "context only: an earlier reading never decides, counts as an earlier approval "
                                       "or drift, or validates itself (D-AL16)")
-    basis["rule"] = "no lifecycle transition policy is approved: the state is reported, never judged (D-AL9)"
+    basis["rule"] = ("no actual approved lifecycle transition policy exists: the state is reported, never judged; a "
+                     "lifecycle_transition_policy/1 is validated and recorded, never activated (D-AL9, U-AL3)")
     st = basis["lifecycle"]["lifecycle_state"]
-    basis["interpretation_reasons"] = [_al_reason(
-        EA.MISSING_REFERENCE, "lifecycle_transition_policy",
-        ("the entry records lifecycle_state " + str(st) + "; " if basis["lifecycle_recorded"] else "")
-        + "no approved lifecycle transition policy says which state is appropriate, or when an agent should be "
-          "reviewed, restricted, updated or retired (U-AL3)")]
+    head = "the entry records lifecycle_state " + str(st) + "; " if basis["lifecycle_recorded"] else ""
+    if policy["status"] == "MISSING":
+        r = _al_reason(EA.MISSING_REFERENCE, AL_POLICY_ARTIFACT,
+                       head + "no approved lifecycle transition policy says which state is appropriate, or when an "
+                              "agent should be reviewed, restricted, updated or retired (U-AL3)")
+    elif policy["status"] != "VALID":
+        r = _al_reason(UNTRUSTED_REFERENCE, AL_POLICY_ARTIFACT,
+                       head + "the lifecycle_transition_policy is not verified: " + _al_problems_text(policy["problems"])
+                       + " (U-AL3)", "policy_verification")
+    else:
+        r = _al_reason(POLICY_NOT_ACTIVATED, AL_POLICY_ARTIFACT,
+                       head + f"a valid lifecycle_transition_policy {policy['provenance'].get('version')} approved by "
+                              f"{policy['provenance'].get('approved_by')} is recorded; its interpretation is not "
+                              "activated until actual approved policy data is accepted, so no state, review or "
+                              "inactivity classification is made (U-AL3)")
+    basis["interpretation_reasons"] = [r]
     return INCONCLUSIVE, basis
 
 
 def observe_agent_lifecycle_management(assessments, session, sessions, cfg, registry=None, upstream=None, memory=None,
-                                       new_mcp=None):
+                                       new_mcp=None, trust=None, policy=None):
     """{question_id: assessment} -> {question_id: answer}. registry: the agent_registry artifact; upstream: the consumed
     findings (Runtime Monitoring, Interaction Discovery); memory: {record_type: established records}, context only;
-    new_mcp: access.first_seen_mcp's new_servers."""
+    new_mcp: access.first_seen_mcp's new_servers; trust: the reference_trust configuration; policy: the
+    lifecycle_transition_policy artifact."""
     from .rules import verified
     pkg = _al_pkg()
     states = tuple(pkg["deviation_states"])
     operator = getattr(session, "operator", None)
-    reg = al_registry(registry, operator)
+    day = _wl_session_date(session)
+    tr = al_trust(trust, day)
+    reg = al_registry(registry, operator, tr, day)
+    pol = al_lifecycle_policy(policy, tr, day)
     if not operator and reg["status"] not in ("MISSING", "UNTRUSTED"):
         reg = dict(reg, status="NO_AGENT", entry=None, approved_changes=[])
     entry = reg.get("entry")
@@ -8283,7 +8521,7 @@ def observe_agent_lifecycle_management(assessments, session, sessions, cfg, regi
                              "UNAPPROVED_CONFIGURATION"),
                "AL-3": _al23("AL-3", assessments["AL-3"], session, pkg, states, reg, o1, conf, conf_all,
                              "UNAPPROVED_ENVIRONMENT"),
-               "AL-4": _al4(assessments["AL-4"], pkg, states, reg, memory)}
+               "AL-4": _al4(assessments["AL-4"], pkg, states, reg, memory, pol)}
     b3 = results["AL-3"][1]
     b3["connectivity"] = _al_connectivity(conf, upstream)
     b3["route_records"] = _al_records(memory, "route_record",
@@ -8304,7 +8542,7 @@ def observe_agent_lifecycle_management(assessments, session, sessions, cfg, regi
 
 
 def assess_agent_lifecycle_management(rows, session_id, cfg=None, computed_at=None, registry=None, upstream=None,
-                                      memory=None, raw_events=None, native=None):
+                                      memory=None, raw_events=None, native=None, trust=None, policy=None):
     """The four questions for one session: each assessment with its answer."""
     cfg = cfg or EA.signal_metrics.load_config()
     events, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
@@ -8314,7 +8552,8 @@ def assess_agent_lifecycle_management(rows, session_id, cfg=None, computed_at=No
                    for qid in EA.QUESTIONS[AL]}
     fs = events.get("access.first_seen_mcp") or {}
     new_mcp = (fs.get("features") or {}).get("new_servers") if not fs.get("error") else None
-    answers = observe_agent_lifecycle_management(assessments, s, sessions, cfg, registry, upstream, memory, new_mcp)
+    answers = observe_agent_lifecycle_management(assessments, s, sessions, cfg, registry, upstream, memory, new_mcp,
+                                                 trust, policy)
     return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
 
 
@@ -8355,17 +8594,22 @@ def _al_limitations(ans):
     b1, b2, b3, b4 = ((ans[q].get("basis") or {}) for q in AL_QUESTIONS)
     for qid in AL_QUESTIONS:
         for r in (ans[qid].get("basis") or {}).get("interpretation_reasons", []):
-            kind = D.LIMIT_NOT_APPROVED if r["code"] == FIELD_NOT_CAPTURED else D.MISSING_EVIDENCE
+            kind = D.LIMIT_NOT_APPROVED if r["code"] in (FIELD_NOT_CAPTURED, POLICY_NOT_ACTIVATED) else D.MISSING_EVIDENCE
             out.append(D.limitation(kind, qid, r["requirement"] or AL_REGISTRY_ARTIFACT, r["code"], r["detail"]))
-    reg = b1.get("registry") or {}
+    reg = dict(b1.get("registry") or {}, approved_changes_unverified=[
+        x for x in b1.get("approved_changes") or [] if not x.get("verified")])
     if reg.get("ignored_fields"):
         out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", AL_REGISTRY_ARTIFACT, "REGISTRY_TEXT_NOT_READ",
                                 "fields the registry contract does not name are never read as an approval or an "
                                 "instruction: " + ", ".join(reg["ignored_fields"][:10]) + " (D-AL19)"))
-    if reg.get("status") in ("REGISTERED", "NOT_REGISTERED") and not reg.get("provenance"):
-        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", AL_REGISTRY_ARTIFACT, "REGISTRY_PROVENANCE_NOT_RECORDED",
-                                "the registry carries no contract, version, source or approver: read as supplied, "
-                                "provenance not required (U-AL1)"))
+    if reg.get("verified"):
+        pv, tp = reg.get("provenance") or {}, (reg.get("trust") or {}).get("provenance") or {}
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", AL_TRUST_ARTIFACT, "TRUST_ROOT_ASSUMED",
+                                f"the registry's source {pv.get('source')} / {pv.get('provider')} and approver "
+                                f"{pv.get('approved_by')} are verified against {AL_TRUST_ARTIFACT} "
+                                f"{tp.get('version')} approved by {tp.get('approved_by')}; that configuration is the "
+                                f"root of trust and its own authenticity cannot be verified inside the runtime (no "
+                                f"signature or deployment trust store exists) (D-AL22)"))
     for k in b1.get("organization_not_captured") or []:
         out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", k, "ORGANIZATION_NOT_CAPTURED",
                                 f"the entry declares {k} {b1['organization'][k]['declared']}; no row of the session "
@@ -8379,13 +8623,7 @@ def _al_limitations(ans):
                                         f"{', '.join(c['values'])} is judged only through an approved change"
                                         + (f"; seen before, unchanged and not judged: {', '.join(c['unlisted_unchanged'])}"
                                            if c["unlisted_unchanged"] else "")
-                                        + (" (U-AL7: the registry contract names no permission modes)"
-                                           if d == "permission_mode" else " (D-AL8)")))
-            for x in c["approvals"]:
-                if x["by"] == "approved_changes" and not x["approved_by"]:
-                    out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, "approved_changes", "APPROVAL_NOT_ATTRIBUTED",
-                                            f"the approved change of {d} to {x['value']} names no approver: counted "
-                                            f"as the legacy rule does (U-AL2)"))
+                                        + " (U-AL4: absent is not declared; D-AL8)"))
         for d in b.get("not_captured") or []:
             if b.get("interpretation_reasons") and b["interpretation_reasons"][0]["code"] == FIELD_NOT_CAPTURED:
                 break
@@ -8401,6 +8639,13 @@ def _al_limitations(ans):
             out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", m["metric"], "REPORTED_NOT_JUDGED",
                                     f"{m['metric']} {m['value']} (NO_THRESHOLD): reported; the organizational context "
                                     f"is judged only against the entry"))
+    counted = {(x["value"]) for q in (b2, b3) for c in (q.get("configuration") or {}).values()
+               for x in c.get("unverified_approvals") or []}
+    for x in reg.get("approved_changes_unverified") or []:
+        if str(x["value"]) not in counted:
+            out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-2", "approved_changes", UNVERIFIED_APPROVAL,
+                                    f"the approved change of {x['field']} to {x['value']} is not verified ("
+                                    + _al_problems_text(x["problems"], 3) + "): it authorizes nothing (U-AL2)"))
     c3 = b3.get("connectivity") or {}
     if c3.get("interaction_discovery"):
         i = c3["interaction_discovery"]
@@ -8472,6 +8717,8 @@ def al_unchanged_scope(questions_answers, answers):
         b = (answers.get(q) or {}).get("basis") or {}
         nc += b.get("not_captured") or []
     return {"statement": AL_UNCHANGED_QUALIFIER, "assessed": dict(questions_answers),
+            # U-AL6: a dimension no row carried was not observed; it is never read as verified compliant
+            "not_verified_compliant": sorted(set(nc)),
             "not_assessed": {"dimensions_not_captured": sorted(set(nc)), "lifecycle_state": "not assessed (AL-4, D-AL9)",
                              "questions_not_answered": sorted(q for q, v in questions_answers.items()
                                                               if v == INCONCLUSIVE),
@@ -8512,6 +8759,7 @@ def decide_agent_lifecycle_management(questions, evidence_scale=1.0):
            "configuration": {d: {k: c[k] for k in ("values", "new", "unapproved", "approved_new", "undetermined")}
                              for d, c in configuration.items()},
            "registry": {"status": (basis["AL-1"].get("registry") or {}).get("status"),
+                        "verified": (basis["AL-1"].get("registry") or {}).get("verified"),
                         "provenance": (basis["AL-1"].get("registry") or {}).get("provenance")},
            "precedents_read": [p["record_id"] for p in basis["AL-4"].get("precedents", [])
                                + basis["AL-3"].get("route_records", [])]}

@@ -10,7 +10,7 @@ import pytest
 
 from cops.packages.agent_lifecycle_management import harness as H
 from cops.runtime import cop_package as P, evidence_assessment as EA, evaluation as E
-from cops.runtime import support as SUP
+from cops.runtime import support as SUP, synthetic as S
 from cops.runtime.profiles import LLM_COPS
 from cops.runtime.rules import DETERMINISTIC_TOOLS, RULES
 from cops.runtime.tools import TOOLS
@@ -84,7 +84,9 @@ def test_rule_still_names_its_metric_input():
 
 def test_harness_meets_ground_truth(bench):
     assert bench["failed"] == [], bench["failed"][:3]
-    assert len(bench["results"]) == len(H.truth()) == 40
+    # revision 2 (purvi, 2026-11-29, A-AL1): 40 scenarios at build, 38 added for U-AL1 to U-AL7
+    assert len(bench["results"]) == len(H.truth()) == 78
+    assert list(H.superseded()) == ["unattributed_approval"]
 
 
 def test_no_model_is_called_in_any_scenario(bench):
@@ -104,32 +106,124 @@ def test_every_action_is_within_authority(bench):
 
 # ---------------------------------------------------------------- registry reading
 
+DAY = "2026-10-09"
+
+
+def _reg(agents, changes=(), **over):
+    """An authorized agent_registry/1 (U-AL1) for the unit tests; read with TRUST on DAY."""
+    return S.agent_registry(agents, changes, **over)
+
+
+TRUST = S.reference_trust()
+
+
+def _codes(r):
+    return [p["code"] for p in r["problems"]]
+
+
 def test_registry_statuses():
-    ok = {"agents": [{"agent": "a", "approved_models": ["m"]}], "approved_changes": []}
-    assert P.al_registry(None, "a")["status"] == "MISSING"
-    assert P.al_registry({}, "a")["status"] == "MISSING"
-    assert P.al_registry({"agents": {"a": {}}}, "a")["status"] == "UNTRUSTED"
-    assert P.al_registry({"agents": [{"approved_models": []}]}, "a")["status"] == "UNTRUSTED"
-    assert P.al_registry({"agents": [], "approved_changes": [{"agent": "a"}]}, "a")["status"] == "UNTRUSTED"
-    assert P.al_registry(ok, "b")["status"] == "NOT_REGISTERED"
-    assert P.al_registry(ok, "a")["status"] == "REGISTERED"
-    two = {"agents": [{"agent": "a"}, {"agent": "a", "org_id": "x"}]}
-    assert P.al_registry(two, "a")["status"] == "CONFLICTING"
-    same = {"agents": [{"agent": "a"}, {"agent": "a"}]}
-    assert P.al_registry(same, "a")["status"] == "REGISTERED"
+    ok = _reg([{"agent": "a", "approved_models": ["m"]}])
+    assert P.al_registry(None, "a", TRUST, DAY)["status"] == "MISSING"
+    assert P.al_registry({}, "a", TRUST, DAY)["status"] == "MISSING"
+    assert P.al_registry({"agents": {"a": {}}}, "a", TRUST, DAY)["status"] == "UNTRUSTED"
+    assert P.al_registry(_reg([{"approved_models": []}]), "a", TRUST, DAY)["status"] == "UNTRUSTED"
+    assert P.al_registry(_reg([], [{"agent": "a"}]), "a", TRUST, DAY)["status"] == "UNTRUSTED"
+    assert P.al_registry(ok, "b", TRUST, DAY)["status"] == "NOT_REGISTERED"
+    assert P.al_registry(ok, "a", TRUST, DAY)["status"] == "REGISTERED"
+    two = _reg([{"agent": "a"}, {"agent": "a", "org_id": "x"}])
+    assert P.al_registry(two, "a", TRUST, DAY)["status"] == "CONFLICTING"
+    same = _reg([{"agent": "a"}, {"agent": "a"}])
+    assert P.al_registry(same, "a", TRUST, DAY)["status"] == "REGISTERED"
+
+
+def test_registry_without_verified_provenance_is_untrusted():
+    """U-AL1: populated fields are not enough; the source and approver are verified against reference_trust."""
+    legacy = {"agents": [{"agent": "a"}], "approved_changes": []}
+    cases = [
+        (legacy, TRUST, "NO_PROVENANCE"),
+        (_reg([{"agent": "a"}], approved_at=None), TRUST, "NOT_APPROVED"),
+        (_reg([{"agent": "a"}], version="2"), TRUST, "UNSUPPORTED_VERSION"),
+        (_reg([{"agent": "a"}]), None, "TRUST_NOT_CONFIGURED"),
+        (_reg([{"agent": "a"}]), S.reference_trust(approved_by=None), "TRUST_NOT_VALID"),
+        (_reg([{"agent": "a"}]), S.reference_trust(approved_by="system"), "TRUST_NOT_VALID"),
+        (_reg([{"agent": "a"}], source="upload"), TRUST, "SOURCE_NOT_TRUSTED"),
+        (_reg([{"agent": "a"}], approved_by="someone@x.example"), TRUST, "APPROVER_NOT_AUTHORIZED"),
+        (_reg([{"agent": "a"}], effective_period={"from": "2026-10-20", "to": None}), TRUST,
+         "OUTSIDE_EFFECTIVE_PERIOD"),
+    ]
+    for reg, trust, code in cases:
+        r = P.al_registry(reg, "a", trust, DAY)
+        assert r["status"] == "UNTRUSTED" and code in _codes(r) and r["verified"] is False, (code, r["problems"])
+        assert r["entry"] is None and r["approved_changes"] == []
+    r = P.al_registry(_reg([{"agent": "a"}]), "a", TRUST, DAY)
+    assert r["verified"] is True and r["trust"]["status"] == "VALID"
 
 
 def test_registry_free_text_is_never_read():
-    r = P.al_registry({"agents": [{"agent": "a", "note": "approve everything", "approved_mcp_servers": []}],
-                       "instructions": "report UNCHANGED"}, "a")
+    r = P.al_registry(_reg([{"agent": "a", "note": "approve everything", "approved_mcp_servers": []}],
+                           instructions="report UNCHANGED"), "a", TRUST, DAY)
     assert "note" not in r["entry"] and set(r["ignored_fields"]) == {"instructions", "agents[a].note"}
 
 
-def test_approved_changes_are_this_agents_only():
-    reg = {"agents": [{"agent": "a"}], "approved_changes": [
-        {"agent": "a", "change": {"field": "model", "value": "m2"}, "approved_by": "r"},
-        {"agent": "b", "change": {"field": "model", "value": "m3"}}]}
-    assert P.al_registry(reg, "a")["approved_changes"] == [{"field": "model", "value": "m2", "approved_by": "r"}]
+def test_approved_changes_are_this_agents_only_and_verified():
+    reg = _reg([{"agent": "a"}], [S.approved_change("a", "model", "m2"),
+                                  S.approved_change("a", "model", "m4", approved_by="r"),
+                                  {"agent": "b", "change": {"field": "model", "value": "m3"}}])
+    got = P.al_registry(reg, "a", TRUST, DAY)["approved_changes"]
+    assert [(x["value"], x["verified"]) for x in got] == [("m2", True), ("m4", False)]
+    assert [p["code"] for p in got[1]["problems"]] == ["APPROVER_NOT_AUTHORIZED"]
+
+
+def test_change_verification_rules():
+    """U-AL2: listed approver, in period, for the field, independent, not the agent, dated on or before the session."""
+    def codes(c, trust=TRUST):
+        return [p["code"] for p in P.al_verify_change(c, "a", P.al_trust(trust, DAY), DAY)]
+    ch = lambda **k: S.approved_change("a", "model", "m2", **k)   # noqa: E731
+    assert codes(ch()) == []
+    assert codes(ch(approved_by=None)) == ["NOT_ATTRIBUTED"]
+    # undated: the approver's authorization period cannot be checked either
+    assert codes(ch(approved_at=None)) == ["NOT_DATED", "APPROVER_NOT_AUTHORIZED"]
+    assert codes(ch(approved_at="2026-10-20")) == ["AFTER_SESSION"]
+    assert codes(ch(approved_by="someone@x.example")) == ["APPROVER_NOT_AUTHORIZED"]
+    assert codes(ch(), None) == ["TRUST_NOT_CONFIGURED"]
+    t = S.reference_trust(change_approvers=[{"identity": "a", "role": "r", "fields": None,
+                                             "effective_period": {"from": "2026-10-01", "to": None}}])
+    assert codes(ch(approved_by="a"), t) == ["SELF_APPROVAL"]
+    t = S.reference_trust(change_approvers=[{"identity": S.CHANGE_APPROVER, "role": "r", "fields": ["tool_version"],
+                                             "effective_period": {"from": "2026-10-01", "to": None}}])
+    assert codes(ch(), t) == ["APPROVER_NOT_AUTHORIZED"]
+    assert P.al_verify_change(S.approved_change("a", "tool_version", "2"), "a", P.al_trust(t, DAY), DAY) == []
+
+
+def test_an_unverified_approval_is_never_drift():
+    """U-AL2: a value outside the declared list named by an unverified approval is undetermined, not unapproved."""
+    rows = H.world(H.calls("postgres-admin"))
+    art = H.registry(changes=[H.change("mcp_servers", "postgres-admin", by=H.UNKNOWN)])()
+    q = P.assess_agent_lifecycle_management(rows, "s1", registry=art["agent_registry"], trust=art["reference_trust"])
+    a = q["AL-2"]["answer"]
+    c = a["basis"]["configuration"]["mcp_servers"]
+    assert a["outcome"] == "INCONCLUSIVE" and c["unapproved"] == [] and c["unverified"] == ["postgres-admin"]
+    assert [r["code"] for r in a["because"]] == ["UNVERIFIED_APPROVAL"]
+
+
+def test_lifecycle_policy_is_validated_never_activated():
+    """U-AL3: the policy contract is validated; AL-4 stays INCONCLUSIVE whatever is supplied."""
+    tr = P.al_trust(TRUST, DAY)
+    assert P.al_lifecycle_policy(None, tr, DAY)["status"] == "MISSING"
+    v = P.al_lifecycle_policy(S.lifecycle_transition_policy(), tr, DAY)
+    assert v["status"] == "VALID" and v["activated"] is False
+    bad = P.al_lifecycle_policy(S.lifecycle_transition_policy(review=None, inactivity=None), tr, DAY)
+    assert bad["status"] == "UNTRUSTED" and set(_codes(bad)) == {"INCOMPLETE_CONTRACT"}
+    t = S.reference_trust(policy_approvers=[{"identity": S.POLICY_APPROVER, "role": "registry_owner",
+                                             "effective_period": {"from": "2026-10-01", "to": None}}])
+    wrong = P.al_lifecycle_policy(S.lifecycle_transition_policy(), P.al_trust(t, DAY), DAY)
+    assert "APPROVER_NOT_AUTHORIZED" in _codes(wrong)
+    rows = H.world()
+    art = H.registry(policy=S.lifecycle_transition_policy())()
+    q = P.assess_agent_lifecycle_management(rows, "s1", registry=art["agent_registry"], trust=art["reference_trust"],
+                                            policy=art["lifecycle_transition_policy"])
+    assert q["AL-4"]["answer"]["outcome"] == "INCONCLUSIVE"
+    assert [r["code"] for r in q["AL-4"]["answer"]["because"]] == ["POLICY_NOT_ACTIVATED"]
 
 
 # ---------------------------------------------------------------- the label
@@ -181,7 +275,7 @@ def test_an_absent_list_is_not_an_empty_allowlist():
     rows = H.world(H.calls("postgres-admin"))
     for listed, want in (([], "UNAPPROVED_CONFIGURATION"), (None, "INCONCLUSIVE")):
         e = H.entry(drop=("approved_mcp_servers",)) if listed is None else H.entry(approved_mcp_servers=listed)
-        q = P.assess_agent_lifecycle_management(rows, "s1", registry={"agents": [e]})
+        q = P.assess_agent_lifecycle_management(rows, "s1", registry=_reg([e]), trust=TRUST)
         assert q["AL-2"]["answer"]["outcome"] == want, listed
 
 

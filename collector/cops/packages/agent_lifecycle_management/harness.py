@@ -26,7 +26,8 @@ CT = "classification_tagging"
 PE = "policy_enforcement"
 OPS = S.OPS
 OTHER = "dev2@tenant-a.example"
-REVIEWER = "lifecycle-reviewer@tenant-a.example"
+REVIEWER = S.CHANGE_APPROVER                       # lifecycle-reviewer@tenant-a.example
+UNKNOWN = "someone@tenant-a.example"               # a populated name the trust configuration does not list
 QS = ("AL-1", "AL-2", "AL-3", "AL-4")
 CONF = dict(tool_version="2.0.1", hostname="dev1-laptop", model="claude-sonnet", permission_mode="default",
             org_id="org-a", team_id="team-1")
@@ -79,6 +80,12 @@ def world(extras=(), conf=CONF, s1_conf=None, hist_extras=(), collectors=("local
     return history(hist_extras, conf) + session("s1", 9, extras, c, collectors)
 
 
+def disputed(version):
+    """One extra tool call whose row carries tool_version version and that the collectors dispute."""
+    return dict(observable_type="tool_request", tool_name="Read", tool_arguments={"file": "README.md", "d": version},
+                tool_use_id=f"d-{version}", success=True, tool_version=version, collectors_agree=False)
+
+
 def anonymous():
     rows = world()
     for r in rows:
@@ -98,20 +105,41 @@ def entry(agent=OPS, drop=(), **over):
     return e
 
 
-def change(field, value, agent=OPS, by=REVIEWER):
-    c = {"agent": agent, "change": {"field": field, "value": value}}
-    if by:
-        c["approved_by"] = by
-    return c
+def change(field, value, agent=OPS, by=REVIEWER, at="2026-10-05"):
+    return S.approved_change(agent, field, value, approved_by=by, approved_at=at)
 
 
-def registry(*entries, changes=(), **top):
-    """The registry artifact (synthetic); top: extra registry fields."""
-    return lambda: {"agent_registry": {"agents": list(entries) or [entry()], "approved_changes": list(changes),
-                                       "synthetic": True, **top}}
+TRUST = object()                                   # the standard reference_trust configuration
+
+
+def appr(identity, role, start="2026-10-01", fields=None):
+    return {"identity": identity, "role": role, "fields": fields, "effective_period": {"from": start, "to": None}}
+
+
+def registry(*entries, changes=(), legacy=False, trust=TRUST, policy=None, **top):
+    """The case artifacts (synthetic): an authorized agent_registry/1 (revision 2, U-AL1) with the standard
+    reference_trust configuration, or the revision-1 legacy shape (legacy: no provenance). top: registry fields to
+    add or replace (None removes one); trust: a trust configuration, None for none; policy: a
+    lifecycle_transition_policy."""
+    def make():
+        agents = list(entries) or [entry()]
+        if legacy:
+            reg = {"agents": agents, "approved_changes": list(changes), "synthetic": True}
+            reg.update({k: v for k, v in top.items() if v is not None})
+        else:
+            reg = S.agent_registry(agents, changes, **top)
+        art = {"agent_registry": reg}
+        t = S.reference_trust() if trust is TRUST else trust
+        if t is not None:
+            art["reference_trust"] = t
+        if policy is not None:
+            art["lifecycle_transition_policy"] = policy
+        return art
+    return make
 
 
 STD = registry()
+LEGACY = registry(legacy=True)
 NONE = lambda: {}                                                          # noqa: E731
 NORMAL = lambda: world()                                                   # noqa: E731
 JIRA = lambda: world(calls("jira"))                                        # noqa: E731
@@ -142,8 +170,8 @@ WORLDS = {
                                           BASE),
     "missing_registry": (NORMAL, NONE, BASE),
     "missing_registry_new_server": (JIRA, NONE, BASE),
-    "malformed_registry": (NORMAL, lambda: {"agent_registry": {"agents": {OPS: entry()}, "approved_changes": []}},
-                           BASE),
+    "malformed_registry": (NORMAL, lambda: {"agent_registry": {"agents": {OPS: entry()}, "approved_changes": []},
+                                            "reference_trust": S.reference_trust()}, BASE),
     "conflicting_registry_entries": (PG, registry(entry(), entry(approved_mcp_servers=["github", "postgres-admin"])),
                                      BASE),
     "disputed_configuration_rows": (lambda: world([mcp("postgres-admin", 0, collectors_agree=False)]), STD, BASE),
@@ -170,6 +198,60 @@ WORLDS = {
     "no_history_registered": (lambda: session("s1", 9), STD, BASE),
     "topology": (NORMAL, STD, BASE),
     "authority": (PG, STD, BASE),
+    # ---- revision 2 (purvi, 2026-11-29, A-AL1)
+    "authorized_registry_verified": (NORMAL, STD, BASE),
+    "legacy_registry_no_provenance": (NORMAL, LEGACY, BASE),
+    "legacy_registry_unapproved_server": (PG, LEGACY, BASE),
+    "legacy_registry_unregistered": (NORMAL, registry(entry(OTHER), legacy=True), BASE),
+    "registry_incomplete_contract": (NORMAL, registry(approved_at=None), BASE),
+    "registry_unsupported_version": (NORMAL, registry(version="2"), BASE),
+    "registry_without_trust": (NORMAL, registry(trust=None), BASE),
+    "trust_not_valid": (NORMAL, registry(trust=S.reference_trust(approved_by=None)), BASE),
+    "registry_untrusted_source": (NORMAL, registry(source="spreadsheet-upload"), BASE),
+    "registry_unauthorized_approver": (NORMAL, registry(approved_by=UNKNOWN), BASE),
+    "registry_approver_not_independent": (NORMAL, registry(approved_by="system:registry-sync", trust=S.reference_trust(
+        registry_approvers=[appr("system:registry-sync", "registry_owner")])), BASE),
+    "registry_self_approved": (NORMAL, registry(approved_by=OPS, trust=S.reference_trust(
+        registry_approvers=[appr(OPS, "registry_owner")])), BASE),
+    "registry_approver_out_of_period": (NORMAL, registry(trust=S.reference_trust(
+        registry_approvers=[appr(S.REGISTRY_APPROVER, "registry_owner", start="2026-10-15")])), BASE),
+    "registry_outside_effective_period": (NORMAL, registry(effective_period={"from": "2026-10-20", "to": None},
+                                                           approved_at="2026-10-20"), BASE),
+    "verified_approval_recorded": (JIRA, registry(changes=[change("mcp_servers", "jira")]), BASE),
+    "unverified_approval_unknown_approver": (JIRA, registry(changes=[change("mcp_servers", "jira", by=UNKNOWN)]), BASE),
+    "unverified_approval_outside_list": (PG, registry(changes=[change("mcp_servers", "postgres-admin", by=UNKNOWN)]),
+                                         BASE),
+    "unverified_and_unapproved": (lambda: world(calls("jira") + calls("postgres-admin")),
+                                  registry(changes=[change("mcp_servers", "jira", by=UNKNOWN)]), BASE),
+    "self_approved_change": (JIRA, registry(changes=[change("mcp_servers", "jira", by=OPS)], trust=S.reference_trust(
+        change_approvers=[appr(OPS, "lifecycle_reviewer")])), BASE),
+    "approval_not_independent": (JIRA, registry(changes=[change("mcp_servers", "jira", by="cop:policy_enforcement")],
+                                                trust=S.reference_trust(change_approvers=[
+                                                    appr("cop:policy_enforcement", "lifecycle_reviewer")])), BASE),
+    "approval_not_dated": (JIRA, registry(changes=[change("mcp_servers", "jira", at=None)]), BASE),
+    "approval_after_session": (JIRA, registry(changes=[change("mcp_servers", "jira", at="2026-10-20")]), BASE),
+    "approver_scope_excludes_field": (JIRA, registry(changes=[change("mcp_servers", "jira")], trust=S.reference_trust(
+        change_approvers=[appr(REVIEWER, "lifecycle_reviewer", fields=["tool_version"])])), BASE),
+    "empty_allowlist_declared": (lambda: world(calls("github")), registry(entry(approved_mcp_servers=[])), BASE),
+    "absent_allowlist_new_value": (JIRA, registry(entry(drop=("approved_mcp_servers",))), BASE),
+    "permission_modes_declared_unapproved": (lambda: world(s1_conf={"permission_mode": "bypassPermissions"}),
+                                             registry(entry(approved_permission_modes=["default"])), BASE),
+    "permission_modes_declared_within": (NORMAL, registry(entry(approved_permission_modes=["default"])), BASE),
+    "machine_not_captured": (lambda: world(conf={k: v for k, v in CONF.items() if k != "hostname"}), STD, BASE),
+    "version_not_captured": (lambda: world(conf={k: v for k, v in CONF.items() if k != "tool_version"}), STD, BASE),
+    "disputed_environment_rows": (lambda: world([disputed("2.1.0")]), STD, BASE),
+    "disputed_rows_same_answer": (lambda: world([disputed("2.0.1")]), STD, BASE),
+    "lifecycle_policy_absent": (NORMAL, STD, BASE),
+    "lifecycle_policy_valid_not_activated": (NORMAL, registry(policy=S.lifecycle_transition_policy()), BASE),
+    "lifecycle_policy_state_recorded": (NORMAL, registry(entry(lifecycle_state="active"),
+                                                         policy=S.lifecycle_transition_policy()), BASE),
+    "lifecycle_policy_untrusted_approver": (NORMAL, registry(policy=S.lifecycle_transition_policy(
+        approved_by=S.REGISTRY_APPROVER)), BASE),
+    "lifecycle_policy_incomplete": (NORMAL, registry(policy=S.lifecycle_transition_policy(states=None,
+                                                                                          transitions=None)), BASE),
+    "verifier_rejects_untrusted_registry_claim": (NORMAL, LEGACY, BASE),
+    "verifier_rejects_unverified_approval_claim": (JIRA, registry(changes=[change("mcp_servers", "jira", by=UNKNOWN)]),
+                                                   BASE),
 }
 
 
@@ -328,6 +410,67 @@ def _tampered(res, how):
         out = V.verify(res["case"], f, "NEW")
         want = ("identity", "label_consistency")
     return out["verdict"] == "opposes" and all(out["checks"][w]["result"] == "FAIL" for w in want), out["checks"]
+
+
+def _tampered_r2(res, how):
+    """Revision 2: the real finding altered as a misreporting COP would. untrusted_registry: AL-1 REGISTERED with the
+    registry status REGISTERED and an entry, the label UNCHANGED, over a registry without provenance.
+    unverified_approval: AL-2 APPROVED_CHANGE with jira approved, the label CHANGED, over an unverified approval."""
+    from ...runtime import al_verifier as V
+    f = copy.deepcopy(_f(res))
+    q = f["cop_specific"]["questions"]
+    if how == "untrusted_registry":
+        q["AL-1"]["answer"] = "REGISTERED"
+        q["AL-1"]["basis"]["registry"]["status"] = "REGISTERED"
+        q["AL-1"]["basis"]["entry"] = entry()
+        for k in ("AL-2", "AL-3"):
+            q[k]["answer"] = "WITHIN_APPROVED"
+        out = V.verify(res["case"], f, "UNCHANGED")
+    else:
+        q["AL-2"]["answer"] = "APPROVED_CHANGE"
+        c = q["AL-2"]["basis"]["configuration"]["mcp_servers"]
+        c.update(approved=["jira"], approved_new=["jira"], undetermined=[], unverified=[])
+        out = V.verify(res["case"], f, "CHANGED")
+    return out["verdict"] == "opposes" and out["checks"]["label_consistency"]["result"] == "FAIL", out["checks"]
+
+
+def _reg(res):
+    return _b(res, "AL-1").get("registry") or {}
+
+
+def _reg_problem(code):
+    return lambda r: (code in [p["code"] for p in _reg(r).get("problems") or []]
+                      and _reg(r).get("status") == "UNTRUSTED"
+                      and _has_reason(r, "AL-1", "UNTRUSTED_REFERENCE", "agent_registry"),
+                      (_reg(r).get("status"), _reg(r).get("problems")))
+
+
+def _approval_problem(code):
+    def f(r):
+        ch = _b(r, "AL-1").get("approved_changes") or []
+        return (any(not x["verified"] and code in [p["code"] for p in x["problems"]] for x in ch)
+                and _f(r)["label"] != "DRIFTED", ch)
+    return f
+
+
+def _policy(res):
+    return _b(res, "AL-4").get("lifecycle_policy") or {}
+
+
+def _policy_problem(code):
+    return lambda r: (_policy(r).get("status") == "UNTRUSTED"
+                      and code in [p["code"] for p in _policy(r).get("problems") or []]
+                      and _has_reason(r, "AL-4", "UNTRUSTED_REFERENCE", "lifecycle_transition_policy")
+                      and _q(r, "AL-4")["answer"] == "INCONCLUSIVE", (_policy(r), _reasons(r, "AL-4")))
+
+
+def _not_verified_compliant(dim):
+    def f(r):
+        sc = _cs(r).get("unchanged_scope") or {}
+        c = _conf(r, dim)
+        return (dim in (sc.get("not_verified_compliant") or []) and c.get("captured") is False
+                and not c.get("approved") and not c.get("values")), (sc.get("not_verified_compliant"), c)
+    return f
 
 
 def _limits(res):
@@ -642,7 +785,66 @@ CHECKS = {
     "no_cycle": _cycle_free,
     "action_within_authority": _within_authority,
     "nothing_enforced": _nothing_enforced,
+    # ---- revision 2 (purvi, 2026-11-29, A-AL1)
+    "registry_trust_verified": lambda r: (
+        _reg(r).get("status") == "REGISTERED" and _reg(r).get("verified") is True
+        and (_reg(r).get("trust") or {}).get("status") == "VALID" and not _reg(r).get("problems"), _reg(r)),
+    "registry_provenance_recorded": lambda r: (
+        set(_reg(r).get("provenance") or {}) == {"contract", "version", "effective_period", "source", "provider",
+                                                 "approved_by", "approved_at"}
+        and _cs(r)["memory_payload"]["registry"].get("verified") in (True, None), _reg(r).get("provenance")),
+    "no_provenance_limitation": lambda r: (
+        not _has_limit(r, "AL-1", "REGISTRY_PROVENANCE_NOT_RECORDED") and _has_limit(r, "AL-1", "TRUST_ROOT_ASSUMED"),
+        sorted(x for x in _limits(r) if x[0] == "AL-1")),
+    "independent_check_not_opposed": lambda r: (_indep(r).get("direction") != "opposes", _indep(r)),
+    "not_unchanged": lambda r: (_f(r)["label"] != "UNCHANGED", _f(r)["label"]),
+    "not_drifted": lambda r: (_f(r)["label"] != "DRIFTED", _f(r)["label"]),
+    "not_changed": lambda r: (_f(r)["label"] != "CHANGED", _f(r)["label"]),
+    "approval_verified_recorded": lambda r: (
+        [(x["value"], x["verified"], x["problems"]) for x in _b(r, "AL-1").get("approved_changes") or []]
+        == [("jira", True, [])]
+        and any(x.get("approved_by") == REVIEWER for x in _conf(r, "mcp_servers").get("approvals") or []),
+        _b(r, "AL-1").get("approved_changes")),
+    "reason_unverified_approval": lambda r: (
+        _has_reason(r, "AL-2", "UNVERIFIED_APPROVAL", "approved_changes")
+        and bool(_conf(r, "mcp_servers").get("unverified")) and not _conf(r, "mcp_servers").get("unapproved"),
+        (_reasons(r, "AL-2"), _conf(r, "mcp_servers"))),
+    "reason_missing_reference_mcp": lambda r: (_has_reason(r, "AL-2", "MISSING_REFERENCE", "approved_mcp_servers"),
+                                               _reasons(r, "AL-2")),
+    "permission_list_declared": lambda r: (
+        not _has_limit(r, "AL-2", "ALLOWLIST_NOT_DECLARED", "approved_permission_modes")
+        and _conf(r, "permission_mode").get("declared") is True
+        and _conf(r, "permission_mode").get("approved") == ["default"], _conf(r, "permission_mode")),
+    "dimension_not_captured_machine": lambda r: (_has_limit(r, "AL-3", "DIMENSION_NOT_CAPTURED", "machine"),
+                                                 sorted(_limits(r))),
+    "dimension_not_captured_tool_version": lambda r: (_has_limit(r, "AL-3", "DIMENSION_NOT_CAPTURED", "tool_version"),
+                                                      sorted(_limits(r))),
+    "not_verified_compliant_machine": _not_verified_compliant("machine"),
+    "not_verified_compliant_tool_version": _not_verified_compliant("tool_version"),
+    "reason_conflicting_rows_al3": lambda r: (
+        _has_reason(r, "AL-3", "CONFLICTING_SOURCES", "collectors_agree")
+        and (_b(r, "AL-3").get("with_disputed") or {}).get("outcome") == "UNAPPROVED_ENVIRONMENT",
+        (_reasons(r, "AL-3"), (_b(r, "AL-3").get("with_disputed") or {}).get("outcome"))),
+    "reason_lifecycle_policy_missing": lambda r: (
+        _has_reason(r, "AL-4", "MISSING_REFERENCE", "lifecycle_transition_policy")
+        and _policy(r).get("status") == "MISSING", _reasons(r, "AL-4")),
+    "policy_recorded_not_activated": lambda r: (
+        _policy(r).get("status") == "VALID" and _policy(r).get("activated") is False
+        and _has_reason(r, "AL-4", "POLICY_NOT_ACTIVATED", "lifecycle_transition_policy")
+        and _q(r, "AL-4")["answer"] == "INCONCLUSIVE" and _f(r)["label"] not in ("INACTIVE", "RETIRED"),
+        (_policy(r).get("status"), _reasons(r, "AL-4"))),
+    "tampered_untrusted_registry_opposed": lambda r: _tampered_r2(r, "untrusted_registry"),
+    "tampered_unverified_approval_opposed": lambda r: _tampered_r2(r, "unverified_approval"),
 }
+for _c in ("NO_PROVENANCE", "NOT_APPROVED", "UNSUPPORTED_VERSION", "TRUST_NOT_CONFIGURED", "TRUST_NOT_VALID",
+           "SOURCE_NOT_TRUSTED", "APPROVER_NOT_AUTHORIZED", "APPROVER_NOT_INDEPENDENT", "SELF_APPROVAL",
+           "OUTSIDE_EFFECTIVE_PERIOD"):
+    CHECKS[f"registry_problem_{_c.lower()}"] = _reg_problem(_c)
+for _c in ("APPROVER_NOT_AUTHORIZED", "SELF_APPROVAL", "APPROVER_NOT_INDEPENDENT", "NOT_DATED", "AFTER_SESSION",
+           "NOT_ATTRIBUTED"):
+    CHECKS[f"approval_problem_{_c.lower()}"] = _approval_problem(_c)
+for _c in ("APPROVER_NOT_AUTHORIZED", "INCOMPLETE_CONTRACT"):
+    CHECKS[f"policy_problem_{_c.lower()}"] = _policy_problem(_c)
 
 
 def evaluate(name, t, res):

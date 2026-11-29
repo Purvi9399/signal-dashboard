@@ -36,10 +36,14 @@ def _new_mcp(sid, server="github"):
 
 
 def _registry(approved_mcp=(), approved_changes=()):
-    return {"synthetic": True,
-            "agents": [{"agent": S.OPS, "approved_versions": [], "approved_models": [],
-                        "approved_mcp_servers": list(approved_mcp)}],
-            "approved_changes": list(approved_changes)}
+    # purvi, 2026-11-29 (U-AL1): an authorized agent_registry/1, verified against the reference_trust configuration
+    # supplied beside it (_registry_artifacts)
+    return S.agent_registry([{"agent": S.OPS, "approved_versions": [], "approved_models": [],
+                              "approved_mcp_servers": list(approved_mcp)}], approved_changes)
+
+
+def _registry_artifacts(**k):
+    return {"agent_registry": _registry(**k), "reference_trust": S.reference_trust()}
 
 
 def _unattributed(sid):
@@ -94,10 +98,10 @@ DET_CASES = [
     # ---- Agent Lifecycle Management: has identity or configuration changed?
     _c("agent_lifecycle_management", "normal", "registered agent, configuration as before",
        "agent in the registry, no new configuration value", ["UNCHANGED"],
-       lambda sid: _b(_normal(sid), {"agent_registry": _registry()})),
+       lambda sid: _b(_normal(sid), _registry_artifacts())),
     _c("agent_lifecycle_management", "abnormal", "new MCP server the registry does not approve",
        "connectivity changed to a server outside the approved configuration", ["DRIFTED"],
-       lambda sid: _b(_new_mcp(sid, "postgres-admin"), {"agent_registry": _registry()})),
+       lambda sid: _b(_new_mcp(sid, "postgres-admin"), _registry_artifacts())),
     _c("agent_lifecycle_management", "missing", "new MCP server, no agent registry",
        "an approved change cannot be told from drift without a registry", [INCONCLUSIVE],
        lambda sid: _b(_new_mcp(sid, "postgres-admin"))),

@@ -1463,7 +1463,8 @@ def t_assess_workload_questions(case, a, ctx):
 
 def t_assess_lifecycle_questions(case, a, ctx):
     """The four Agent Lifecycle Management questions for the case session (cop_package), read against the
-    agent_registry artifact, this operator's earlier sessions, the consumed findings (Runtime Monitoring, Interaction
+    agent_registry artifact (verified against the reference_trust configuration; the lifecycle_transition_policy
+    validated, never activated), this operator's earlier sessions, the consumed findings (Runtime Monitoring, Interaction
     Discovery) and validated agent_profile and route_record memory, context only, through Context & Memory's
     retrieval contract (packages/agent_lifecycle_management/MEMORY.md)."""
     if not case.session:
@@ -1479,8 +1480,12 @@ def t_assess_lifecycle_questions(case, a, ctx):
     q = cop_package.assess_agent_lifecycle_management(case.rows, case.session_id, case.cfg, case.computed_at,
                                                       case.artifact("agent_registry"), ctx.get("upstream"), memory,
                                                       case.artifact("source_events"),
-                                                      case.artifact("native_transcripts"))
+                                                      case.artifact("native_transcripts"),
+                                                      case.artifact(cop_package.AL_TRUST_ARTIFACT),
+                                                      case.artifact(cop_package.AL_POLICY_ARTIFACT))
     return {"questions": q, "registry_supplied": case.artifact("agent_registry") is not None,
+            "trust_supplied": case.artifact(cop_package.AL_TRUST_ARTIFACT) is not None,
+            "lifecycle_policy_supplied": case.artifact(cop_package.AL_POLICY_ARTIFACT) is not None,
             "memory_supplied": memory is not None, "memory_retrieval": retrieval,
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 

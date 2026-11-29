@@ -18,12 +18,14 @@ from the workbook or `docs/cops/cop_catalogue.json`.
   - the 37-metric mapping (2 used, 13 observed never counted, 9 reported NO_THRESHOLD, 13 NOT_CALCULATED) and
     `not_calculated` (lifecycle.version_change, lifecycle.model_change, lifecycle.new_machine, first_last_seen,
     hook_config_removed);
-  - `references` (agent_registry, legacy shape; lifecycle_transition_policy, none approved), `upstream`, `dimensions`
+  - `references` (agent_registry/1, reference_trust/1, lifecycle_transition_policy/1), `upstream`, `dimensions`
     (mcp_servers, model, permission_mode for AL-2; tool_version, machine for AL-3), `labels`, `not_blocking`,
     `unreachable`, `severity`, `confidence`, `responses`, `model_role: none`, `deviation_states` and `operations`.
 - **Explanations:** `SPEC.md`, `INTERPRETATION.md`, `MEMORY.md`, `CONNECTIONS.md` and `DECISIONS.md`.
-- **Ground truth:** `GROUND_TRUTH.yaml` (40 scenarios). The harness is `harness.py`.
-- **Answers and label:** `collector/cops/runtime/cop_package.py`, Agent Lifecycle Management section: `al_registry`,
+- **Ground truth:** `GROUND_TRUTH.yaml` (78 scenarios: 40 at build, 38 in revision 2; `superseded:` holds
+  unattributed_approval, U-AL2). The harness is `harness.py`.
+- **Answers and label:** `collector/cops/runtime/cop_package.py`, Agent Lifecycle Management section: `al_trust`,
+  `al_verify_reference`, `al_verify_change`, `al_lifecycle_policy`, `al_registry`,
   `al_configuration`, `_al_classify`, `_al_outcome`, `_al1`, `_al23`, `_al4`, `_al_connectivity`,
   `observe_agent_lifecycle_management`, `assess_agent_lifecycle_management`, `al_label`, `al_unchanged_scope`,
   `_al_limitations`, `decide_agent_lifecycle_management`. The independent verifier is
@@ -38,12 +40,18 @@ from the workbook or `docs/cops/cop_catalogue.json`.
 ## Rules that must hold
 
 1. The agent is the session's operator. Identity and approvals are the registry's; a session without an operator, a
-   missing, invalid or conflicting registry leaves AL-1 to AL-3 INCONCLUSIVE, never NEW.
+   missing, invalid, unverified or conflicting registry leaves AL-1 to AL-3 INCONCLUSIVE, never NEW, DRIFTED or
+   UNCHANGED. A registry is verified only against the reference_trust configuration (source, provider, approver,
+   effective periods); a populated field is never enough (U-AL1).
+1a. An approved change counts only when verified (listed change approver on its date, for the field, independent,
+   not the agent, dated on or before the session). An unverified approval leaves the value undetermined
+   (INCONCLUSIVE, UNVERIFIED_APPROVAL), never unapproved (U-AL2).
 2. A change, a new value, a new machine, a new MCP server or a new route is never drift by itself. Only a value
    outside a list the entry declares, with no approved change for this agent, is (DRIFTED). An absent list is not
    declared (never an empty allowlist): a new value it would govern is INCONCLUSIVE.
 3. Disputed rows (collectors_agree false) never count; when they would change an answer it is INCONCLUSIVE.
-4. AL-4 is always INCONCLUSIVE until a lifecycle transition policy is approved. A recorded lifecycle_state is
+4. AL-4 is always INCONCLUSIVE until actual approved lifecycle policy data is accepted; a valid
+   lifecycle_transition_policy/1 is recorded with POLICY_NOT_ACTIVATED, never interpreted (U-AL3). A recorded lifecycle_state is
    reported and withholds UNCHANGED. INACTIVE and RETIRED stay unreachable. UNCHANGED is always qualified
    (`unchanged_scope`).
 5. Interaction Discovery's NEW_ROUTE is recorded in AL-3 and `upstream_used`, never counted: it rests on the same
@@ -62,6 +70,7 @@ cd collector && python3 -m cops.packages.agent_lifecycle_management.harness
 python3 -m pytest ../tests/test_cop_package_agent_lifecycle_management.py -q
 ```
 
-Then every accepted COP harness, the full suite (`cd collector && python3 -m pytest -q ../tests`), the evaluation and
+Fixtures that supply an agent_registry must supply an authorized one (`synthetic.agent_registry`) and its trust
+configuration (`synthetic.reference_trust`). Then every accepted COP harness, the full suite (`cd collector && python3 -m pytest -q ../tests`), the evaluation and
 the bench, sequentially. After the evaluation and bench, restore `docs/cops/evaluation/RESULTS.md`, `results.json`
 and `test_bench_results.json` with git checkout. No model is called by this COP.

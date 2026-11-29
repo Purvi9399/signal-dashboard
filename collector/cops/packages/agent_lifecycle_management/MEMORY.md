@@ -20,5 +20,6 @@ an approval: only the registry approves (D-AL16).
 The shared step (`graph.validate_memory_update`) writes agent_profile for a verified NEW, DRIFTED or CHANGED reading
 (UNCHANGED is the quiet interpretation; INCONCLUSIVE is not written). The payload (`cop_specific.memory_payload`)
 holds the four answers, the label, the configuration compared (values, new, unapproved, per dimension), the registry
-status and provenance and the precedents read. A record is written VERIFIED at most; only an independent reviewer
+status, whether it was verified against the trust configuration (revision 2, U-AL1), its provenance and the
+precedents read. An unverified registry gives INCONCLUSIVE, which is not written. A record is written VERIFIED at most; only an independent reviewer
 validates it (the COP's own validation is denied).

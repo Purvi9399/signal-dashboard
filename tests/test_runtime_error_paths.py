@@ -54,8 +54,10 @@ SUPPLY = {
     "task_plan": {"objective": "o", "milestones": []},
     "context_snapshots": S.context_snapshots([{"id": "C1", "text": "t"}], [], "2026-10-09T10:20:00Z",
                                              "2026-10-09T10:00:00Z"),
-    "agent_registry": {"agents": [{"agent": S.OPS, "approved_versions": [], "approved_models": [],
-                                   "approved_mcp_servers": []}], "approved_changes": []},
+    # purvi, 2026-11-29 (U-AL1): an authorized agent_registry/1 and the trust configuration it is verified against
+    "agent_registry": S.agent_registry([{"agent": S.OPS, "approved_versions": [], "approved_models": [],
+                                         "approved_mcp_servers": []}]),
+    "reference_trust": S.reference_trust(),
     "policy_store": E.allow_all(),
     "entitlements": {S.OPS: {"mcp_servers": []}},
     "recovery_records": [],

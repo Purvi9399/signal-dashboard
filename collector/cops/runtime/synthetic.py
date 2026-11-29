@@ -147,3 +147,86 @@ def task_class_reference(assignments, classes=None, effective_from="2026-10-01")
             "effective_period": {"from": effective_from, "to": None}, "source": "synthetic-fixture",
             "provider": "synthetic-task-classifier", "approved_by": "workload-reviewer@tenant-a.example",
             "approved_at": effective_from, "assignments": dict(assignments), "synthetic": True}
+
+
+# Agent Lifecycle Management revision 2 (packages/agent_lifecycle_management, purvi 2026-11-29, U-AL1 to U-AL3).
+REGISTRY_SOURCE, REGISTRY_PROVIDER = "synthetic-registry", "synthetic-iam"
+REGISTRY_APPROVER = "registry-owner@tenant-a.example"
+CHANGE_APPROVER = "lifecycle-reviewer@tenant-a.example"
+TRUST_APPROVER = "trust-admin@tenant-a.example"
+POLICY_SOURCE, POLICY_PROVIDER = "synthetic-policy", "synthetic-admin-console"
+POLICY_APPROVER = "enterprise-admin@tenant-a.example"
+
+
+def _period(start="2026-10-01", end=None):
+    return {"from": start, "to": end}
+
+
+def agent_registry(agents, approved_changes=(), effective_from="2026-10-01", **over):
+    """An authorized agent_registry/1 (U-AL1) for synthetic entries: synthetic source and provider, approved by the
+    synthetic registry owner the standard reference_trust lists. over: fields to replace (None removes one)."""
+    r = {"contract": "agent_registry", "version": "1", "effective_period": _period(effective_from),
+         "source": REGISTRY_SOURCE, "provider": REGISTRY_PROVIDER, "approved_by": REGISTRY_APPROVER,
+         "approved_at": effective_from, "agents": [dict(a) for a in agents],
+         "approved_changes": [dict(c) for c in approved_changes], "synthetic": True}
+    for k, v in over.items():
+        if v is None:
+            r.pop(k, None)
+        else:
+            r[k] = v
+    return r
+
+
+def approved_change(agent, field, value, approved_by=CHANGE_APPROVER, approved_at="2026-10-05"):
+    c = {"agent": agent, "change": {"field": field, "value": value}}
+    if approved_by is not None:
+        c["approved_by"] = approved_by
+    if approved_at is not None:
+        c["approved_at"] = approved_at
+    return c
+
+
+def reference_trust(registry_sources=None, registry_approvers=None, change_approvers=None, policy_sources=None,
+                    policy_approvers=None, effective_from="2026-10-01", **over):
+    """A reference_trust/1 configuration (packages/agent_lifecycle_management D-AL22): the trusted sources and the
+    authorized approvers per reference, effective from effective_from, approved by the synthetic trust administrator.
+    Every identity in it is synthetic."""
+    p = _period(effective_from)
+    t = {"contract": "reference_trust", "version": "1", "effective_period": dict(p), "source": "synthetic-fixture",
+         "provider": "synthetic-trust-admin", "approved_by": TRUST_APPROVER, "approved_at": effective_from,
+         "references": {
+             "agent_registry": {
+                 "sources": registry_sources or [{"source": REGISTRY_SOURCE, "provider": REGISTRY_PROVIDER}],
+                 "approvers": registry_approvers or [{"identity": REGISTRY_APPROVER, "role": "registry_owner",
+                                                      "effective_period": dict(p)}],
+                 "change_approvers": change_approvers or [{"identity": CHANGE_APPROVER, "role": "lifecycle_reviewer",
+                                                           "fields": None, "effective_period": dict(p)}]},
+             "lifecycle_transition_policy": {
+                 "sources": policy_sources or [{"source": POLICY_SOURCE, "provider": POLICY_PROVIDER}],
+                 "approvers": policy_approvers or [{"identity": POLICY_APPROVER, "role": "enterprise_administrator",
+                                                    "effective_period": dict(p)}]}},
+         "synthetic": True}
+    for k, v in over.items():
+        if v is None:
+            t.pop(k, None)
+        else:
+            t[k] = v
+    return t
+
+
+def lifecycle_transition_policy(effective_from="2026-10-01", **over):
+    """A structurally valid lifecycle_transition_policy/1 (U-AL3) with synthetic, illustrative content only: it is
+    validated and recorded by Agent Lifecycle Management and never activated. Its states, transitions, review and
+    inactivity values are not proposed policy."""
+    pol = {"contract": "lifecycle_transition_policy", "version": "1", "effective_period": _period(effective_from),
+           "source": POLICY_SOURCE, "provider": POLICY_PROVIDER, "approved_by": POLICY_APPROVER,
+           "approved_at": effective_from,
+           "states": [{"state": "synthetic-a", "operational": True}, {"state": "synthetic-b", "operational": False}],
+           "transitions": [{"from": "synthetic-a", "to": "synthetic-b"}],
+           "review": {"required": False, "interval": None}, "inactivity": {"window": None}, "synthetic": True}
+    for k, v in over.items():
+        if v is None:
+            pol.pop(k, None)
+        else:
+            pol[k] = v
+    return pol

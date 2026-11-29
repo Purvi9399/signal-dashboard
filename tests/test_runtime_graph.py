@@ -198,14 +198,19 @@ def test_agent_lifecycle_outcomes():
     s = S.Session("al", 9).start().tools(S.NORMAL_TOOLS)
     s.add(observable_type="tool_request", tool_name="mcp__x", mcp_server="x", tool_arguments={"i": 1})
     rows = E._estate(s.full_instrumentation().end())
-    reg = lambda changes: {"agent_registry": {"agents": [{"agent": S.OPS, "approved_versions": [],
-                                                          "approved_models": [], "approved_mcp_servers": []}],
-                                              "approved_changes": changes}}
+    # purvi, 2026-11-29 (U-AL1, U-AL2): an authorized agent_registry/1 verified against reference_trust; an approval
+    # counts only from a listed approver, and a registry without provenance establishes nothing
+    agents = [{"agent": S.OPS, "approved_versions": [], "approved_models": [], "approved_mcp_servers": []}]
+    reg = lambda changes, a=agents: {"agent_registry": S.agent_registry(a, changes),
+                                     "reference_trust": S.reference_trust()}
     assert pub(det("agent_lifecycle_management", rows, "al", reg([])))["label"] == "DRIFTED"
     assert pub(det("agent_lifecycle_management", rows, "al", reg([
-        {"agent": S.OPS, "change": {"field": "mcp_servers", "value": "x"}}])))["label"] == "CHANGED"
+        S.approved_change(S.OPS, "mcp_servers", "x")])))["label"] == "CHANGED"
+    assert pub(det("agent_lifecycle_management", rows, "al", reg([
+        {"agent": S.OPS, "change": {"field": "mcp_servers", "value": "x"}}])))["label"] == "INCONCLUSIVE"
+    assert pub(det("agent_lifecycle_management", rows, "al", reg([], [])))["label"] == "NEW"
     assert pub(det("agent_lifecycle_management", rows, "al",
-                   {"agent_registry": {"agents": [], "approved_changes": []}}))["label"] == "NEW"
+                   {"agent_registry": {"agents": [], "approved_changes": []}}))["label"] == "INCONCLUSIVE"
 
 
 # ---------------------------------------------------------------- B3 nested approvals

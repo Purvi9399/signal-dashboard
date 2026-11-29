@@ -38,7 +38,7 @@ lifecycle state is appropriate.
 |---|---|---|---|
 | mcp_servers | mcp_server | approved_mcp_servers | AL-2 |
 | model | model | approved_models | AL-2 |
-| permission_mode | permission_mode | approved_permission_modes (not in the registry contract; read when declared) | AL-2 |
+| permission_mode | permission_mode | approved_permission_modes (in the agent_registry/1 contract, U-AL7; absent is not declared) | AL-2 |
 | tool_version | tool_version | approved_versions | AL-3 |
 | machine | machine_id, else hostname | approved_devices | AL-3 |
 
@@ -62,8 +62,15 @@ The package's own comparison of the configuration with the registry is the legac
 - Runtime Monitoring (`specs.SPEC_CONSUMES`): the confidence scale; a verified INSUFFICIENT withholds UNCHANGED.
 - Interaction Discovery (`specs.SPEC_CONSUMES`): a verified NEW_ROUTE is recorded as the connectivity change input in
   AL-3, never counted (correlated with AL-2's MCP comparison).
-- Case artifact agent_registry (legacy shape, METRICS.yaml references): entries and approved changes; provenance
-  recorded, not required (U-AL1).
+- Case artifact agent_registry (agent_registry/1, METRICS.yaml references): provenance (contract, version,
+  effective period, source, provider, approved_by, approved_at), entries and approved changes. Verified against the
+  case artifact reference_trust (reference_trust/1); without verified provenance the registry establishes nothing
+  (U-AL1). Approved changes count only when verified (U-AL2).
+- Case artifact reference_trust (reference_trust/1, D-AL22): the trusted sources and the authorized registry, change
+  and policy approvers. No trust configuration existed in this repository before revision 2; this contract is
+  proposed for approval (P-AL1).
+- Case artifact lifecycle_transition_policy (lifecycle_transition_policy/1, U-AL3): validated and recorded, never
+  activated; AL-4 stays INCONCLUSIVE.
 - This operator's earlier sessions in the fetched estate (the history of each dimension).
 - Memory, through Context & Memory's retrieval contract: agent_profile and route_record, context only.
 

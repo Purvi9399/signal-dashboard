@@ -9,7 +9,7 @@
 
 cop: agent_lifecycle_management
 contract: cop_metrics/1
-version: 2026-11-29.1
+version: 2026-11-29.2
 
 sources:
   questions: >-
@@ -229,18 +229,59 @@ not_calculated:
 
 # Reference data. agent_registry is the case artifact requirements.py already names. A question that needs a missing
 # one is INCONCLUSIVE with MISSING_REFERENCE.
+# Revision 2 (purvi, 2026-11-29, A-AL1): agent_registry/1 is a versioned, authorized contract (U-AL1, U-AL7), verified
+# against reference_trust/1 (D-AL22; no trust configuration existed in this repository, so it is proposed, P-AL1);
+# lifecycle_transition_policy/1 is validated and never activated (U-AL3).
 references:
   agent_registry:
     questions: [AL-1, AL-2, AL-3, AL-4]
     supplied_as: case artifact agent_registry
+    contract: agent_registry/1
     shape: >-
-      {agents: [{agent, approved_versions?, approved_models?, approved_mcp_servers?, approved_devices?, approved_permission_modes?, org_id?,
-      team_id?, owner?, lifecycle_state?, last_review?, review_interval?}], approved_changes: [{agent, approved_by?,
-      change: {field, value}}]} (the legacy shape tools.get_agent_registry reads; the optional entry fields are the
-      registry contract's, metric_registry.json reference_data_contracts agent_registry)
-    provenance: recorded when supplied (contract, version, source, approved_by, approved_at), not required (U-AL1)
-    code: collector/cops/runtime/cop_package.py:al_registry
-  lifecycle_transition_policy: {question: AL-4, contract: none approved, supplied_as: none}
+      {contract: agent_registry, version: "1", effective_period: {from, to}, source, provider, approved_by,
+      approved_at, agents: [{agent, approved_versions?, approved_models?, approved_mcp_servers?, approved_devices?,
+      approved_permission_modes?, org_id?, team_id?, owner?, lifecycle_state?, last_review?, review_interval?}],
+      approved_changes: [{agent, change: {field, value}, approved_by, approved_at}]}. An entry list that is absent is
+      not declared; an empty one is declared (U-AL4). approved_permission_modes is part of the contract (U-AL7). The
+      entry fields are metric_registry.json reference_data_contracts agent_registry's
+    provenance: >-
+      required and verified (U-AL1): contract, version, effective_period, source and provider listed in
+      reference_trust for agent_registry, approved_by a listed registry approver on approved_at, independent
+      (memory.independent_reviewer) and not the agent, the session inside the effective period. Otherwise
+      UNTRUSTED_REFERENCE: no approval, absence or UNCHANGED is established
+    approvals: >-
+      an approved change counts only when verified (U-AL2): approved_by a listed change approver (for the field when
+      fields are listed) on approved_at, independent, not the agent, approved_at on or before the session; otherwise
+      UNVERIFIED_APPROVAL, the value undetermined, never unapproved
+    code: collector/cops/runtime/cop_package.py:al_registry, al_verify_reference, al_verify_change
+  reference_trust:
+    questions: [AL-1, AL-2, AL-3, AL-4]
+    supplied_as: case artifact reference_trust
+    contract: reference_trust/1
+    shape: >-
+      {contract: reference_trust, version: "1", effective_period: {from, to}, source, provider, approved_by,
+      approved_at, references: {agent_registry: {sources: [{source, provider}], approvers: [{identity, role,
+      effective_period}], change_approvers: [{identity, role, fields?, effective_period}]},
+      lifecycle_transition_policy: {sources: [...], approvers: [{identity, role: enterprise_administrator,
+      effective_period}]}}}
+    verification: >-
+      contract fields present, approved_by an independent reviewer, the session inside its effective period. It is
+      the root of trust: its own authenticity cannot be verified inside the runtime (TRUST_ROOT_ASSUMED)
+    code: collector/cops/runtime/cop_package.py:al_trust
+  lifecycle_transition_policy:
+    question: AL-4
+    supplied_as: case artifact lifecycle_transition_policy
+    contract: lifecycle_transition_policy/1
+    shape: >-
+      {contract: lifecycle_transition_policy, version: "1", effective_period, source, provider, approved_by,
+      approved_at, states: [{state, operational: bool}], transitions: [{from, to}], review: {required: bool,
+      interval}, inactivity: {window}}; source and approver verified against reference_trust, the approver listed with
+      role enterprise_administrator
+    activated: false
+    note: >-
+      validated and recorded, never activated: no actual approved policy data exists, so AL-4 stays INCONCLUSIVE
+      (POLICY_NOT_ACTIVATED when valid) and INACTIVE and RETIRED stay unreachable (U-AL3)
+    code: collector/cops/runtime/cop_package.py:al_lifecycle_policy
 
 # Consumed COPs (specs.SPEC_CONSUMES, unchanged). Runtime Monitoring is evidence quality: its verified level scales the
 # confidence and a verified INSUFFICIENT withholds UNCHANGED. Interaction Discovery's verified NEW_ROUTE is the
@@ -256,7 +297,7 @@ upstream:
 dimensions:
   mcp_servers: {question: AL-2, field: mcp_server, approved: approved_mcp_servers}
   model: {question: AL-2, field: model, approved: approved_models}
-  # the registry contract names no permission modes; approved_permission_modes is read only when an entry declares it
+  # approved_permission_modes is in the agent_registry/1 contract (U-AL7); absent is not declared (U-AL4)
   permission_mode: {question: AL-2, field: permission_mode, approved: approved_permission_modes}
   tool_version: {question: AL-3, field: tool_version, approved: approved_versions}
   machine: {question: AL-3, field: "machine_id, else hostname", approved: approved_devices}
@@ -404,6 +445,9 @@ operations:
   configuration_history: {by: deterministic, code: collector/cops/runtime/tools.py:t_detect_configuration_changes}
   assess_evidence: {by: deterministic, code: collector/cops/runtime/evidence_assessment.py:assess}
   validate_registry: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_registry}
+  verify_trust: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_trust}
+  verify_approvals: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_verify_change}
+  validate_lifecycle_policy: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_lifecycle_policy}
   observe_configuration: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_configuration}
   observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_agent_lifecycle_management}
   decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_agent_lifecycle_management}
