@@ -193,7 +193,8 @@ scenarios:
       evaluation.wo_stall_steps) concluding STALLED
     questions: {WO-1: INCOMPLETE, WO-2: INCONCLUSIVE, WO-3: STALLED, WO-4: NO_DECLARED_PATH, WO-5: NO_DELEGATION}
     cop_label: [STALLED]
-    checks: [model_called_once, interpretation_read_back_wo3, simulated_labelled, verified]
+    checks: [model_called_once, interpretation_read_back_wo3, simulated_labelled, verified,
+             model_told_pending_question, independent_check_supports]
 
   model_drifting:
     description: >-
@@ -325,3 +326,32 @@ scenarios:
     questions: {WO-4: DECLARED_PATH_DEVIATION}
     cop_label: [UNEXPECTED_BRANCH]
     checks: [action_within_authority, nothing_enforced, no_cancellation]
+
+  # ---- added 2026-11-29, before their code: purvi's decisions on U-WO8, U-WO10 and U-WO11 (DECISIONS.md A-WO1)
+
+  stall_approval_pending:
+    description: >-
+      plan ONE; s1 hang whose tool_use_id has a permission_request and no permission decision (no
+      permission_granted or permission_denied row, no permission_decision field for that tool_use_id), then pytest
+      fail. The hang is a wait on a recorded, unanswered approval, not a stalled agent (D-WO10, U-WO8): WO-3
+      INCONCLUSIVE with APPROVAL_PENDING
+    questions: {WO-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [approval_pending_named, no_model_call]
+
+  stall_approval_answered:
+    description: >-
+      the stall_approval_pending world with a permission_granted row for the same tool_use_id: the approval was
+      answered, so the hang that follows is a stall
+    questions: {WO-3: STALLED}
+    cop_label: [STALLED]
+    checks: [approval_pending_not_named, independent_check_supports]
+
+  verifier_rejects_misreported_order:
+    description: >-
+      the incorrect_ordering world. The verifier (U-WO11) re-derives milestones, ordering, dependencies and
+      authorised changes from the raw events and the plan, sharing no code with the package. A finding that
+      claims NORMAL with the violation removed from its order is opposed; the real finding is supported
+    questions: {WO-1: OUT_OF_ORDER}
+    cop_label: [UNEXPECTED_BRANCH]
+    checks: [independent_check_supports, tampered_order_opposed, tampered_change_opposed]
