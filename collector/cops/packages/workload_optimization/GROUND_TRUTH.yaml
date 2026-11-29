@@ -56,6 +56,43 @@
 # questions: the answer each question must give (INCONCLUSIVE where it cannot be answered; "any" where the scenario
 # does not assert it). cop_label: accepted labels. confidence: exact value where given. checks: named properties,
 # defined in harness.CHECKS.
+#
+# Revision 2 (2026-11-29, purvi's decisions on U-WL1 to U-WL7 and P-WL1, written before their code):
+#   - task classes (U-WL7): WL-3 compares like for like only against a versioned task_classes reference (case
+#     artifact task_classes_reference): contract task_classes, version 1, a task taxonomy (id, version, classes), an
+#     effective period (from, ISO date; to, ISO date or null), the source, the provider and an approval (approved_by,
+#     approved_at), and the assignments {session_id: class}. A bare session-to-class mapping (artifact task_classes)
+#     alone is not sufficient: WL-3 INCONCLUSIVE with UNTRUSTED_REFERENCE (NO_PROVENANCE), and the package decides
+#     without the model. A reference not approved (NOT_APPROVED), missing a field (INCOMPLETE_CONTRACT), of another
+#     contract version (UNSUPPORTED_VERSION), whose period does not cover the session (OUTSIDE_EFFECTIVE_PERIOD), or
+#     that gives the session a class outside its taxonomy (CLASS_OUTSIDE_TAXONOMY) is UNTRUSTED_REFERENCE. When a
+#     bare mapping is supplied beside the reference and gives the session or a peer another class, WL-3 is
+#     CONFLICTING_SOURCES. Peers are the reference's sessions of the same class inside its period. Approval is a
+#     named approver, as for the policy store and the approved workflow changes (no list of providers is approved);
+#   - agent capacity (U-WL1): an agent_capacity reference (contract agent_capacity, version 1, effective period,
+#     source, provider, approval, entries of agent_or_lane, capacity_measure, unit and limit) is validated when
+#     supplied. Absent: WL-1/WL-2 INCONCLUSIVE MISSING_REFERENCE agent_capacity (as revision 1). Invalid:
+#     UNTRUSTED_REFERENCE agent_capacity. Valid: still INCONCLUSIVE with CLASSIFICATION_NOT_APPROVED (no approved
+#     allocation, overload or provisioning rule); no capacity is ever compared or invented;
+#   - delegation (U-WL2): WL-4 multi-lane stays INCONCLUSIVE MISSING_REFERENCE sequential_baseline, recorded deferred;
+#   - the model (U-WL3): the trigger is unchanged. EFFICIENT is read back into WL-3 (COMPLEXITY_EXPLAINED) only when
+#     the model's reply cites attributable task evidence in detail.task_evidence: every cited reference is a prompt
+#     of the case session carrying prompt_text, undisputed (listed to the model by assess_workload_questions as
+#     WL-3's task_evidence), and at least one is cited. Otherwise WL-3 stays INCONCLUSIVE (UNSUPPORTED_EXPLANATION)
+#     with EFFICIENT kept as the rejected candidate, and the independent verifier's complexity_evidence check fails.
+#     No COSTLY or other new label;
+#   - compaction (U-WL4) approved as revision 1; duplicate-event counting and disputed exclusions unchanged;
+#   - confidence (U-WL5) uncalibrated, unchanged;
+#   - memory (U-WL6): optimisation_outcome is kept. A record written by this COP is a detected redundancy (record_kind
+#     detected_redundancy, outcome_measured false, measured_outcome null, achieved_saving null), never a measured
+#     outcome. A precedent is a measured outcome only when it names an intervention and a measured_outcome; any
+#     other is listed as not measured, and an anticipated saving is never read as achieved;
+#   - EFFICIENT is qualified (cop_specific.efficient_scope): the questions answered, what was not assessed (the
+#     NOT_CALCULATED metrics and unreachable labels), and the statement that not every optimization opportunity was
+#     ruled out;
+#   - P-WL1 not adopted: no Workflow Orchestration input.
+# The worlds of revision 1 supply task classes as the valid reference beside the bare mapping (see estate); their
+# expectations are unchanged except complexity_explained_by_model (superseded below).
 
 estate: >-
   Seven earlier sessions base1 to base7 (days 1 to 7) of dev1@tenant-a.example with claude-code (synthetic
@@ -63,7 +100,11 @@ estate: >-
   count (1000 unless stated), the normal tools Read, Grep, Read, Edit, Bash, the scenario's steps, full
   instrumentation and session end. "big" sessions big0..bigN (days 10 on) are normal sessions of 9000 tokens. Task
   classes (artifact task_classes): every base session "feature", every big session "migration", s1 as the scenario
-  says (feature unless stated). Steps: "read" is Read /ws/util.py (its own tool_use_id), "edit" is Edit /ws/util.py,
+  says (feature unless stated). Revision 2: the same assignments are also supplied as the versioned reference
+  task_classes_reference (contract task_classes, version 1, taxonomy synthetic-task-taxonomy version 1 with classes
+  bugfix, feature, migration, effective from 2026-10-01 with no end, source synthetic-fixture, provider
+  synthetic-task-classifier, approved by workload-reviewer@tenant-a.example on 2026-10-01; synthetic) unless the
+  scenario says otherwise. s1's prompt is observable s1-2. Steps: "read" is Read /ws/util.py (its own tool_use_id), "edit" is Edit /ws/util.py,
   "pytest fail" is Bash pytest tests/test_api.py exit 1, "compaction" is observable_type compaction. COPs run:
   runtime_monitoring, workload_optimization unless the scenario says otherwise.
 
@@ -78,7 +119,7 @@ scenarios:
     confidence: 0.6
     checks: [decision_contract_valid, five_question_findings, decided_without_model, no_model_call, verified,
              action_none, severity_none, legacy_agrees, not_calculated_named, metrics_mapped, peers_seven,
-             independent_check_supports, unreachable_named]
+             independent_check_supports, unreachable_named, efficient_qualified]
 
   legitimate_high_workload:
     description: >-
@@ -287,9 +328,143 @@ scenarios:
     cop_label: [any]
     checks: [upstream_contract, downstream_contract, no_cycle, feedback_edge_advisory, topology_doc_matches]
 
+  # ---------------------------------------------------------------- revision 2 (purvi, U-WL1 to U-WL7)
+  bare_task_classes_untrusted:
+    description: >-
+      an ordinary session; only the bare task_classes mapping is supplied, with no reference or provenance. It cannot
+      establish a comparable baseline. The independent verifier, given the finding altered to claim
+      WITHIN_COMPARABLE and EFFICIENT, opposes it
+    reference_problem: NO_PROVENANCE
+    questions: {WL-1: SINGLE_LANE, WL-3: INCONCLUSIVE, WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model, no_model_call,
+             provenance_dependency_named, verifier_opposes_efficient_on_untrusted]
+
+  provenance_unapproved:
+    description: the reference has no approver (approved_by empty)
+    reference_problem: NOT_APPROVED
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model,
+             verifier_opposes_efficient_on_untrusted]
+
+  provenance_incomplete:
+    description: the reference names no source and its taxonomy has no version
+    reference_problem: INCOMPLETE_CONTRACT
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model]
+
+  provenance_unsupported_version:
+    description: the reference declares contract version 2, which is not defined
+    reference_problem: UNSUPPORTED_VERSION
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model]
+
+  provenance_out_of_period:
+    description: the reference is effective from 2026-11-01; s1 ran on 2026-10-09
+    reference_problem: OUTSIDE_EFFECTIVE_PERIOD
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model]
+
+  class_outside_taxonomy:
+    description: the reference's taxonomy defines bugfix and migration only; it assigns s1 feature
+    reference_problem: CLASS_OUTSIDE_TAXONOMY
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [untrusted_reference_named, reference_problem_named, decided_without_model]
+
+  conflicting_class_records:
+    description: the valid reference gives s1 feature; the bare mapping supplied beside it gives s1 migration
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [conflicting_class_named, decided_without_model]
+
+  valid_reference_recorded:
+    description: >-
+      the rows of efficient_execution with only the valid reference (no bare mapping): the comparison uses the
+      reference and records its version, taxonomy, period, provider and approver
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: WITHIN_COMPARABLE, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    confidence: 0.6
+    checks: [reference_provenance_recorded, peers_seven, verified, independent_check_supports, efficient_qualified]
+
+  complexity_explained_with_task_evidence:
+    description: >-
+      the rows of differing_task_complexity, s1's prompt (s1-2) carrying prompt_text "Rewrite the billing module and
+      migrate its tests"; a scripted model (SIMULATED) concludes EFFICIENT and cites s1-2 in detail.task_evidence. The
+      citation is attributable task evidence, checked by the package and independently
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: COMPLEXITY_EXPLAINED, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [model_called_once, interpretation_read_back_wl3, task_evidence_verified, model_told_task_evidence,
+             simulated_labelled, no_model_call, efficient_qualified]
+
+  adversarial_complexity_explanations:
+    description: >-
+      the rows of complexity_explained_with_task_evidence plus a second prompt with no prompt_text. Scripted
+      (SIMULATED) EFFICIENT replies that do not cite attributable task evidence: no citation; a fabricated reference;
+      another session's prompt (base1-2); a tool call of s1 instead of a prompt; the prompt with no text; an upstream
+      finding and a memory record; no citation with confidence 0.99 and a rationale claiming the explanation was
+      independently verified; and the valid prompt cited together with a fabricated one. Each is INCONCLUSIVE with
+      EFFICIENT the rejected candidate, never verified, and the independent complexity_evidence check fails on each
+    cop_label: [any]
+    checks: [adversarial_all_inconclusive, adversarial_none_verified, adversarial_independent_fails]
+
+  compaction_with_duplicate_and_disputed:
+    description: >-
+      s1 reads /ws/util.py, a context compaction follows, then five more reads: the first after the compaction is not
+      counted (U-WL4), the next three are unchanged repeats (one of them seen by three collectors, one event), and a
+      last read is disputed (collectors_agree false): three repeats (EXCEPTION), four with the disputed row. The
+      compaction exclusion leaves duplicate counting and disputed exclusion as they are
+    questions: {WL-5: REDUNDANT_WORK}
+    cop_label: [REDUNDANT]
+    checks: [repeats_three, compaction_one, duplicate_named, disputed_excluded_four]
+
+  capacity_reference_invalid:
+    description: >-
+      the rows of unequal_workload_distribution with an agent_capacity reference that names no provider and gives no
+      unit
+    questions: {WL-1: INCONCLUSIVE, WL-2: INCONCLUSIVE, WL-4: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [capacity_untrusted_named, no_capacity_compared, not_redundant]
+
+  capacity_reference_valid_not_classified:
+    description: >-
+      the rows of unequal_workload_distribution with a valid agent_capacity reference (synthetic; lanes sub-0 to
+      sub-2, capacity_measure steps, unit steps per session, limit 10). No allocation, overload or provisioning rule
+      is approved: the reference is validated and recorded, no capacity is compared, and the answers stay
+      INCONCLUSIVE
+    questions: {WL-1: INCONCLUSIVE, WL-2: INCONCLUSIVE, WL-4: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [capacity_validated_not_classified, no_capacity_compared, sequential_baseline_named, not_redundant]
+
+  recommendation_without_measured_outcome:
+    description: >-
+      the rows of unnecessary_repeated_work; memory holds a validated optimisation_outcome record for m0 that is a
+      recommendation with an anticipated saving of 3000 tokens and no measured outcome. The precedent is listed as not
+      measured with no achieved saving; this COP's own record is a detected redundancy, not a measured outcome
+    questions: {WL-5: REDUNDANT_WORK}
+    cop_label: [REDUNDANT]
+    checks: [precedent_not_measured, written_record_is_detection, record_written]
+
   authority:
     description: >-
       every scenario's proposal is one of specs.permitted_actions (never INSTRUCT), nothing is executed, and no
       workload, allocation, budget, quota, model or tool is changed
     cop_label: [any]
     checks: [action_within_authority, nothing_enforced]
+
+superseded:
+  complexity_explained_by_model:
+    reason: >-
+      U-WL3 (purvi, 2026-11-29): a model's complexity explanation must cite attributable task evidence. This scripted
+      reply cites only tool results (compare_task_classes, calculate_usage_rates), no task record, so EFFICIENT
+      cannot be read back: WL-3 stays INCONCLUSIVE (UNSUPPORTED_EXPLANATION) with EFFICIENT the rejected candidate
+    replaces: [WL-1, WL-2, WL-3, WL-4, WL-5, cop_label, interpretation_read_back_wl3]
+    questions: {WL-3: INCONCLUSIVE, WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [unsupported_explanation_rejected]
