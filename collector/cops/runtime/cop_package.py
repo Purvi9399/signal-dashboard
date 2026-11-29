@@ -7967,3 +7967,559 @@ def wl_legitimacy(case, memory_view, claims, tool_calls):
 
 
 LEGITIMACY[WL] = wl_legitimacy
+
+
+# ====================================================================== Agent Lifecycle Management (COP 15)
+# packages/agent_lifecycle_management: deterministic (Sheet1 row 79 "Rules"). The legacy rule
+# (rules._agent_lifecycle_management_legacy) stays the computational baseline; the four answers decide the label.
+
+AL = "agent_lifecycle_management"
+AL_QUESTIONS = ("AL-1", "AL-2", "AL-3", "AL-4")
+AL_AUTHORITY = ("Agent Lifecycle Management observes, records and alerts (NONE, WATCH, ALERT); it never registers, "
+                "quarantines, updates, revokes, restricts or retires an agent (D-AL12)")
+FIELD_NOT_CAPTURED = "FIELD_NOT_CAPTURED"
+AL_REGISTRY_ARTIFACT = "agent_registry"
+# the entry and registry keys the package reads; anything else (free text, notes, instructions) is never read (D-AL19)
+AL_ENTRY_KEYS = ("agent", "approved_versions", "approved_models", "approved_mcp_servers", "approved_devices",
+                 "approved_permission_modes", "org_id", "team_id", "owner", "lifecycle_state", "last_review",
+                 "review_interval")
+AL_REGISTRY_KEYS = ("agents", "approved_changes", "contract", "version", "source", "approved_by", "approved_at",
+                    "synthetic")
+AL_PROVENANCE = ("contract", "version", "source", "approved_by", "approved_at")
+AL_UNCHANGED_QUALIFIER = ("UNCHANGED on the evidence assessed: no unapproved identity, configuration or environment "
+                          "was shown by the questions as answered; the lifecycle state is not assessed")
+# observable fields per dimension, in order of preference (METRICS.yaml dimensions)
+AL_FIELDS = {"mcp_servers": ("mcp_server",), "model": ("model",), "permission_mode": ("permission_mode",),
+             "tool_version": ("tool_version",), "machine": ("machine_id", "hostname")}
+
+
+def _al_pkg():
+    return EA.load_package(AL)
+
+
+def _al_reason(code, requirement, detail, check=None):
+    return {"code": code, "requirement": requirement, "check": check, "detail": detail}
+
+
+def _al_text(v):
+    return v if isinstance(v, str) and v.strip() else None
+
+
+def al_registry(reg, agent):
+    """The agent_registry artifact read for one agent (D-AL4): status MISSING, UNTRUSTED, CONFLICTING,
+    NOT_REGISTERED or REGISTERED, the entry, this agent's approved changes and the provenance recorded. Fields the
+    contract does not name are listed as ignored and never read (D-AL19)."""
+    out = {"status": "MISSING", "entry": None, "approved_changes": [], "provenance": {}, "problems": [],
+           "ignored_fields": [], "entries_for_agent": 0}
+    if not reg:
+        return out
+    if not isinstance(reg, dict) or not isinstance(reg.get("agents"), list):
+        out.update(status="UNTRUSTED", problems=["the registry is not a record with an agents list"])
+        return out
+    out["provenance"] = {k: reg[k] for k in AL_PROVENANCE if k in reg}
+    out["ignored_fields"] = sorted(k for k in reg if k not in AL_REGISTRY_KEYS)
+    probs = [f"entry {i} is not a record with an agent" for i, x in enumerate(reg["agents"])
+             if not isinstance(x, dict) or not _al_text(x.get("agent"))]
+    ch = reg.get("approved_changes", [])
+    if not isinstance(ch, list):
+        probs.append("approved_changes is not a list")
+        ch = []
+    probs += [f"approved change {i} names no agent, field and value" for i, c in enumerate(ch)
+              if not isinstance(c, dict) or not _al_text(c.get("agent")) or not isinstance(c.get("change"), dict)
+              or not _al_text(c["change"].get("field")) or c["change"].get("value") in (None, "")]
+    if probs:
+        out.update(status="UNTRUSTED", problems=probs)
+        return out
+    mine = [x for x in reg["agents"] if x["agent"] == agent]
+    out["entries_for_agent"] = len(mine)
+    out["approved_changes"] = [{"field": c["change"]["field"], "value": c["change"]["value"],
+                                "approved_by": _al_text(c.get("approved_by"))}
+                               for c in ch if c["agent"] == agent]
+    if not mine:
+        out["status"] = "NOT_REGISTERED"
+        return out
+    if len({json.dumps(x, sort_keys=True, default=str) for x in mine}) > 1:
+        out.update(status="CONFLICTING", problems=[f"{len(mine)} differing entries for {agent}"])
+        return out
+    e = mine[0]
+    out["ignored_fields"] += sorted(f"agents[{agent}].{k}" for k in e if k not in AL_ENTRY_KEYS)
+    out.update(status="REGISTERED", entry={k: e[k] for k in AL_ENTRY_KEYS if k in e})
+    return out
+
+
+def _al_row_value(r, dim):
+    for f in AL_FIELDS[dim]:
+        v = r.get(f)
+        if v is not None and v != "":
+            return str(v)
+    return None
+
+
+def _al_values(rows, dim):
+    return sorted({v for v in (_al_row_value(r, dim) for r in rows) if v is not None})
+
+
+def _al_change_fields(dim):
+    return {dim, *AL_FIELDS[dim]}
+
+
+def _al_classify(dim, current, earlier, history, new_mcp, entry, changes, listed_key):
+    declared = isinstance((entry or {}).get(listed_key), list)
+    allowed = [str(x) for x in (entry or {}).get(listed_key) or []] if declared else []
+    if not history:
+        new = []
+    elif dim == "mcp_servers" and new_mcp is not None:
+        new = sorted(v for v in current if v in new_mcp)
+    else:
+        new = sorted(v for v in current if v not in earlier)
+    names = _al_change_fields(dim)
+    out = {"values": list(current), "earlier": list(earlier), "new": new, "declared": declared,
+           "approved_list": allowed if declared else None, "approved": [], "approved_new": [], "unapproved": [],
+           "unlisted_unchanged": [], "undetermined": [], "approvals": []}
+    for v in current:
+        appr = [c for c in changes if c["field"] in names and str(c["value"]) == v]
+        if (declared and v in allowed) or appr:
+            out["approved"].append(v)
+            if v in new:
+                out["approved_new"].append(v)
+            out["approvals"] += [{"value": v, "by": "approved_changes", "approved_by": c["approved_by"]}
+                                 for c in appr]
+            if declared and v in allowed:
+                out["approvals"].append({"value": v, "by": listed_key, "approved_by": None})
+        elif declared:
+            out["unapproved"].append(v)
+        elif history and v not in new:
+            out["unlisted_unchanged"].append(v)
+        else:
+            out["undetermined"].append(v)
+    return out
+
+
+def al_configuration(session, sessions, entry, changes, new_mcp, keep_disputed=False):
+    """Per dimension (METRICS.yaml dimensions): the values in the session's rows (disputed rows left out unless
+    keep_disputed), the values in this operator's earlier sessions, the new values (for MCP servers
+    access.first_seen_mcp's new_servers) and how the registry entry classifies each (D-AL5, D-AL8)."""
+    pkg = _al_pkg()
+    rows = [r for r in (session.rows if session else []) if keep_disputed or r.get("collectors_agree") is not False]
+    op = getattr(session, "operator", None)
+    prior = [x for x in sessions or [] if op and x.operator == op and x is not session
+             and x.id != getattr(session, "id", None) and (x.start or "") < (session.start or "")]
+    prev_rows = [r for x in prior for r in x.rows if r.get("collectors_agree") is not False]
+    out = {}
+    for dim, d in pkg["dimensions"].items():
+        cur = _al_values(rows, dim)
+        out[dim] = dict(_al_classify(dim, cur, _al_values(prev_rows, dim), bool(prior), new_mcp, entry, changes,
+                                     d["approved"]),
+                        question=d["question"], approved_key=d["approved"], field=d["field"],
+                        captured=bool(cur), history_sessions=len(prior))
+    return out
+
+
+def _al_outcome(qid, conf, dims, attention):
+    """One question's outcome from its dimensions' classification: any unapproved value is the attention answer;
+    any undetermined value leaves it INCONCLUSIVE; any new approved value APPROVED_CHANGE; else WITHIN_APPROVED."""
+    mine = [d for d in dims if conf[d]["question"] == qid]
+    if any(conf[d]["unapproved"] for d in mine):
+        return attention, []
+    und = [d for d in mine if conf[d]["undetermined"]]
+    if und:
+        return INCONCLUSIVE, [_al_reason(
+            EA.MISSING_REFERENCE, conf[d]["approved_key"],
+            f"{d} {', '.join(conf[d]['undetermined'])}: the registry entry declares no {conf[d]['approved_key']}, no "
+            f"approved change names it and "
+            + ("it is new for this operator" if conf[d]["history_sessions"] else "this operator has no earlier session")
+            + ": whether it is approved cannot be told (D-AL8)") for d in und]
+    if any(conf[d]["approved_new"] for d in mine):
+        return "APPROVED_CHANGE", []
+    return "WITHIN_APPROVED", []
+
+
+def _al_no_entry_reason(reg, operator):
+    if not operator:
+        return _al_reason(EA.MISSING_DATA, "operator_email", "the session names no operator: the agent is not known")
+    st = reg["status"]
+    if st == "MISSING":
+        return _al_reason(EA.MISSING_REFERENCE, AL_REGISTRY_ARTIFACT, "no agent_registry is supplied (U-AL1)")
+    if st == "UNTRUSTED":
+        return _al_reason(UNTRUSTED_REFERENCE, AL_REGISTRY_ARTIFACT, "the agent_registry is not valid: "
+                          + "; ".join(reg["problems"][:5]))
+    if st == "CONFLICTING":
+        return _al_reason(EA.CONFLICTING_SOURCES, AL_REGISTRY_ARTIFACT, "; ".join(reg["problems"]))
+    return _al_reason(EA.MISSING_REFERENCE, "agent_registry entry",
+                      f"no agent_registry entry for {operator}: no approved configuration to compare with")
+
+
+def _al_latest(rows, key):
+    vals = [r.get(key) for r in sorted(rows, key=lambda r: (str(r.get("occurred_at") or ""), r.get("sequence_num") or 0))
+            if r.get(key) not in (None, "") and r.get("collectors_agree") is not False]
+    return str(vals[-1]) if vals else None
+
+
+def _al1(a, s, pkg, states, reg, operator):
+    basis, by = _wl_basis(a, pkg, "AL-1", states)
+    rows = s.rows if s else []
+    org = {k: {"declared": (reg.get("entry") or {}).get(k), "observed": _al_latest(rows, k)} for k in ("org_id", "team_id")}
+    basis.update(operator=operator, registry={k: reg[k] for k in ("status", "provenance", "problems", "ignored_fields",
+                                                                   "entries_for_agent")},
+                 entry=reg.get("entry"), organization=org,
+                 attribution={"metric": "agent_ownership_attribution", "value": by["agent_ownership_attribution"]["value"],
+                              "counted": True},
+                 rule="the agent is the session's operator; identity is the registry's (D-AL4); the organizational "
+                      "context is compared only with an org_id/team_id the entry declares (D-AL4)")
+    if not operator or reg["status"] in ("MISSING", "UNTRUSTED", "CONFLICTING"):
+        basis["interpretation_reasons"] = [_al_no_entry_reason(reg, operator)]
+        return INCONCLUSIVE, basis
+    if reg["status"] == "NOT_REGISTERED":
+        return "NOT_REGISTERED", basis
+    mism = [k for k, v in org.items() if v["declared"] not in (None, "") and v["observed"] is not None
+            and str(v["declared"]) != v["observed"]]
+    basis["organization_mismatch"] = mism
+    basis["organization_not_captured"] = [k for k, v in org.items() if v["declared"] not in (None, "")
+                                          and v["observed"] is None]
+    if mism:
+        return "ORGANIZATION_MISMATCH", basis
+    return "REGISTERED", basis
+
+
+def _al23(qid, a, s, pkg, states, reg, al1, conf, conf_all, attention):
+    basis, by = _wl_basis(a, pkg, qid, states)
+    dims = [d for d, x in pkg["dimensions"].items() if x["question"] == qid]
+    basis["configuration"] = {d: conf[d] for d in dims}
+    basis["not_captured"] = [d for d in dims if not conf_all[d]["captured"]]
+    basis["rule"] = ("a change, a new value or a new route is never a drift by itself: only a value outside what the "
+                     "registry approves is (D-AL5); a dimension without a declared list is judged only through an "
+                     "approved change (D-AL8)")
+    if qid == "AL-2":
+        fs = by["access.first_seen_mcp"]
+        basis["first_seen_mcp"] = {"metric": "access.first_seen_mcp", "value": fs["value"], "state": fs["state"],
+                                   "new_servers": conf_all["mcp_servers"]["new_mcp"], "counted": True}
+    if al1 not in ("REGISTERED", "ORGANIZATION_MISMATCH"):
+        basis["interpretation_reasons"] = [_al_no_entry_reason(reg, getattr(s, "operator", None))]
+        return INCONCLUSIVE, basis
+    if qid == "AL-3" and len(basis["not_captured"]) == len(dims):
+        basis["interpretation_reasons"] = [_al_reason(
+            FIELD_NOT_CAPTURED, "tool_version, machine_id, hostname",
+            "no row of the session carries tool_version, machine_id or hostname: the runtime environment is not "
+            "captured and not assessed (D-AL8)")]
+        return INCONCLUSIVE, basis
+    out, why = _al_outcome(qid, conf, dims, attention)
+    out_all, _ = _al_outcome(qid, conf_all, dims, attention)
+    if out_all != out:
+        basis["with_disputed"] = {"outcome": out_all, "configuration": {d: conf_all[d] for d in dims}}
+        basis["interpretation_reasons"] = [_al_reason(
+            EA.CONFLICTING_SOURCES, "collectors_agree",
+            f"{qid} reads {out_all} only when rows the collectors disagree on are counted, {out} without them",
+            "collectors_agree")]
+        return INCONCLUSIVE, basis
+    if why:
+        basis["interpretation_reasons"] = why
+        return INCONCLUSIVE, basis
+    return out, basis
+
+
+def _al_connectivity(conf, upstream):
+    from .rules import verified
+    route = verified(upstream, "interaction_discovery", "NEW_ROUTE")
+    idb = None
+    if route:
+        b3 = (((route.get("cop_specific") or {}).get("questions") or {}).get("ID-3") or {}).get("basis") or {}
+        idb = {"finding_id": route.get("finding_id"), "label": route["label"], "verified": True,
+               "new_routes": b3.get("new_routes") or [], "new_mcp_servers": b3.get("new_mcp_servers") or [],
+               "counted": False,
+               "why": "rests on the same mcp_server rows AL-2 compares (correlated): recorded, never counted (D-AL14)"}
+    return {"mcp_servers_added": conf["mcp_servers"]["new"], "judged_under": "AL-2", "interaction_discovery": idb}
+
+
+def _al_records(memory, rtype, use):
+    out = []
+    for x in ((memory or {}).get(rtype) or [])[:10]:
+        p = x.get("payload") or {}
+        out.append({"record_type": rtype, "record_id": x["record_id"], "label": p.get("label"),
+                    "session_id": p.get("session_id"), "status": x.get("status"), "counted": False, "use": use})
+    return out
+
+
+def _al4(a, pkg, states, reg, memory):
+    basis, _ = _wl_basis(a, pkg, "AL-4", states)
+    e = reg.get("entry") or {}
+    basis["lifecycle"] = {k: e.get(k) for k in ("lifecycle_state", "last_review", "review_interval", "owner")}
+    basis["lifecycle_recorded"] = e.get("lifecycle_state") not in (None, "")
+    basis["precedents"] = _al_records(memory, "agent_profile",
+                                      "context only: an earlier reading never decides, counts as an earlier approval "
+                                      "or drift, or validates itself (D-AL16)")
+    basis["rule"] = "no lifecycle transition policy is approved: the state is reported, never judged (D-AL9)"
+    st = basis["lifecycle"]["lifecycle_state"]
+    basis["interpretation_reasons"] = [_al_reason(
+        EA.MISSING_REFERENCE, "lifecycle_transition_policy",
+        ("the entry records lifecycle_state " + str(st) + "; " if basis["lifecycle_recorded"] else "")
+        + "no approved lifecycle transition policy says which state is appropriate, or when an agent should be "
+          "reviewed, restricted, updated or retired (U-AL3)")]
+    return INCONCLUSIVE, basis
+
+
+def observe_agent_lifecycle_management(assessments, session, sessions, cfg, registry=None, upstream=None, memory=None,
+                                       new_mcp=None):
+    """{question_id: assessment} -> {question_id: answer}. registry: the agent_registry artifact; upstream: the consumed
+    findings (Runtime Monitoring, Interaction Discovery); memory: {record_type: established records}, context only;
+    new_mcp: access.first_seen_mcp's new_servers."""
+    from .rules import verified
+    pkg = _al_pkg()
+    states = tuple(pkg["deviation_states"])
+    operator = getattr(session, "operator", None)
+    reg = al_registry(registry, operator)
+    if not operator and reg["status"] not in ("MISSING", "UNTRUSTED"):
+        reg = dict(reg, status="NO_AGENT", entry=None, approved_changes=[])
+    entry = reg.get("entry")
+    changes = reg.get("approved_changes") or []
+    nm = set(new_mcp) if new_mcp is not None else None
+    conf = al_configuration(session, sessions, entry, changes, nm)
+    conf_all = al_configuration(session, sessions, entry, changes, nm, keep_disputed=True)
+    for c in (conf, conf_all):
+        c["mcp_servers"]["new_mcp"] = sorted(nm) if nm is not None else None
+    out = {}
+    o1, b1 = _al1(assessments["AL-1"], session, pkg, states, reg, operator)
+    results = {"AL-1": (o1, b1),
+               "AL-2": _al23("AL-2", assessments["AL-2"], session, pkg, states, reg, o1, conf, conf_all,
+                             "UNAPPROVED_CONFIGURATION"),
+               "AL-3": _al23("AL-3", assessments["AL-3"], session, pkg, states, reg, o1, conf, conf_all,
+                             "UNAPPROVED_ENVIRONMENT"),
+               "AL-4": _al4(assessments["AL-4"], pkg, states, reg, memory)}
+    b3 = results["AL-3"][1]
+    b3["connectivity"] = _al_connectivity(conf, upstream)
+    b3["route_records"] = _al_records(memory, "route_record",
+                                      "context only: a route recorded as established is not an approval; only the "
+                                      "registry approves (D-AL16)")
+    rm = verified(upstream, "runtime_monitoring")
+    b3["runtime_monitoring"] = {"label": rm["label"], "verified": True, "finding_id": rm.get("finding_id")} if rm else None
+    for qid in AL_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        outcome, basis = results[qid]
+        if outcome not in q["outcomes"] and outcome != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {outcome} is not in METRICS.yaml")
+        out[qid] = {"outcome": outcome, "question": q["question"], "sufficiency": a["sufficiency"]["status"],
+                    "basis": basis, "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if outcome == INCONCLUSIVE:
+            out[qid]["because"] = basis.get("interpretation_reasons", [])
+    return out
+
+
+def assess_agent_lifecycle_management(rows, session_id, cfg=None, computed_at=None, registry=None, upstream=None,
+                                      memory=None, raw_events=None, native=None):
+    """The four questions for one session: each assessment with its answer."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    _, sessions = EA._computed(rows, cfg, computed_at)
+    s = next(x for x in sessions if x.id == session_id)
+    assessments = {qid: EA.assess(AL, qid, events, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[AL]}
+    fs = events.get("access.first_seen_mcp") or {}
+    new_mcp = (fs.get("features") or {}).get("new_servers") if not fs.get("error") else None
+    answers = observe_agent_lifecycle_management(assessments, s, sessions, cfg, registry, upstream, memory, new_mcp)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _al_dims_text(conf):
+    parts = []
+    for d, c in conf.items():
+        if not c["values"]:
+            continue
+        s = f"{d} {', '.join(c['values'])}"
+        tags = [f"{k} {', '.join(c[k])}" for k in ("unapproved", "approved_new", "undetermined", "unlisted_unchanged")
+                if c[k]]
+        parts.append(s + (f" ({'; '.join(tags)})" if tags else " (approved)"))
+    return "; ".join(parts) or "no value captured"
+
+
+def _explain_al(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid == "AL-1":
+        if o == "NOT_REGISTERED":
+            return f"{b['operator']} has no agent_registry entry ({b['registry']['status']})"
+        if o == "ORGANIZATION_MISMATCH":
+            return "the session's organizational context contradicts the entry: " + ", ".join(
+                f"{k} {b['organization'][k]['observed']} (entry {b['organization'][k]['declared']})"
+                for k in b["organization_mismatch"])
+        return f"{b['operator']} is registered (one entry)" + (
+            "; organization " + ", ".join(f"{k} {v['observed']}" for k, v in b["organization"].items() if v["observed"])
+            if any(v["observed"] for v in b["organization"].values()) else "")
+    return f"{o}: " + _al_dims_text(b.get("configuration") or {})
+
+
+def _al_limitations(ans):
+    from . import decision as D
+    out = []
+    pkg = _al_pkg()
+    b1, b2, b3, b4 = ((ans[q].get("basis") or {}) for q in AL_QUESTIONS)
+    for qid in AL_QUESTIONS:
+        for r in (ans[qid].get("basis") or {}).get("interpretation_reasons", []):
+            kind = D.LIMIT_NOT_APPROVED if r["code"] == FIELD_NOT_CAPTURED else D.MISSING_EVIDENCE
+            out.append(D.limitation(kind, qid, r["requirement"] or AL_REGISTRY_ARTIFACT, r["code"], r["detail"]))
+    reg = b1.get("registry") or {}
+    if reg.get("ignored_fields"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", AL_REGISTRY_ARTIFACT, "REGISTRY_TEXT_NOT_READ",
+                                "fields the registry contract does not name are never read as an approval or an "
+                                "instruction: " + ", ".join(reg["ignored_fields"][:10]) + " (D-AL19)"))
+    if reg.get("status") in ("REGISTERED", "NOT_REGISTERED") and not reg.get("provenance"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", AL_REGISTRY_ARTIFACT, "REGISTRY_PROVENANCE_NOT_RECORDED",
+                                "the registry carries no contract, version, source or approver: read as supplied, "
+                                "provenance not required (U-AL1)"))
+    for k in b1.get("organization_not_captured") or []:
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", k, "ORGANIZATION_NOT_CAPTURED",
+                                f"the entry declares {k} {b1['organization'][k]['declared']}; no row of the session "
+                                f"carries {k}: not compared"))
+    for qid, b in (("AL-2", b2), ("AL-3", b3)):
+        conf = b.get("configuration") or {}
+        for d, c in conf.items():
+            if c["values"] and not c["declared"]:
+                out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, c["approved_key"], "ALLOWLIST_NOT_DECLARED",
+                                        f"the entry declares no {c['approved_key']}: {d} "
+                                        f"{', '.join(c['values'])} is judged only through an approved change"
+                                        + (f"; seen before, unchanged and not judged: {', '.join(c['unlisted_unchanged'])}"
+                                           if c["unlisted_unchanged"] else "")
+                                        + (" (U-AL7: the registry contract names no permission modes)"
+                                           if d == "permission_mode" else " (D-AL8)")))
+            for x in c["approvals"]:
+                if x["by"] == "approved_changes" and not x["approved_by"]:
+                    out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, "approved_changes", "APPROVAL_NOT_ATTRIBUTED",
+                                            f"the approved change of {d} to {x['value']} names no approver: counted "
+                                            f"as the legacy rule does (U-AL2)"))
+        for d in b.get("not_captured") or []:
+            if b.get("interpretation_reasons") and b["interpretation_reasons"][0]["code"] == FIELD_NOT_CAPTURED:
+                break
+            if conf.get(d) is not None and not conf[d]["values"]:
+                out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, d, "DIMENSION_NOT_CAPTURED",
+                                        f"no row of the session carries {conf[d]['field']}: {d} not assessed"))
+        for m in b.get("reported_not_judged", []):
+            if m.get("value") not in (None, 0, 0.0):
+                out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, m["metric"], "REPORTED_NOT_JUDGED",
+                                        f"{m['metric']} {m['value']} (NO_THRESHOLD): reported, never judged"))
+    for m in b1.get("reported_not_judged", []):
+        if m.get("value") not in (None,):
+            out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-1", m["metric"], "REPORTED_NOT_JUDGED",
+                                    f"{m['metric']} {m['value']} (NO_THRESHOLD): reported; the organizational context "
+                                    f"is judged only against the entry"))
+    c3 = b3.get("connectivity") or {}
+    if c3.get("interaction_discovery"):
+        i = c3["interaction_discovery"]
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-3", "interaction_discovery", "CORRELATED_NOT_COUNTED",
+                                f"Interaction Discovery's verified NEW_ROUTE ({', '.join(i['new_routes'][:5])}) is the "
+                                f"connectivity change input: recorded, never counted; it rests on the mcp_server rows "
+                                f"AL-2 compares (D-AL14)"))
+    rm = b3.get("runtime_monitoring")
+    if rm and rm["label"] == "INSUFFICIENT":
+        out.append(D.limitation(D.MISSING_EVIDENCE, "AL-3", "runtime_monitoring", TELEMETRY_INSUFFICIENT,
+                                "Runtime Monitoring reads the telemetry INSUFFICIENT: quiet answers on missing "
+                                "telemetry are not evidence that nothing changed"))
+    lc = b4.get("lifecycle") or {}
+    if b4.get("lifecycle_recorded"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-4", "lifecycle_state", "LIFECYCLE_STATE_NOT_INTERPRETED",
+                                f"the entry records lifecycle_state {lc.get('lifecycle_state')}, last_review "
+                                f"{lc.get('last_review')}, review_interval {lc.get('review_interval')}: reported; no "
+                                f"approved policy interprets it, so UNCHANGED is withheld (D-AL9)"))
+    for qid in AL_QUESTIONS:
+        for x in (ans[qid].get("basis") or {}).get("not_calculated", []):
+            out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
+    nq = {"lifecycle.version_change": "AL-3", "lifecycle.model_change": "AL-2", "lifecycle.new_machine": "AL-3",
+          "first_last_seen": "AL-4", "hook_config_removed": "AL-2"}
+    for k, v in pkg["not_calculated"].items():
+        out.append(D.limitation(D.NOT_CALCULATED, nq.get(k, "AL-4"), k, D.NOT_CALCULATED, " ".join(v.split())))
+    for k, v in pkg["unreachable"].items():
+        out.append(D.limitation(D.NOT_CALCULATED, "AL-4", k, "LABEL_UNREACHABLE", " ".join(v.split())))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "AL-2", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "NEW 0.85, DRIFTED 0.85, CHANGED 0.8, UNCHANGED 0.85 are the legacy rule's constants, not "
+                            "calibrated (U-AL5)"))
+    return out
+
+
+def al_label(outcomes, reasons=None, quality_ok=True, lifecycle_recorded=False):
+    """The label from the four answers (METRICS.yaml labels, INTERPRETATION.md), and the questions that drive it.
+    reasons: {qid: [reason codes]} of the INCONCLUSIVE answers."""
+    pkg = _al_pkg()
+    o, reasons = outcomes, reasons or {}
+    nb = set(pkg["not_blocking"])
+    if o["AL-1"] == "NOT_REGISTERED":
+        return "NEW", ["AL-1"]
+    drift = [q for q, x in (("AL-1", "ORGANIZATION_MISMATCH"), ("AL-2", "UNAPPROVED_CONFIGURATION"),
+                            ("AL-3", "UNAPPROVED_ENVIRONMENT")) if o[q] == x]
+    if drift:
+        return "DRIFTED", drift
+    blocked = (["AL-1"] if o["AL-1"] != "REGISTERED" else []) + [
+        q for q in ("AL-2", "AL-3") if o[q] == INCONCLUSIVE and not set(reasons.get(q) or ["?"]) <= nb]
+    if blocked:
+        return INCONCLUSIVE, blocked
+    changed = [q for q in ("AL-2", "AL-3") if o[q] == "APPROVED_CHANGE"]
+    if changed:
+        return "CHANGED", changed
+    if not quality_ok:
+        return INCONCLUSIVE, ["AL-3"]
+    if lifecycle_recorded:
+        return INCONCLUSIVE, ["AL-4"]
+    return "UNCHANGED", ["AL-1", "AL-2", "AL-3"]
+
+
+def al_unchanged_scope(questions_answers, answers):
+    """What an UNCHANGED reading rests on and what it does not: the answers, the dimensions not captured, the
+    lifecycle state not assessed, the NOT_CALCULATED metrics and the unreachable labels. It never claims that the
+    lifecycle state is appropriate."""
+    pkg = _al_pkg()
+    not_calc = sorted({n for n, e in pkg["mapping"].items() if str((e or {}).get("note", "")).startswith(
+        "NOT_CALCULATED")} | set(pkg["not_calculated"]))
+    nc = []
+    for q in ("AL-2", "AL-3"):
+        b = (answers.get(q) or {}).get("basis") or {}
+        nc += b.get("not_captured") or []
+    return {"statement": AL_UNCHANGED_QUALIFIER, "assessed": dict(questions_answers),
+            "not_assessed": {"dimensions_not_captured": sorted(set(nc)), "lifecycle_state": "not assessed (AL-4, D-AL9)",
+                             "questions_not_answered": sorted(q for q, v in questions_answers.items()
+                                                              if v == INCONCLUSIVE),
+                             "not_calculated": not_calc, "unreachable_labels": sorted(pkg["unreachable"])},
+            "lifecycle_state_appropriate": None}
+
+
+def _al_status(outcomes, label, conf):
+    return {"answers": outcomes, "authority": AL_AUTHORITY, "registered_by_this_cop": [], "quarantined": [],
+            "updated": [], "revoked": [], "restricted": [], "retired": [], "enforced_by_this_cop": [],
+            "unapproved": {d: c["unapproved"] for d, c in conf.items() if c["unapproved"]}}
+
+
+def decide_agent_lifecycle_management(questions, evidence_scale=1.0):
+    """The COP decision from the four answers (INTERPRETATION.md). Always decided by the package, with no model
+    (D-AL11)."""
+    pkg = _al_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    reasons = {q: [r["code"] for r in ans[q].get("because") or []] for q in ans}
+    rm = basis["AL-3"].get("runtime_monitoring")
+    label, drivers = al_label(outcomes, reasons, not (rm and rm.get("label") == "INSUFFICIENT"),
+                              bool(basis["AL-4"].get("lifecycle_recorded")))
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    trace = _question_trace(questions, _explain_al, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    contrary = [f"{q}: {x['check']} {x['detail']}" for q, v in questions.items() for x in v["answer"].get("findings", [])]
+    configuration = {**(basis["AL-2"].get("configuration") or {}), **(basis["AL-3"].get("configuration") or {})}
+    cx = (basis["AL-3"].get("connectivity") or {}).get("interaction_discovery")
+    if cx:
+        contrary.append(f"AL-3: Interaction Discovery NEW_ROUTE {cx['finding_id']}: correlated with AL-2, recorded, "
+                        f"never counted")
+    contrary += [f"{p['record_type']} {p['record_id']} ({p['label']}): context, never counted"
+                 for p in basis["AL-4"].get("precedents", []) + basis["AL-3"].get("route_records", [])]
+    pay = {"answers": outcomes, "label": label, "decided_by": "package",
+           "configuration": {d: {k: c[k] for k in ("values", "new", "unapproved", "approved_new", "undetermined")}
+                             for d, c in configuration.items()},
+           "registry": {"status": (basis["AL-1"].get("registry") or {}).get("status"),
+                        "provenance": (basis["AL-1"].get("registry") or {}).get("provenance")},
+           "precedents_read": [p["record_id"] for p in basis["AL-4"].get("precedents", [])
+                               + basis["AL-3"].get("route_records", [])]}
+    scope = al_unchanged_scope(outcomes, ans) if label == "UNCHANGED" else None
+    if scope:
+        head = f"{head}; {AL_UNCHANGED_QUALIFIER}"
+    return {"unchanged_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label],
+            "action": pkg["responses"][label], "action_reason": reason[:400] if label != "UNCHANGED" else "",
+            "rationale_head": head, "recipients": [], "drivers": drivers, "contrary": contrary, "questions": trace,
+            "limitations": _al_limitations(ans), "decided": True, "memory_payload": pay, "decision": label,
+            "lifecycle_status": _al_status(outcomes, label, configuration)}

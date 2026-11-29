@@ -89,6 +89,10 @@ def test_deterministic_quiet_label_is_withheld_without_required_artifact(cop, ar
     if cop == "policy_enforcement":
         # the package answers PE-5 INCONCLUSIVE itself without an approved policy, so nothing is left to gate
         assert f["cop_specific"]["questions"]["PE-5"]["answer"] == "INCONCLUSIVE" and "gated_label" not in f
+    elif cop == "agent_lifecycle_management":
+        # COP 15 (2026-11-29): the package answers AL-1 to AL-3 INCONCLUSIVE itself without a registry
+        # (packages/agent_lifecycle_management D-AL4), so nothing is left to gate
+        assert f["cop_specific"]["questions"]["AL-1"]["answer"] == "INCONCLUSIVE" and "gated_label" not in f
     else:
         assert f["gated_label"] == QUIET[cop]
     assert artifact in [d["dependency"] for d in f["missing_dependencies"]]

@@ -48,5 +48,5 @@ The independent verifier (`runtime/al_verifier.py`) shares no code with this int
 the registry entry, each dimension's values, the earlier values, the unapproved and the new values from the raw rows
 and the agent_registry artifact, compares them with the finding's claims (`identity`, `registry_entry`,
 `unapproved`, `new_values`) and checks the label against them (`label_consistency`). VS-01 grades the finding on that
-check (`lifecycle_independent_check`, required) with the registry record, access.first_seen_mcp, the upstream
-findings as context and memory (`support._lifecycle`). A failed check opposes the reading.
+check (`lifecycle_independent_check`, required) with the registry record, access.first_seen_mcp and memory
+(`support._lifecycle`). Interaction Discovery is not a VS-01 component: it is correlated with AL-2 (D-AL14). A failed check opposes the reading.

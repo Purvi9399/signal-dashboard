@@ -255,6 +255,22 @@ def _workload():
               explainable=True)]
 
 
+def _lifecycle():
+    """Agent Lifecycle Management (packages/agent_lifecycle_management/DECISIONS.md D-AL17). The required direct
+    evidence is the independent lifecycle check (`al_verifier.verify`): the operator, the registry entry, each
+    dimension's values, new values and unapproved values re-derived from the raw rows and the agent_registry artifact
+    with code that shares nothing with the package's interpreter, compared with the finding's claims, and the label
+    checked against those facts. The registry is required for the quiet label (requirements.REQUIREMENTS).
+    access.first_seen_mcp is supporting telemetry. Interaction Discovery's finding rests on the same mcp_server rows
+    (D-AL14): correlated with AL-2 and access.first_seen_mcp, so it is not a component (as Resource Management is not one
+    for Workload Optimization, D-WL12); the finding records it in AL-3 and upstream_used."""
+    return [C("lifecycle_independent_check", "lifecycle_independent_check", "direct", "all", "independent_recomputation"),
+            C("record:agent_registry", "record", "direct", "quiet", "authoritative_record", artifact="agent_registry",
+              tools=("get_agent_registry", "assess_lifecycle_questions"),
+              backs="UNCHANGED: comparison with the approved configuration"),
+            C("lifecycle_metrics", "metrics", "supporting", None, "telemetry", metrics=("access.first_seen_mcp",))]
+
+
 def _risk():
     m = tuple(BY_KEY["risk_mitigation"].metric_keys)
     comps = [C("register_score", "risk_recomputation", "direct", "all", "authoritative_record",
@@ -305,7 +321,7 @@ def _recovery():
 CUSTOM = {"runtime_monitoring": _runtime_monitoring, "recovery_resilience": _recovery,
           "anomaly_detection": _anomaly, "policy_enforcement": _policy,
           "workflow_orchestration": _workflow, "risk_mitigation": _risk, "incident_response": _incident,
-          "workload_optimization": _workload}
+          "workload_optimization": _workload, "agent_lifecycle_management": _lifecycle}
 
 
 def profile(cop):
@@ -712,6 +728,17 @@ def _workload_independent_check(ctx, comp, cls, label):
     return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
 
 
+def _lifecycle_independent_check(ctx, comp, cls, label):
+    from .al_verifier import verify
+    r = verify(ctx.get("case"), ctx.get("finding"), label, ctx.get("tool_calls"))
+    if r["verdict"] == "unknown":
+        return UNKNOWN("; ".join(r["reasons"]) or "no lifecycle fact could be derived independently")
+    basis = "independently derived: " + "; ".join(f"{k} {v['result']}" for k, v in r["checks"].items())
+    if r["verdict"] == "opposes":
+        return dict(_item("opposes", 1.0, 1.0, basis + " | " + "; ".join(r["reasons"])), checks=r["checks"])
+    return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
+
+
 def _risk_recomputation(ctx, comp, cls, label):
     reg_c = _ok(_calls(ctx, ("read_risk_register",)))
     comp_c = _ok(_calls(ctx, ("calculate_risk_components",)))
@@ -759,7 +786,8 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "policy_evaluation": _policy_evaluation, "entitlements": _entitlements,
               "milestones": _milestones, "transitions": _transitions,
               "risk_recomputation": _risk_recomputation, "workflow_independent_check": _workflow_independent_check,
-              "workload_independent_check": _workload_independent_check}
+              "workload_independent_check": _workload_independent_check,
+              "lifecycle_independent_check": _lifecycle_independent_check}
 
 
 # ---------------------------------------------------------------- thresholds

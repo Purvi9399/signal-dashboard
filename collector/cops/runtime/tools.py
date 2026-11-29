@@ -1461,6 +1461,30 @@ def t_assess_workload_questions(case, a, ctx):
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 
 
+def t_assess_lifecycle_questions(case, a, ctx):
+    """The four Agent Lifecycle Management questions for the case session (cop_package), read against the
+    agent_registry artifact, this operator's earlier sessions, the consumed findings (Runtime Monitoring, Interaction
+    Discovery) and validated agent_profile and route_record memory, context only, through Context & Memory's
+    retrieval contract (packages/agent_lifecycle_management/MEMORY.md)."""
+    if not case.session:
+        return missing("session", "lifecycle question assessment", "the case session")
+    memory, retrieval = None, {}
+    if ctx.get("memory"):
+        memory = {}
+        for rtype in ("agent_profile", "route_record"):
+            mem = _memory_lookup(ctx, rtype)
+            if mem and "missing_dependency" not in mem:
+                memory[rtype] = mem["established"]
+                retrieval[rtype] = mem["retrieval"]
+    q = cop_package.assess_agent_lifecycle_management(case.rows, case.session_id, case.cfg, case.computed_at,
+                                                      case.artifact("agent_registry"), ctx.get("upstream"), memory,
+                                                      case.artifact("source_events"),
+                                                      case.artifact("native_transcripts"))
+    return {"questions": q, "registry_supplied": case.artifact("agent_registry") is not None,
+            "memory_supplied": memory is not None, "memory_retrieval": retrieval,
+            "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
+
+
 TOOLS = {
     # name: (fn, schema {arg: spec})
     "get_metric_rows": (t_get_metric_rows, {"metric_ids": _arr("metric_ids", 25)}),
@@ -1528,6 +1552,7 @@ TOOLS = {
     "assess_anomaly_questions": (t_assess_anomaly_questions, {}),
     "get_agent_registry": (t_get_agent_registry, {}),
     "detect_configuration_changes": (t_detect_configuration_changes, {}),
+    "assess_lifecycle_questions": (t_assess_lifecycle_questions, {}),
     "compute_consumption": (t_compute_consumption, {}),
     "get_quota": (t_get_quota, {}),
     "assess_resource_questions": (t_assess_resource_questions, {}),

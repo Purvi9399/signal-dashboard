@@ -373,7 +373,9 @@ def test_only_the_packaged_cops_and_shared_runtime_use_the_assessment():
     users = sorted(os.path.relpath(p, here) for p in glob.glob(os.path.join(here, "**", "*.py"), recursive=True)
                    if any(m in open(p).read() for m in ("evidence_assessment", "cop_package"))
                    and not p.endswith(("evidence_assessment.py", "cop_package.py")))
-    assert users == [os.path.join("cops", "packages", "anomaly_detection", "harness.py"),
+    assert users == [# COP 15 (2026-11-29): the Agent Lifecycle Management harness reads the package's constants
+                     os.path.join("cops", "packages", "agent_lifecycle_management", "harness.py"),
+                     os.path.join("cops", "packages", "anomaly_detection", "harness.py"),
                      os.path.join("cops", "packages", "audit_traceability", "harness.py"),
                      # COP 11 (2026-11-27): the Behavior Analytics harness reads the package's constants
                      os.path.join("cops", "packages", "behavior_analytics", "harness.py"),

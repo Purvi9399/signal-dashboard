@@ -36,7 +36,7 @@ from .contracts import (Claim, CLAIM_METRIC_STATE, CLAIM_METRIC_VALUE, CLAIM_TOO
 from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
-    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, decide_agent_lifecycle_management, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -50,7 +50,7 @@ DETERMINISTIC_TOOLS = {
     "behavior_analytics": ("compute_sequence_statistics", "compare_behaviour_history", "assess_behaviour_questions"),
     "recovery_resilience": ("get_recovery_records", "validate_checkpoints", "assess_recovery_questions"),
     "audit_traceability": ("reconstruct_trace", "check_decision_linkage", "assess_audit_questions"),
-    "agent_lifecycle_management": ("get_agent_registry", "detect_configuration_changes"),
+    "agent_lifecycle_management": ("get_agent_registry", "detect_configuration_changes", "assess_lifecycle_questions"),
     # retrieval only (packages/context_memory), deterministic since U-CM5; the previous four snapshot tools are kept
     # for comparison
     "context_memory": ("assess_context_memory_questions",),
@@ -754,6 +754,68 @@ def audit_traceability(ctx):
 
 
 def agent_lifecycle_management(ctx):
+    # the legacy rule's metric input (specs.metric_keys); named here so activation._rule_reads still finds it
+    f = _agent_lifecycle_management_legacy(ctx, ("access.first_seen_mcp",))
+    _al_questions(ctx, f)
+    return f
+
+
+def _al_questions(ctx, f):
+    """Agent Lifecycle Management's four answers (cop_package.decide_agent_lifecycle_management). The legacy reading
+    stays the computational baseline (cop_specific.legacy_reading). Every reading is decided without a model
+    (packages/agent_lifecycle_management/INTERPRETATION.md, D-AL11)."""
+    t = ctx["tools"]
+    res = result(t, "assess_lifecycle_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_lifecycle_questions") or {}).get("status")
+        f.setdefault("cop_specific", {})["question_assessment"] = f"unavailable: {why}"
+        return
+    scale = min(1.0, evidence_conf(ctx["upstream"]) / 0.9)
+    d = decide_agent_lifecycle_management(res["questions"], scale)
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status")}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "AL-2", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']} (DECISIONS.md)"))
+    f.setdefault("cop_specific", {})
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             lifecycle_status=d["lifecycle_status"], legacy_reading=legacy,
+                             unchanged_scope=d["unchanged_scope"])
+    claims = [tclaim(t, "assess_lifecycle_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    # no registry, or one that is not valid: the requirement (requirements.REQUIREMENTS agent_registry) is a missing
+    # dependency, as the legacy rule names it
+    gap = d["label"] == INCONCLUSIVE and any(
+        r.get("code") in ("MISSING_REFERENCE", "UNTRUSTED_REFERENCE") and r.get("requirement") == "agent_registry"
+        for r in q["AL-1"]["sufficiency_reasons"])
+    if gap and not any(x.get("dependency") == "agent_registry" for x in f.get("missing_dependencies") or []):
+        f["missing_dependencies"] = list(f.get("missing_dependencies") or []) + [
+            {"dependency": "agent_registry", "required_for": "agent_lifecycle_management: approved configuration",
+             "how_to_supply": "an agent registry with approved versions, models and MCP servers (a record with an "
+                              "agents list; each entry names its agent)"}]
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"
+    # a legacy claim citing a tool call that returned no result (a registry get_agent_registry cannot read) is not
+    # carried into the finding: the legacy reading stays in cop_specific.legacy_reading (D-AL21)
+    ok_calls = {x.get("tool_call_id") for x in t.values() if x.get("status") == "OK"}
+    kept = [c for c in f["claims"] if c.get("kind") != CLAIM_TOOL_OBSERVATION or c.get("tool_call_id") in ok_calls]
+    if len(kept) != len(f["claims"]):
+        f["cop_specific"]["legacy_claims_dropped"] = [c.get("statement") for c in f["claims"] if c not in kept]
+    f.update(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+             action_reason=d["action_reason"], claims=claims + kept, status=status,
+             rationale=(f"{d['label']} from {d['rationale_head']}; nothing registered, quarantined, updated, revoked, "
+                        f"restricted or retired by this COP; legacy reading: {legacy['label']} ({f['rationale']})")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def _agent_lifecycle_management_legacy(ctx, keys):
+    """The legacy lifecycle reading. It stays the computational baseline
+    (packages/agent_lifecycle_management/DECISIONS.md); keys are the metric_keys it reads."""
     reg = result(ctx["tools"], "get_agent_registry")
     ch = result(ctx["tools"], "detect_configuration_changes")
     m = {e.metric_id: e for e in ctx["events"]}
@@ -766,7 +828,7 @@ def agent_lifecycle_management(ctx):
         used.append({"cop": "interaction_discovery", "label": "NEW_ROUTE",
                      "finding_id": route.get("finding_id"), "counted_as": "connectivity change input"})
         claims.append(uclaim("interaction_discovery", route))
-    fs = m.get("access.first_seen_mcp")
+    fs = m.get(keys[0])
     if fs is not None and fs.state in ATTENTION_STATES:
         claims.append(mclaim(fs))
     if new_vals:

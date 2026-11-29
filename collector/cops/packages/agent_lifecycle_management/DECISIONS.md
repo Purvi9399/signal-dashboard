@@ -8,7 +8,12 @@ metric_keys, thresholds, ground truth, verifiers, authority or memory policy, or
 - the package's answers applied in `rules.agent_lifecycle_management` (`_al_questions`), with the legacy reading kept
   as the computational baseline (`cop_specific.legacy_reading`);
 - the VS-01 evidence profile for this COP (`support._lifecycle`) with an independent verifier
-  (`runtime/al_verifier.py`).
+  (`runtime/al_verifier.py`);
+- `tests/test_runtime_error_paths.py::test_deterministic_quiet_label_is_withheld_without_required_artifact`: for this
+  COP, as for Policy Enforcement, the package answers INCONCLUSIVE itself without a registry, so there is no gated
+  label left to check; the test asserts AL-1 INCONCLUSIVE instead (the MISSING_DEPENDENCY status and the
+  agent_registry requirement are still asserted);
+- the allow-list in `tests/test_evidence_assessment.py` names this package's harness, as for every packaged COP.
 No topology edge is added or removed (`specs.SPEC_CONSUMES`, `TOPOLOGY_CONSUMES`, `FEEDBACK` unchanged).
 
 Numbering: COP 15 in the build order. The workbook numbers it 17 ("17. Agent Lifecycle Management"); the build order
@@ -19,6 +24,15 @@ stays recorded apart (project memory `cops-build-order`).
 | # | Date | By | Record |
 |---|---|---|---|
 | A-AL0 | 2026-11-29 | purvi | COP 15 authorized after Workload Optimization was formally accepted (A-WL2): choose the next COP from the canonical workbook, registry, dependency graph and existing implementation by its dependencies and the accepted build sequence, not its catalogue number; same methodology as the fourteen accepted packages. Stop for review before COP 16 |
+
+## Results at build (2026-11-29, offline, synthetic)
+
+ALM harness 310/310 (40 scenarios). The 14 accepted harnesses unchanged: RM 133, ID 204, AT 138, PE 238, AD 252, RS 196,
+CT 221, RK 274, IR 478, RR 469, BA 424, CM 369, WO 360, WL 360. Full suite 1127 passed, 1 skipped, 0 failed (baseline
+1101/1; 26 new tests). Evaluation 25/25 (c04 still CHANGED). Bench 50 PASS / 1 FAIL / 3 INCONCLUSIVE, unchanged; the
+three ALM cases PASS (UNCHANGED, DRIFTED, INCONCLUSIVE). Fleet F1 PASS, F2 FAIL, as in the committed bench file;
+neither fleet runs this COP. The generated evaluation and bench files were restored, not committed. Awaiting purvi's
+review (A-AL1); COP 16 not started.
 
 ## Why this COP is next
 
@@ -79,10 +93,11 @@ Architecture.
 | D-AL14 | Interaction Discovery: a verified NEW_ROUTE is the connectivity change input (its CONNECTIONS.md). Its ID-3 new routes and new MCP servers are recorded in AL-3 (`basis.connectivity.interaction_discovery`, counted false) and in upstream_used. It is correlated with AL-2's MCP comparison and access.first_seen_mcp (the same mcp_server rows): it never decides or changes an answer. Any other ID finding is not used | upstream | ID's accepted contract (tested 2026-11-20) |
 | D-AL15 | Downstream: Policy Enforcement does not read this finding and Classification & Tagging reads it as context (their accepted CONNECTIONS.md); neither changes. Interaction Discovery, Runtime Monitoring, Audit & Traceability and Governance Architecture named as coordination are not wired: the first two would form a cycle with this COP's inputs, Audit & Traceability does not consume it, Governance Architecture is not built | downstream | no dependency cycle; accepted contracts unchanged |
 | D-AL16 | Memory through Context & Memory's retrieval contract only: agent_profile (this COP's) and route_record (Interaction Discovery's), established records, context only. A precedent never decides, counts or validates; a route Interaction Discovery recorded as established is not an approval. A verified NEW, DRIFTED or CHANGED reading is written as agent_profile with the answers and the configuration compared; the COP cannot validate its own record | memory | historical records never validate their own conclusions |
-| D-AL17 | Independent verification: `runtime/al_verifier.py` (json only) re-derives the operator, the registry entry, the configuration values, the earlier values, the unapproved and new values from the raw rows and the agent_registry artifact, with no code shared with the interpreter, and checks the finding's claims and label against them. VS-01 profile `support._lifecycle`: that check (required), the registry record, access.first_seen_mcp, the upstream findings as context, memory | verification | as Workflow Orchestration U-WO11, Workload Optimization D-WL16 |
+| D-AL17 | Independent verification: `runtime/al_verifier.py` (json only) re-derives the operator, the registry entry, the configuration values, the earlier values, the unapproved and new values from the raw rows and the agent_registry artifact, with no code shared with the interpreter, and checks the finding's claims and label against them. VS-01 profile `support._lifecycle`: that check (required), the registry record (required for UNCHANGED), access.first_seen_mcp (supporting) and memory. Interaction Discovery is not a component: it is correlated with AL-2 (D-AL14), as Resource Management is not one for Workload Optimization (D-WL12); a context_only marker is not used, because the accepted Incident Response and Risk Mitigation harnesses check that their context-only components stay theirs alone | verification | as Workflow Orchestration U-WO11, Workload Optimization D-WL16 |
 | D-AL18 | An approved_changes entry counts when it names the agent, the field and the value (the legacy rule). Its approver is recorded; an entry without approved_by is counted and named APPROVAL_NOT_ATTRIBUTED (U-AL2). An approval for another agent never counts | AL-2, AL-3 | the legacy rule; allowlists contract names approved_by |
 | D-AL19 | Registry provenance (contract, version, source, approved_by, approved_at) is recorded when supplied and named REGISTRY_PROVENANCE_NOT_RECORDED when not; it is not required (U-AL1). Text fields of the registry are never read as instructions | references | the legacy registry has no provenance |
 | D-AL20 | The legacy reading stays the computational baseline (`cop_specific.legacy_reading`); a different label or action is named PREVIOUS_READING_DIFFERS | rules | as the accepted packages |
+| D-AL21 | Implementation correction (found by the harness before acceptance, 2026-11-29): a legacy claim that cites a tool call that returned no result (get_agent_registry raises on a registry that is not a record with an agents list) is not carried into the finding, because SC-01 rightly rejects a claim on a failed call. The legacy reading itself stays in `cop_specific.legacy_reading` and the dropped statements in `cop_specific.legacy_claims_dropped`. `tools.get_agent_registry` and the legacy rule are unchanged | rules | a claim must cite a result that exists |
 
 ## Changed labels compared with the legacy reading
 
@@ -98,6 +113,10 @@ Architecture.
 | Recorded lifecycle_state | ignored | UNCHANGED withheld (INCONCLUSIVE) | D-AL9 |
 | Value outside the approved list only in disputed rows | DRIFTED | INCONCLUSIVE | D-AL7 |
 | Runtime Monitoring verified INSUFFICIENT | UNCHANGED | INCONCLUSIVE | D-AL13 |
+| A registry that is not a record with an agents list | NEW (the registry tool fails, so no entry is read) | INCONCLUSIVE, MISSING_DEPENDENCY | D-AL4, D-AL21 |
+| A hostname outside a declared approved_devices | UNCHANGED (machine_id only, never compared) | DRIFTED | D-AL6 |
+| A permission_mode change named by an approved change | UNCHANGED (not compared) | CHANGED | D-AL5, D-AL18 |
+| The operator's first session (no history), registered | UNCHANGED | INCONCLUSIVE when a value has no declared list (permission_mode) | D-AL8 |
 
 Unchanged: no entry NEW; a value outside a declared list DRIFTED; a new value inside the list or approved CHANGED;
 everything approved and unchanged UNCHANGED.
