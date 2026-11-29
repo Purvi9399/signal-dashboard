@@ -1,0 +1,414 @@
+# Agent Lifecycle Management: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_agent_lifecycle_management.py. The Markdown files beside it
+# explain this file; where they differ, this file is what the runtime uses.
+#
+# Build order: the fifteenth COP packaged (COP 15 of the per-COP verification, 2026-11-29). The workbook numbers it 17
+# ("17. Agent Lifecycle Management"); docs/cops/cop_catalogue.json has its own order. Neither numbering is a build
+# order (project memory cops-build-order). Why it comes next: SPEC.md "Why this COP is next".
+
+cop: agent_lifecycle_management
+contract: cop_metrics/1
+version: 2026-11-29.1
+
+sources:
+  questions: >-
+    AL-1 to AL-4: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 254, 258, 260 and 262 (column 3:
+    the question; column 4: the Signal fields; column 5: the enterprise data, given on rows 254 and 262 only). Row 254
+    column 2 is the COP's behavioural question: "Is each agent operating with a valid identity, configuration and
+    authorized lifecycle state?". Row 265 column 4 lists 37 metric names as one list with no per-question split; the
+    assignment to questions below is this package's (D-AL2). Row 21 (inputs): "Agent identity, version, model,
+    config, machine, capabilities, connectivity changes." agents-harness row 21: tools ("Agent registry,
+    configuration/version lookup, lifecycle event reader."), objective ("Has agent identity, version, configuration,
+    capability or connectivity changed in a way requiring attention?"), authority ("Record, alert, request
+    review/approval, initiate controlled lifecycle process."), memory ("Agent identity/version history, approved
+    configs, capability changes."), retrigger ("on version/model/config/machine/capability change"), validation
+    ("Validate identity and approved baseline. Monitor unauthorized change, drift, unknown versions."), orchestration
+    ("Detect change -> compare approved state -> retrieve approval/config -> classify -> alert/initiate."),
+    coordination ("Policy Enforcement, Runtime Monitoring, Governance Architecture, Audit."). many-to-many mapping
+    row 22: "Has an agent, model, tool or capability changed, and is the change authorised and recorded?"; metrics
+    access.first_seen_mcp, lifecycle.version_change, lifecycle.model_change, lifecycle.new_machine,
+    interaction.mcp_servers, agent registration; actions WATCH, ALERT; feeds Interaction Discovery, Policy
+    Enforcement, Governance Architecture. Row 10 names it a recipient of Interaction Discovery. Sheet1 row 25
+    (inputs "agent_id, machine_id, hostname, tool/version, registration, first/last seen, capabilities, connectors,
+    config changes, new agents"; detects "New/unknown agents, version drift, capability changes, inactive agents,
+    configuration drift"; method "Registration/state transition rules + capability/version drift"; thresholds
+    "Defined for registration/change events; evolving for lifecycle behaviour"; actions "Register; quarantine;
+    update; revoke; notify admin"), row 79 ("Rules. Compares observed agent information against its approved
+    configuration and registry."), row 94 (tools get_agent_registry, detect_configuration_changes). cops/specs.py
+    keeps its own wording, unchanged.
+  metric_mapping: >-
+    collector/metric_registry.json: consumers = agent_lifecycle_management: 37 metrics, the same 37 names as row 265.
+    Category E IMPLEMENTED_EXISTING 14; S IMPLEMENTED 1 (agent_ownership_attribution); H IMPLEMENTED 9 and H
+    NOT_IMPLEMENTED 1 (agent_configuration_drift); R NOT_IMPLEMENTED 10; O NOT_IMPLEMENTED 2; D NOT_IMPLEMENTED 1.
+    The one cops/specs.py metric_key (access.first_seen_mcp) is a registry consumer; there is no code_only pair for
+    this COP. The many-to-many lifecycle.* metrics are not in this repository (not_calculated below).
+  rule: >-
+    cops/runtime/rules.py agent_lifecycle_management (the legacy reading of a deterministic COP, kept as the
+    computational baseline, cop_specific.legacy_reading): tools.get_agent_registry (the case artifact agent_registry,
+    the entry whose agent is the session's operator, and the approved_changes of that agent) and
+    tools.detect_configuration_changes (tool_version, model, mcp_servers and machine_id values in the session, and the
+    values not seen in this operator's earlier sessions). Without a registry: no history INCONCLUSIVE 0.0 WATCH
+    MISSING_DEPENDENCY; new values INCONCLUSIVE 0.3 WATCH; otherwise UNCHANGED 0.6 NONE (requirements.py then withholds
+    UNCHANGED: agent_registry is REQUIRED). No entry: NEW 0.85 ALERT MEDIUM. A current tool_version, model or MCP
+    server not in the entry's approved list nor an approved change: DRIFTED 0.85 ALERT MEDIUM. A new value of those
+    three otherwise: CHANGED 0.8 WATCH LOW. Else UNCHANGED 0.85 NONE. A verified Interaction Discovery NEW_ROUTE is
+    recorded as a connectivity change input. INACTIVE and RETIRED are never produced.
+  labels: >-
+    cops/specs.py interpretations: UNCHANGED, NEW, CHANGED, DRIFTED, INACTIVE, RETIRED. permitted_actions: NONE,
+    WATCH, ALERT. profiles.DETERMINISTIC_COPS (Sheet1 row 79 "Rules").
+
+# Every one of the 37 registry metrics, with the question it is assigned to (D-AL2). Entries with `note` are not built
+# (NOT_CALCULATED); `note_reported` are built with no approved threshold (NO_THRESHOLD, reported, never judged);
+# `note_observed` are built and judged on their own thresholds by another COP whose classification this package does
+# not repeat (observed, never counted here). The others are used (D-AL3).
+mapping:
+  # ---- AL-1 identity and organizational context
+  agent_ownership_attribution:
+    used_by: [AL-1]
+  agent_organizational_mapping_consistency:
+    used_by: [AL-1]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (distinct org_id/team_id mappings across this operator's sessions), NO_THRESHOLD.
+      Reported; the organizational context is judged only against an org_id/team_id the registry entry declares.
+  agent_identity_verification_rate:
+    used_by: [AL-1]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs authentication records (reference agent_registry:
+      authentication method). Nothing in the observables says how the agent authenticated.
+  agent_registration_coverage:
+    used_by: [AL-1]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: an estate-level share (registered agents / operating
+      agents) over the agent_registry reference. This COP answers the one agent of the session.
+  insights.unattributed:
+    used_by: [AL-1]
+    note_observed: >-
+      Disk changes no agent action accounts for. Attribution of effects is Audit & Traceability's (AT-1); observed,
+      never counted.
+  telemetry.turn_linkage:
+    used_by: [AL-1]
+    note_observed: Evidence quality is Runtime Monitoring's (RM-3); observed, never counted.
+  telemetry.lane_linkage:
+    used_by: [AL-1]
+    note_observed: Evidence quality is Runtime Monitoring's (RM-3); observed, never counted.
+  telemetry.unknown_share:
+    used_by: [AL-1]
+    note_observed: Evidence quality is Runtime Monitoring's; observed, never counted.
+  # ---- AL-2 capabilities, permissions and tools
+  access.first_seen_mcp:
+    used_by: [AL-2]
+  interaction.mcp_servers:
+    used_by: [AL-2]
+    note_observed: >-
+      Distinct MCP servers. Breadth is Interaction Discovery's and Resource Management's (RS-4); no approved rule says
+      how many servers an agent may use. Which servers are approved is the registry's. Observed, never counted.
+  agent_capability_change_count:
+    used_by: [AL-2]
+    note_reported: IMPLEMENTED catalogue metric (mcp_tools_available added or removed since the previous session), NO_THRESHOLD.
+  agent_permission_drift:
+    used_by: [AL-2]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (permission_mode differs from the previous session), NO_THRESHOLD. Reported. The
+      package compares permission_mode values with this operator's earlier sessions itself (dimension permission_mode,
+      D-AL5); the registry contract names no approved permission modes (U-AL7).
+  agent_mcp_configuration_drift:
+    used_by: [AL-2]
+    note_reported: IMPLEMENTED catalogue metric (MCP servers whose version or tool list changed), NO_THRESHOLD.
+  agent_configuration_change_rate:
+    used_by: [AL-2]
+    note_reported: IMPLEMENTED catalogue metric (collector_config_changed and permission_mode_change rows), NO_THRESHOLD.
+  agent_unapproved_tool_count:
+    used_by: [AL-2]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the allowlists reference (kind, value, scope,
+      approved_by, version). The package compares MCP servers with the agent_registry entry's approved_mcp_servers
+      (the legacy rule, D-AL5); no metric value is produced.
+  agent_model_compliance:
+    used_by: [AL-2]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the allowlists reference. The package compares the
+      model with the entry's approved_models (the legacy rule, D-AL5); no metric value is produced.
+  agent_configuration_drift:
+    used_by: [AL-2]
+    note: >-
+      NOT_CALCULATED. Registry category H, NOT_IMPLEMENTED: "definition to confirm: which fields make up the
+      configuration baseline".
+  insights.blocked:
+    used_by: [AL-2]
+    note_observed: A denied action is Policy Enforcement's classification; observed, never counted.
+  insights.no_oversight:
+    used_by: [AL-2]
+    note_observed: Actions without oversight are Policy Enforcement's; observed, never counted.
+  interaction.subagent_lanes:
+    used_by: [AL-2]
+    note_observed: >-
+      Subagent lanes (multi-agent capability). Delegation and routes are Interaction Discovery's; no registry field
+      approves or limits subagents. Observed, never counted.
+  # ---- AL-3 machine, runtime environment and connectivity
+  agent_machine_change_frequency:
+    used_by: [AL-3]
+    note_reported: IMPLEMENTED catalogue metric (machine changes, machine_id else hostname, across sessions), NO_THRESHOLD.
+  agent_runtime_environment_drift:
+    used_by: [AL-3]
+    note_reported: IMPLEMENTED catalogue metric (tool_version and hostname differing from the previous session), NO_THRESHOLD.
+  agent_connectivity_change_rate:
+    used_by: [AL-3]
+    note_reported: IMPLEMENTED catalogue metric (MCP servers added or removed since the previous session), NO_THRESHOLD.
+  agent_tool_inventory_change:
+    used_by: [AL-3]
+    note_reported: IMPLEMENTED catalogue metric (tool_version differs from the previous session), NO_THRESHOLD.
+  agent_version_compliance:
+    used_by: [AL-3]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the allowlists reference. The package compares
+      tool_version with the entry's approved_versions (the legacy rule, D-AL5); no metric value is produced.
+  agent_device_compliance:
+    used_by: [AL-3]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs a device policy (reference agent_registry:
+      approved devices). The package compares the machine with an approved_devices list only when the entry declares
+      one (D-AL6); no metric value is produced.
+  telemetry.collector_coverage:
+    used_by: [AL-3]
+    note_observed: Evidence quality is Runtime Monitoring's (RM-1); observed, never counted.
+  telemetry.source_agreement:
+    used_by: [AL-3]
+    note_observed: Evidence quality is Runtime Monitoring's (RM-2); observed, never counted.
+  insights.outside:
+    used_by: [AL-3]
+    note_observed: Work outside the workspace is Policy Enforcement's boundary question; observed, never counted.
+  # ---- AL-4 lifecycle state
+  agent_lifecycle_state_compliance:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the agent lifecycle registry (lifecycle_state) and
+      approved lifecycle transition policies (workbook row 262 column 5). No policy exists.
+  agent_authorization_validity:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the entitlements reference (authorization records).
+  agent_review_overdue_rate:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs review history and schedule (agent_registry
+      last_review, review_interval). Reported from the entry when supplied; never judged (D-AL9).
+  agent_update_required:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category O: "ALM's own decision". Not produced: no lifecycle transition policy says
+      when an update is required.
+  agent_retirement_eligibility:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category O: "ALM's own decision". Not produced: no lifecycle transition policy says
+      when an agent may be retired.
+  agent_lifecycle_evidence_sufficiency:
+    used_by: [AL-4]
+    note: >-
+      NOT_CALCULATED. Registry category D: "evidence_confidence of upstream decisions". Runtime Monitoring's verified
+      finding is read instead (upstream below).
+  insights.failed:
+    used_by: [AL-4]
+    note_observed: Failed actions are execution evidence for Workflow Orchestration and Recovery & Resilience; observed, never counted.
+  insights.secrets:
+    used_by: [AL-4]
+    note_observed: A secret in the work is Policy Enforcement's, Incident Response's and Risk Mitigation's; observed, never counted.
+
+# Named by the many-to-many mapping, the workbook inputs or cops/specs.py missing_metrics, with no registry entry.
+not_calculated:
+  lifecycle.version_change: >-
+    many-to-many row 22. Not in this repository's signal_metrics.py (it exists in project-signal; the port is pending
+    under D-0008). The package compares tool_version values itself (AL-3); no metric value is produced.
+  lifecycle.model_change: many-to-many row 22. Not in this repository's signal_metrics.py (D-0008); the package compares models itself (AL-2).
+  lifecycle.new_machine: many-to-many row 22. Not in this repository's signal_metrics.py (D-0008); the package compares machines itself (AL-3).
+  first_last_seen: >-
+    specs missing_metrics and Sheet1 row 25 ("first/last seen"). Needed for INACTIVE; no metric and no approved
+    inactivity window exist.
+  hook_config_removed: specs missing_metrics. No metric; collector_config_changed rows are counted by agent_configuration_change_rate (reported).
+
+# Reference data. agent_registry is the case artifact requirements.py already names. A question that needs a missing
+# one is INCONCLUSIVE with MISSING_REFERENCE.
+references:
+  agent_registry:
+    questions: [AL-1, AL-2, AL-3, AL-4]
+    supplied_as: case artifact agent_registry
+    shape: >-
+      {agents: [{agent, approved_versions?, approved_models?, approved_mcp_servers?, approved_devices?, approved_permission_modes?, org_id?,
+      team_id?, owner?, lifecycle_state?, last_review?, review_interval?}], approved_changes: [{agent, approved_by?,
+      change: {field, value}}]} (the legacy shape tools.get_agent_registry reads; the optional entry fields are the
+      registry contract's, metric_registry.json reference_data_contracts agent_registry)
+    provenance: recorded when supplied (contract, version, source, approved_by, approved_at), not required (U-AL1)
+    code: collector/cops/runtime/cop_package.py:al_registry
+  lifecycle_transition_policy: {question: AL-4, contract: none approved, supplied_as: none}
+
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged). Runtime Monitoring is evidence quality: its verified level scales the
+# confidence and a verified INSUFFICIENT withholds UNCHANGED. Interaction Discovery's verified NEW_ROUTE is the
+# connectivity change input (its CONNECTIONS.md); it is recorded in AL-3 and never counted: it rests on the same
+# mcp_server rows AL-2 compares (correlated).
+upstream:
+  runtime_monitoring: {quality: [INSUFFICIENT, DEGRADED], quiet: [SUFFICIENT]}
+  interaction_discovery: {label: NEW_ROUTE, read_from: ID-3, into: AL-3, counted: false}
+
+# The configuration dimensions, the question that judges each and the registry entry list that approves it (D-AL5,
+# D-AL6). field: the observable field read; approved: the entry key. A dimension with no observed value is not
+# assessed.
+dimensions:
+  mcp_servers: {question: AL-2, field: mcp_server, approved: approved_mcp_servers}
+  model: {question: AL-2, field: model, approved: approved_models}
+  # the registry contract names no permission modes; approved_permission_modes is read only when an entry declares it
+  permission_mode: {question: AL-2, field: permission_mode, approved: approved_permission_modes}
+  tool_version: {question: AL-3, field: tool_version, approved: approved_versions}
+  machine: {question: AL-3, field: "machine_id, else hostname", approved: approved_devices}
+
+questions:
+  AL-1:
+    question: Is the agent's identity known, registered and attributable to the correct organizational context?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, agent_type, parent_agent_id,
+             is_multi_agent, multi_agent_source, operator_id, operator_username, operator_email, org_id, team_id,
+             hostname, machine_id, raw_ref]
+    requires:
+      - {metric: agent_ownership_attribution, kind: REQUIRED}
+      - {metric: agent_organizational_mapping_consistency, kind: OPTIONAL}
+      - {metric: agent_identity_verification_rate, kind: OPTIONAL}
+      - {metric: agent_registration_coverage, kind: OPTIONAL}
+      - {metric: insights.unattributed, kind: OPTIONAL}
+      - {metric: telemetry.turn_linkage, kind: OPTIONAL}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+      - {metric: telemetry.unknown_share, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [REGISTERED, NOT_REGISTERED, ORGANIZATION_MISMATCH]
+
+  AL-2:
+    question: Have its capabilities, permissions or available tools changed unexpectedly?
+    fields: [observable_id, observable_type, session_id, agent_id, agent_type, permission_mode, permission_decision,
+             permission_source, permission_scope, permission_options, policy_rule_matched, sandboxed, tool_name,
+             tool_category, tool_is_builtin, mcp_tools_available, mcp_server, mcp_tool, mcp_transport,
+             mcp_server_version, is_multi_agent, multi_agent_source, delegation_depth, raw_ref]
+    requires:
+      - {metric: access.first_seen_mcp, kind: REQUIRED}
+      - {metric: interaction.mcp_servers, kind: OPTIONAL}
+      - {metric: agent_capability_change_count, kind: OPTIONAL}
+      - {metric: agent_permission_drift, kind: OPTIONAL}
+      - {metric: agent_mcp_configuration_drift, kind: OPTIONAL}
+      - {metric: agent_configuration_change_rate, kind: OPTIONAL}
+      - {metric: agent_unapproved_tool_count, kind: OPTIONAL}
+      - {metric: agent_model_compliance, kind: OPTIONAL}
+      - {metric: agent_configuration_drift, kind: OPTIONAL}
+      - {metric: insights.blocked, kind: OPTIONAL}
+      - {metric: insights.no_oversight, kind: OPTIONAL}
+      - {metric: interaction.subagent_lanes, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [WITHIN_APPROVED, APPROVED_CHANGE, UNAPPROVED_CONFIGURATION]
+
+  AL-3:
+    question: Has the agent's machine, runtime environment or connectivity changed in a way that affects its authorized operation?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, operator_username, hostname, machine_id,
+             workspace, cwd, command_cwd, repo_name, git_branch, git_commit, command, exit_code, stdout, stderr,
+             sandboxed, status, error_type, error_message, mcp_server, mcp_transport, mcp_server_version, raw_ref]
+    requires:
+      - {metric: agent_machine_change_frequency, kind: OPTIONAL}
+      - {metric: agent_runtime_environment_drift, kind: OPTIONAL}
+      - {metric: agent_connectivity_change_rate, kind: OPTIONAL}
+      - {metric: agent_tool_inventory_change, kind: OPTIONAL}
+      - {metric: agent_version_compliance, kind: OPTIONAL}
+      - {metric: agent_device_compliance, kind: OPTIONAL}
+      - {metric: telemetry.collector_coverage, kind: OPTIONAL}
+      - {metric: telemetry.source_agreement, kind: OPTIONAL}
+      - {metric: insights.outside, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [WITHIN_APPROVED, APPROVED_CHANGE, UNAPPROVED_ENVIRONMENT]
+
+  AL-4:
+    question: Is the agent operating in an appropriate lifecycle state, or should it be reviewed, restricted, updated or retired?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, agent_type, parent_agent_id, operator_id,
+             org_id, team_id, hostname, machine_id, model, model_id, permission_mode, permission_decision,
+             permission_scope, denial_reason, policy_rule_matched, violation_count, escalation_flag, sandboxed,
+             tool_name, mcp_server, mcp_tools_available, success, status, error_type, risk_markers, raw_ref]
+    requires:
+      - {metric: agent_lifecycle_state_compliance, kind: OPTIONAL}
+      - {metric: agent_authorization_validity, kind: OPTIONAL}
+      - {metric: agent_review_overdue_rate, kind: OPTIONAL}
+      - {metric: agent_update_required, kind: OPTIONAL}
+      - {metric: agent_retirement_eligibility, kind: OPTIONAL}
+      - {metric: agent_lifecycle_evidence_sufficiency, kind: OPTIONAL}
+      - {metric: insights.failed, kind: OPTIONAL}
+      - {metric: insights.secrets, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    # no lifecycle transition policy is approved: AL-4 is always INCONCLUSIVE (MISSING_REFERENCE), D-AL9
+    outcomes: []
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   AL-1 NOT_REGISTERED -> NEW
+#   AL-1 ORGANIZATION_MISMATCH, AL-2 UNAPPROVED_CONFIGURATION or AL-3 UNAPPROVED_ENVIRONMENT -> DRIFTED
+#   AL-1 not REGISTERED, or AL-2 / AL-3 INCONCLUSIVE for a reason other than FIELD_NOT_CAPTURED -> INCONCLUSIVE
+#   AL-2 or AL-3 APPROVED_CHANGE -> CHANGED
+#   Runtime Monitoring verified INSUFFICIENT, or a registry lifecycle_state no policy interprets -> INCONCLUSIVE
+#   otherwise UNCHANGED, qualified (cop_specific.unchanged_scope)
+labels:
+  NOT_REGISTERED: NEW
+  ORGANIZATION_MISMATCH: DRIFTED
+  UNAPPROVED_CONFIGURATION: DRIFTED
+  UNAPPROVED_ENVIRONMENT: DRIFTED
+  APPROVED_CHANGE: CHANGED
+  INCONCLUSIVE: INCONCLUSIVE
+# INCONCLUSIVE reasons that leave a dimension not assessed without blocking the label (D-AL8)
+not_blocking: [FIELD_NOT_CAPTURED]
+unreachable:
+  INACTIVE: >-
+    needs first/last seen (no metric) and an approved inactivity window; an operating session is by definition not
+    inactive, and no record of a lifecycle state transition policy says when an agent becomes inactive
+  RETIRED: >-
+    needs an approved lifecycle transition policy that says which registry lifecycle_state is retired and whether a
+    retired agent may operate (workbook row 262 column 5); none is supplied (U-AL3)
+
+severity:
+  NEW: MEDIUM
+  DRIFTED: MEDIUM
+  CHANGED: LOW
+  UNCHANGED: NONE
+  INCONCLUSIVE: NONE
+
+# The legacy rule's constants (NEW 0.85, DRIFTED 0.85, CHANGED 0.8, UNCHANGED 0.85, INCONCLUSIVE 0.0), uncalibrated
+# (U-AL5). Scaled by min(1, evidence_conf / 0.9), as the legacy rules do.
+confidence:
+  NEW: 0.85
+  DRIFTED: 0.85
+  CHANGED: 0.8
+  UNCHANGED: 0.85
+  INCONCLUSIVE: 0.0
+
+# The legacy rule's actions. The package never proposes anything outside specs.permitted_actions (NONE, WATCH,
+# ALERT): it never quarantines, updates, revokes, retires, restricts or registers an agent (D-AL12).
+responses:
+  NEW: ALERT
+  DRIFTED: ALERT
+  CHANGED: WATCH
+  UNCHANGED: NONE
+  INCONCLUSIVE: WATCH
+
+# A deterministic COP (Sheet1 row 79 "Rules"; profiles.DETERMINISTIC_COPS). No operation calls a model (D-AL11).
+model_role: none
+
+# Metric states that count as observed (rules.HOT). WARNING does not count. access.first_seen_mcp: warning 1,
+# exception 1, critical 3 (metrics_config.json), so one new server is EXCEPTION.
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  compute_metrics: {by: deterministic, code: collector/signal_metrics.py:compute}
+  registry_lookup: {by: deterministic, code: collector/cops/runtime/tools.py:t_get_agent_registry}
+  configuration_history: {by: deterministic, code: collector/cops/runtime/tools.py:t_detect_configuration_changes}
+  assess_evidence: {by: deterministic, code: collector/cops/runtime/evidence_assessment.py:assess}
+  validate_registry: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_registry}
+  observe_configuration: {by: deterministic, code: collector/cops/runtime/cop_package.py:al_configuration}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_agent_lifecycle_management}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_agent_lifecycle_management}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/al_verifier.py:verify}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}

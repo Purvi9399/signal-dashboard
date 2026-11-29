@@ -21,6 +21,7 @@ Optimization"); that is a coincidence of two independent numberings, and the bui
 |---|---|---|---|
 | A-WL0 | 2026-11-29 | purvi | Workload Optimization authorized as COP 14 after Workflow Orchestration was formally accepted (A-WO2); identity and contracts to be confirmed in the canonical workbook, registry and existing implementation; same methodology as the thirteen accepted packages. Stop for review before COP 15 |
 | A-WL1 | 2026-11-29 | purvi | Conditionally accepted after review of SPEC.md, INTERPRETATION.md, CONNECTIONS.md and DECISIONS.md. Decisions on U-WL1 to U-WL7 and P-WL1 given (D-WL20 to D-WL26 below), to be written as ground truth first, implemented and verified; final acceptance pending, stop before COP 15 |
+| A-WL2 | 2026-11-29 | purvi | Workload Optimization (COP 14) formally accepted at 143ee11 (ground truth b1184c1): full suite 1101 passed, 1 skipped, 0 failed; WL harness 360/360; the 13 accepted harnesses unchanged; evaluation 25/25; bench 50 PASS / 1 FAIL / 3 INCONCLUSIVE (the F1 fleet check failure under the simulated script is pre-existing). D-WL20 to D-WL26 implemented as decided (A-WL1). Open integration tasks stay separate: central metric deduplication (U-BA1, I-WO2), stale dashboard exports (I-WO1). COP 15 authorized the same day |
 
 ## Identity confirmed
 
