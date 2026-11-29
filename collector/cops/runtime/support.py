@@ -221,13 +221,15 @@ def _policy():
 
 
 def _workflow():
-    """Workflow Orchestration (packages/workflow_orchestration/DECISIONS.md D-WO16, 2026-11-28): the package's answers
-    recomputed from the case rows, task plan and consumed findings are the required direct evidence. Milestone
-    progress bears on the progress labels only (NORMAL, STALLED, DRIFTING), not on order or delegation. A deviation
-    the recomputed WO-3 answer explains (a stall resolved, repetition that ended with every milestone reached) is
-    the premise, not evidence (cop_package.wo_legitimacy)."""
+    """Workflow Orchestration (packages/workflow_orchestration/DECISIONS.md D-WO16; U-WO11 conditionally approved by
+    purvi 2026-11-29). The required direct evidence is the independent workflow check (`wo_verifier.verify`): the
+    workflow evidence, milestone ordering, dependencies and authorised plan changes re-derived from the raw events
+    and the task plan with code that shares nothing with the package's interpreter, compared with the finding's
+    claims, and the label checked against those facts. Milestone progress bears on the progress labels only
+    (NORMAL, STALLED, DRIFTING). A deviation the independently derived facts explain (every milestone reached after
+    the stall, or after the repetition) is the premise, not evidence (cop_package.wo_legitimacy)."""
     m = tuple(BY_KEY["workflow_orchestration"].metric_keys)
-    return [C("workflow_recomputation", "workflow_recomputation", "direct", "all", "package_recomputation"),
+    return [C("workflow_independent_check", "workflow_independent_check", "direct", "all", "independent_recomputation"),
             C("task_milestones", "milestones", "direct", "quiet", "authoritative_record",
               artifact="task_plan", tools=("get_task_milestones",), bears_on=("NORMAL", "STALLED", "DRIFTING")),
             C("execution_transitions", "transitions", "direct", None, "execution_trace",
@@ -669,19 +671,15 @@ def _transitions(ctx, comp, cls, label):
                                   f"{label}, so its absence does not oppose it", refs=ref)
 
 
-def _workflow_recomputation(ctx, comp, cls, label):
-    from .cop_package import wo_recheck
-    r = wo_recheck(ctx.get("case"), ctx.get("upstream"))
-    if r is None:
-        return UNKNOWN("no case session to recompute the workflow answers from")
-    basis = (f"recomputed from the case rows, task plan and consumed findings: "
-             + ", ".join(f"{k} {v}" for k, v in r["answers"].items()) + f" -> {r['label']}")
-    if r["label"] == label:
-        return _item("supports", 1.0, 1.0, basis)
-    if r["pending"] and label in r["accepts"]:
-        return _item("supports", 0.5, 1.0, basis + f"; {', '.join(r['pending'])} left to interpretation, which "
-                                                   f"accepts {label} (half strength)")
-    return _item("opposes", 1.0, 1.0, basis)
+def _workflow_independent_check(ctx, comp, cls, label):
+    from .wo_verifier import verify
+    r = verify(ctx.get("case"), ctx.get("finding"), label, ctx.get("tool_calls"))
+    if r["verdict"] == "unknown":
+        return UNKNOWN("; ".join(r["reasons"]) or "no workflow fact could be derived independently")
+    basis = "independently derived: " + "; ".join(f"{k} {v['result']}" for k, v in r["checks"].items())
+    if r["verdict"] == "opposes":
+        return dict(_item("opposes", 1.0, 1.0, basis + " | " + "; ".join(r["reasons"])), checks=r["checks"])
+    return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
 
 
 def _risk_recomputation(ctx, comp, cls, label):
@@ -730,7 +728,7 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "memory": _memory, "baseline_history": _baseline_history,
               "policy_evaluation": _policy_evaluation, "entitlements": _entitlements,
               "milestones": _milestones, "transitions": _transitions,
-              "risk_recomputation": _risk_recomputation, "workflow_recomputation": _workflow_recomputation}
+              "risk_recomputation": _risk_recomputation, "workflow_independent_check": _workflow_independent_check}
 
 
 # ---------------------------------------------------------------- thresholds
@@ -780,7 +778,7 @@ def assess(cop, finding, results, rows, tool_calls, upstream, memory_view, basel
     cons_fail = [r for r in results if r["check_id"] in GRADED_CONSISTENCY_CHECKS and r["result"] in ("FAIL", "WARN")]
     ctx = {"cop": cop, "rows": rows or [], "tool_calls": tool_calls or [], "upstream": upstream or {},
            "memory_view": memory_view or {}, "baseline": baseline, "case": case,
-           "claims": cand.get("claims") or [], "telemetry_reliability": telemetry_reliability,
+           "claims": cand.get("claims") or [], "finding": finding, "telemetry_reliability": telemetry_reliability,
            "severity": cand.get("severity"),
            "sc01_pass": (by.get("SC-01") or {}).get("result") == "PASS"}
     from .cop_package import LEGITIMACY

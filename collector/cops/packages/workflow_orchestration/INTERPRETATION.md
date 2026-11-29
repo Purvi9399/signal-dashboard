@@ -50,5 +50,8 @@ finding INCONCLUSIVE with the label kept as `rejected_candidate`.
 
 ## Verification
 
-The verifiers recompute the answers and the label from the case (`cop_package.wo_recheck`, D-WO16) and grade the
-finding against that recomputation, the milestones, the transitions and the metrics (`support.py` `_workflow`).
+The independent verifier (`runtime/wo_verifier.py`, U-WO11) shares no code with this interpreter. It re-derives the
+workflow evidence, the milestone ordering, the dependencies and the authorised plan changes from the raw events and
+the task plan. It compares them with the finding's claims, then checks the label against the derived facts.
+VS-01 grades the finding on that check (`workflow_independent_check`, required) together with the milestones, the
+transitions and the metrics (`support.py` `_workflow`). A failed check opposes the reading.

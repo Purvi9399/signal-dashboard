@@ -1397,7 +1397,14 @@ def t_assess_workflow_questions(case, a, ctx):
     q = cop_package.assess_workflow_orchestration(case.rows, case.session_id, case.cfg, case.computed_at,
                                                   ctx.get("upstream"), memory, case.artifact("task_plan"),
                                                   case.artifact("source_events"), case.artifact("native_transcripts"))
-    return {"questions": q, "memory_supplied": memory is not None, "memory_retrieval": retrieval,
+    # U-WO10 (purvi 2026-11-29): the model is told which question waits for it and what the read-back accepts;
+    # the prompt text (prompt-2) is unchanged
+    ans = {k: v["answer"] for k, v in q.items()}
+    pend = cop_package._wo_pending(ans)
+    acc = cop_package._wo_pkg()["interpretations"]
+    interp = {qid: {"question": ans[qid].get("question"), "accepts": sorted(acc[qid])} for qid in pend}
+    return {"questions": q, "interpretation_requested": interp, "memory_supplied": memory is not None,
+            "memory_retrieval": retrieval,
             "plan_supplied": bool(case.artifact("task_plan")),
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 

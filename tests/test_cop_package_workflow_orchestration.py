@@ -61,7 +61,7 @@ def test_tool_rule_and_read_back_registered():
 
 def test_harness_meets_ground_truth(bench):
     assert bench["failed"] == [], bench["failed"][:3]
-    assert bench["passed"] == len(bench["expectations"]) == 339 and bench["superseded"] == []
+    assert bench["passed"] == len(bench["expectations"]) == 360 and bench["superseded"] == []
 
 
 # ---------------------------------------------------------------- the plan, milestones and order
@@ -204,3 +204,82 @@ def test_downstream_influence(bench):
     assert H._same(s["downstream"]["behavior_analytics"]["finding"], s["without_wo"])
     i = bench["results"]["downstream_incident_response"]
     assert H._same(i["downstream"]["incident_response"]["finding"], i["without_wo"])
+
+
+# ---------------------------------------------------------------- independent verification (U-WO11, purvi 2026-11-29)
+
+def _verified(bench, name):
+    from cops.runtime import evaluation as E
+    mk, art, _, _ = H.WORLDS[name]
+    rt = E.make_runtime(f"v-{name}", "s1", copy.deepcopy(mk()), copy.deepcopy(art()), None)
+    return rt.case, copy.deepcopy(fin(bench, name))
+
+
+def test_the_verifier_shares_no_code_with_the_interpreter():
+    import inspect
+    from cops.runtime import wo_verifier as V
+    src = inspect.getsource(V)
+    for name in ("wo_plan", "wo_milestones", "wo_order", "wo_label", "_wo1", "_wo3", "assess_workflow_orchestration",
+                 "cop_package", "_ba_events"):
+        assert name not in src.split('"""', 2)[-1], name
+
+
+def test_the_verifier_passes_a_correct_reading_on_every_check(bench):
+    from cops.runtime import wo_verifier as V
+    for name in ("normal_workflow", "legitimate_branching", "incorrect_ordering", "stalled_execution"):
+        case, f = _verified(bench, name)
+        r = V.verify(case, f, f["label"])
+        assert r["verdict"] == "supports" and {c["result"] for c in r["checks"].values()} == {"PASS"}, (name, r)
+
+
+def test_the_verifier_rejects_a_misreported_milestone(bench):
+    from cops.runtime import wo_verifier as V
+    case, f = _verified(bench, "stalled_execution")
+    for m in f["cop_specific"]["questions"]["WO-1"]["basis"]["milestones"]:
+        m["status"] = "REACHED"
+    r = V.verify(case, f, f["label"])
+    assert r["verdict"] == "opposes" and r["checks"]["workflow_evidence"]["result"] == "FAIL"
+
+
+def test_the_verifier_rejects_an_ordering_the_events_do_not_show(bench):
+    from cops.runtime import wo_verifier as V
+    case, f = _verified(bench, "incorrect_ordering")
+    f["cop_specific"]["questions"]["WO-1"]["basis"]["order"]["violations"] = []
+    r = V.verify(case, f, "NORMAL")
+    assert r["checks"]["milestone_ordering"]["result"] == "FAIL"
+    assert r["checks"]["label_consistency"]["result"] == "FAIL"        # an unapproved violation is derived
+
+
+def test_the_verifier_rejects_an_unauthorised_change_the_finding_applied(bench):
+    from cops.runtime import wo_verifier as V
+    case, f = _verified(bench, "unapproved_change_adversarial")
+    order = f["cop_specific"]["questions"]["WO-1"]["basis"]["order"]
+    v = order["violations"].pop()
+    order["approved"].append(dict(v, change={"milestone": v["milestone"], "approved_by": "agent itself"}))
+    r = V.verify(case, f, "NORMAL")
+    assert r["checks"]["authorised_changes"]["result"] == "FAIL"
+    assert r["checks"]["milestone_ordering"]["result"] == "FAIL" and r["verdict"] == "opposes"
+
+
+def test_the_verifier_rejects_a_plan_status_the_plan_does_not_have(bench):
+    from cops.runtime import wo_verifier as V
+    case, f = _verified(bench, "invalid_plan")
+    f["cop_specific"]["questions"]["WO-1"]["basis"]["plan_status"] = "VALID"
+    assert V.verify(case, f, "NORMAL")["checks"]["dependencies"]["result"] == "FAIL"
+
+
+def test_the_label_is_checked_against_derived_facts_not_trusted(bench):
+    from cops.runtime import wo_verifier as V
+    case, f = _verified(bench, "novel_route_not_violation")
+    r = V.verify(case, f, "UNEXPECTED_BRANCH")                           # novelty is never a deviation
+    assert r["checks"]["label_consistency"]["result"] == "FAIL" and r["verdict"] == "opposes"
+    case, f = _verified(bench, "normal_workflow")
+    assert V.verify(case, f, "STALLED")["checks"]["label_consistency"]["result"] == "FAIL"
+
+
+def test_a_wrong_classification_is_opposed_in_vs01(bench):
+    from cops.runtime import support as SUP
+    case, f = _verified(bench, "incorrect_ordering")
+    item = SUP.EVALUATORS["workflow_independent_check"](
+        {"case": case, "finding": f, "tool_calls": [], "upstream": {}}, {}, "quiet", "NORMAL")
+    assert item["direction"] == "opposes"

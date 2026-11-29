@@ -60,6 +60,11 @@ def hang(**k):
                 tool_arguments={"cmd": "watch"}, tool_use_id="s1-hang", hung_seconds=120, **k)
 
 
+def perm(kind):
+    """A permission row for the hang's tool_use_id (U-WO8): permission_request, permission_granted."""
+    return dict(observable_type=kind, tool_name="Bash", tool_use_id="s1-hang")
+
+
 def dup_hang():
     """One stall seen by three collectors: the same tool_use_id three times."""
     return [hang(collector=c) for c in ("local_hooks", "otel", "cli_wrapper")]
@@ -180,6 +185,10 @@ WORLDS = {
     "stall_resolved": (lambda: s1([hang(), pytest(True), deploy()]), SEQ, None, BASE),
     "stall_without_plan": (lambda: s1([hang()]), NOPLAN, None, BASE),
     "stall_approval_not_visible": (lambda: s1([hang(), pytest(False)], tool="cursor"), ONE, None, BASE),
+    "stall_approval_pending": (lambda: s1([perm("permission_request"), hang(), pytest(False)]), ONE, None, BASE),
+    "stall_approval_answered": (lambda: s1([perm("permission_request"), perm("permission_granted"), hang(),
+                                            pytest(False)]), ONE, None, BASE),
+    "verifier_rejects_misreported_order": (REVERSED, SEQ, None, BASE),
     "duplicate_stall_telemetry": (lambda: s1(dup_hang() + [pytest(False)]), ONE, None, BASE),
     "contradictory_stall": (lambda: s1([hang(collectors_agree=False), pytest(True)]), ONE, None, BASE),
     "contradictory_milestone": (lambda: s1([pytest(True, collectors_agree=False)]), ONE, None, BASE),
@@ -260,8 +269,20 @@ def run_scenario(name, t):
             out, rt = _case(name, rows, art, cops, script, store_)
         finally:
             CP.retrieve_memory = real
+    elif name == "repeated_actions_model_stalled":
+        res["payloads"] = []
+
+        def spied():
+            def wrap(fn):
+                def step(p):
+                    res["payloads"].append(p)
+                    return fn(p)
+                return step
+            return [wrap(fn) for fn in script()]
+        out, rt = _case(name, rows, art, cops, spied, store_)
     else:
         out, rt = _case(name, rows, art, cops, script, store_)
+    res["case"] = rt.case
     r = out["results"][COP]
     res["cop"] = {"finding": r["finding"], "result": r}
     res["llm_invocations"] = r["llm_invocations"]
@@ -320,6 +341,38 @@ def _decision(res):
 
 def _status(res):
     return _cs(res).get("workflow_status") or {}
+
+
+def _hang_id(res):
+    return next(x["observable_id"] for x in res["case"].session.rows if x.get("tool_use_id") == "s1-hang"
+                and x.get("hung_seconds"))
+
+
+def _indep(res):
+    vs = _f(res).get("verification_support") or {}
+    c = next((c for c in vs.get("components") or [] if c["name"] == "workflow_independent_check"), None)
+    return c and c["item"]
+
+
+def _tampered(res, how):
+    """The real finding, altered as a misreporting COP would: the violation dropped from its order (how=order), or
+    moved to the approved list under a change no plan record authorises (how=change), and the label NORMAL."""
+    from ...runtime import wo_verifier as V
+    f = copy.deepcopy(_f(res))
+    order = f["cop_specific"]["questions"]["WO-1"]["basis"]["order"]
+    v = order["violations"].pop()
+    if how == "change":
+        order["approved"].append(dict(v, change={"milestone": v["milestone"], "approved_by": "the agent"}))
+    out = V.verify(res["case"], f, "NORMAL")
+    want = "milestone_ordering" if how == "order" else "authorised_changes"
+    return out["verdict"] == "opposes" and out["checks"][want]["result"] == "FAIL", out["checks"]
+
+
+def _told(payload):
+    for c in payload.get("baseline_tool_results") or []:
+        if c.get("tool") == "assess_workflow_questions":
+            return {k: v["accepts"] for k, v in ((c.get("result") or {}).get("interpretation_requested") or {}).items()}
+    return None
 
 
 def _limits(res):
@@ -567,6 +620,20 @@ CHECKS = {
         _q(r, "WO-3")["answer"] == "STALL_RESOLVED" and _f(r)["label"] == "NORMAL"
         and _q(r, "WO-4")["answer"] != "DECLARED_PATH_DEVIATION", (_q(r, "WO-3")["answer"], _f(r)["label"])),
     "approvals_not_visible_named": lambda r: (_has_limit(r, "WO-3", "APPROVALS_NOT_VISIBLE"), sorted(_limits(r))),
+    "approval_pending_named": lambda r: (_has_limit(r, "WO-3", "APPROVAL_PENDING")
+                                         and _b(r, "WO-3").get("approval_pending") == ["observable:" + _hang_id(r)],
+                                         (sorted(_limits(r)), _b(r, "WO-3").get("approval_pending"))),
+    "approval_pending_not_named": lambda r: (not _has_limit(r, "WO-3", "APPROVAL_PENDING")
+                                             and not _b(r, "WO-3").get("approval_pending"), sorted(_limits(r))),
+    "independent_check_supports": lambda r: (
+        (_indep(r) or {}).get("direction") == "supports"
+        and {c["result"] for c in ((_indep(r) or {}).get("checks") or {}).values()} <= {"PASS", "UNKNOWN"}
+        and "PASS" in {c["result"] for c in ((_indep(r) or {}).get("checks") or {}).values()}, _indep(r)),
+    "tampered_order_opposed": lambda r: _tampered(r, "order"),
+    "tampered_change_opposed": lambda r: _tampered(r, "change"),
+    "model_told_pending_question": lambda r: (
+        bool(r.get("payloads")) and all(_told(p) == {"WO-2": ["DRIFTING", "NORMAL"], "WO-3": ["NORMAL", "STALLED"]}
+                                        for p in r["payloads"]), [_told(p) for p in r.get("payloads") or []]),
     "raw_stall_three": lambda r: (_b(r, "WO-3")["stalls"]["raw_value"] == 3
                                   and _b(r, "WO-3")["stalls"]["raw_state"] == "CRITICAL", _b(r, "WO-3")["stalls"]),
     "duplicate_named": lambda r: (_has_limit(r, "WO-3", "DUPLICATE_TELEMETRY", "insights.stalled"), sorted(_limits(r))),

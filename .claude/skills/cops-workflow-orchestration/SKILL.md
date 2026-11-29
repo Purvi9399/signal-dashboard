@@ -20,11 +20,12 @@ order from that numbering.
   - `task_plan` (the provisional plan contract), `upstream`, `labels`, `interpretations`, `severity`,
     `confidence`, `responses`, `model_role`, `deviation_states` and `operations`.
 - **Explanations:** `SPEC.md`, `INTERPRETATION.md`, `MEMORY.md`, `CONNECTIONS.md` and `DECISIONS.md`.
-- **Ground truth:** `GROUND_TRUTH.yaml` (37 scenarios). The harness is `harness.py`.
+- **Ground truth:** `GROUND_TRUTH.yaml` (40 scenarios). The harness is `harness.py`.
 - **Answers and label:** `collector/cops/runtime/cop_package.py`, Workflow Orchestration section: `wo_plan`,
   `wo_milestones`, `wo_order`, `_wo1` to `_wo5`, `observe_workflow_orchestration`,
   `assess_workflow_orchestration`, `wo_label`, `decide_workflow_orchestration`, `_wo_limitations`,
-  `interpreted_workflow_orchestration`, and for the verifiers `wo_recheck` and `wo_legitimacy`.
+  `interpreted_workflow_orchestration`, `_wo_approval_pending`, and the premise `wo_legitimacy`. The independent
+  verifier is `collector/cops/runtime/wo_verifier.py`; it must never import or call the interpreter (U-WO11).
 - **Rule:** `rules.workflow_orchestration` computes the legacy reading (`_workflow_orchestration_legacy`, kept in
   `cop_specific.legacy_reading`), then `_wo_questions` applies the package's decision, or leaves the legacy reading
   as the baseline when the model must interpret.

@@ -45,7 +45,9 @@ def test_edges_are_the_60_in_code_plus_13_declared_inputs(data):
 
 def test_every_decision_answers_13_questions(data):
     _, dec = data
-    assert len(dec["decisions"]) >= 108
+    # COP 13 (I-WO3): the regenerated timeout scenario runs 6 COP runs, not 7 (Workflow Orchestration's nested
+    # investigation now reuses Runtime Monitoring's answer), so one decision fewer
+    assert len(dec["decisions"]) >= 107
     for d in dec["decisions"].values():
         items = [i for st in d["explanation"] for i in st["items"]]
         assert [i[0] for i in items] == list(range(1, 14))

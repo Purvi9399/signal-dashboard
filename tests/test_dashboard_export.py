@@ -126,7 +126,9 @@ def test_required_examples(built):
     assert pe["action"]["authority"]["stage"] == "REJECTED_BY_AUTHORITY"
     assert pe["action"]["authority"]["selected_authorised"] is False      # proposal and final kept apart
     wo = _one(dec, lambda d: d["source"].get("variant") == "successful" and d["cop"] == "workflow_orchestration")
-    assert wo["finding"]["label"] == "STALLED" and wo["trigger"]["kind"] == "cop_referral"
+    # COP 13 (D-WO10): the scenario session has no CLI wrapper, so WO-3 has no insights.stalled basis and Workflow
+    # Orchestration reads INCONCLUSIVE (the scripted STALLED is rejected); the traces were regenerated on approval
+    assert wo["finding"]["label"] == "INCONCLUSIVE" and wo["trigger"]["kind"] == "cop_referral"
 
 
 def test_operational_scenario_referral_revision_and_alert(built):

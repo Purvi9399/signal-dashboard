@@ -5704,6 +5704,7 @@ WO_INTERPRETED = ("WO-2", "WO-3")
 PLAN_INVALID = "PLAN_INVALID"
 DELEGATION_NOT_VERIFIED = "DELEGATION_NOT_VERIFIED"
 APPROVALS_NOT_VISIBLE = "APPROVALS_NOT_VISIBLE"
+APPROVAL_PENDING = "APPROVAL_PENDING"
 
 
 def _wo_pkg():
@@ -5802,11 +5803,12 @@ def _wo_matches(sig, r):
 def wo_milestones(plan, rows):
     """Each milestone REACHED at the first undisputed event (one row per tool_use_id, in time order) matching its
     done signal, DISPUTED when only rows the collectors disagree on match, otherwise UNREACHED (D-WO3)."""
-    clean, every = _ba_events(rows), _ba_events(rows, keep_disputed=True)
     out = []
     for m in plan["milestones"]:
-        hit = next((r for r in clean if _wo_matches(m["done_signal"], r)), None)
-        dis = None if hit else next((r for r in every if _wo_matches(m["done_signal"], r)), None)
+        # matching rows first, then one per tool_use_id: a permission or result row of the same call never hides it
+        match = [r for r in rows if _wo_matches(m["done_signal"], r)]
+        hit = next(iter(_ba_events(match)), None)
+        dis = None if hit else next(iter(_ba_events(match, keep_disputed=True)), None)
         out.append({"id": m["id"], "name": m.get("name"), "depends_on": m["depends_on"],
                     "status": "REACHED" if hit else "DISPUTED" if dis else "UNREACHED",
                     "reached_at": (hit or {}).get("occurred_at"), "evidence_ref": _wo_ref(hit) if hit else None,
@@ -5937,14 +5939,26 @@ def _wo2(a, s, plan, pkg, states, deps):
     return "ON_TASK", basis
 
 
+def _wo_approval_pending(rows, stalls):
+    """Stall events whose tool_use_id has a permission_request and no decision (permission_granted or
+    permission_denied row, or a permission_decision field) for that tool_use_id (U-WO8, purvi 2026-11-29)."""
+    has = EA.signal_metrics.has
+    asked = {r.get("tool_use_id") for r in rows if r.get("observable_type") == "permission_request"}
+    answered = {r.get("tool_use_id") for r in rows if r.get("observable_type") in ("permission_granted",
+                                                                                     "permission_denied")
+                or has(r.get("permission_decision"))}
+    return [_wo_ref(r) for r in stalls if r.get("tool_use_id") and r["tool_use_id"] in asked - answered]
+
+
 def _wo3(a, s, plan, pkg, states, deps, cfg):
     sm = EA.signal_metrics
     ms = _ct_measures(a, _rk_built(pkg, "WO-3"), states)
     by = {m["metric"]: m for m in ms}
     rows = s.rows if s else []
     th = cfg["thresholds"]
-    clean = [r for r in _ba_events(rows) if sm.has(r.get("hung_seconds"))]
-    every = [r for r in _ba_events(rows, keep_disputed=True) if sm.has(r.get("hung_seconds"))]
+    # stall rows first, then one per tool_use_id: a permission or result row of the same call is not the hang
+    hung = [r for r in rows if sm.has(r.get("hung_seconds"))]
+    clean, every = _ba_events(hung), _ba_events(hung, keep_disputed=True)
     n, st = len(clean), sm.judge(len(clean), th["insights.stalled"])
     st_all = sm.judge(len(every), th["insights.stalled"])
     raw = by["insights.stalled"]
@@ -5973,6 +5987,14 @@ def _wo3(a, s, plan, pkg, states, deps, cfg):
                 APPROVALS_NOT_VISIBLE, "insights.stalled",
                 f"{s.tool} does not record approval prompts (metrics_config tool_capabilities.approval_events) and "
                 "none was seen: the hang may be a wait for an approval that is not recorded", "approval_events")]
+            return INCONCLUSIVE, basis
+        pending = _wo_approval_pending(rows, clean)
+        if pending:
+            basis["approval_pending"] = pending
+            basis["interpretation_reasons"] = [_wo_reason(
+                APPROVAL_PENDING, "insights.stalled",
+                f"the hang on {', '.join(pending)} follows a permission request no decision answers: a wait on a "
+                "recorded approval, not a stalled agent (U-WO8)", "permission_request")]
             return INCONCLUSIVE, basis
         ts = EA.signal_traces.ts
         last = max((ts(r.get("occurred_at")) for r in clean), default=None, key=lambda x: (x is not None, x)) \
@@ -6271,6 +6293,10 @@ def _wo_limitations(ans):
     if any(r["code"] == APPROVALS_NOT_VISIBLE for r in b3.get("interpretation_reasons", [])):
         out.append(D.limitation(D.MISSING_EVIDENCE, "WO-3", "approval_events", APPROVALS_NOT_VISIBLE,
                                 "the tool records no approval prompts: a hang cannot be told from an unrecorded wait"))
+    if b3.get("approval_pending"):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WO-3", "permission_request", APPROVAL_PENDING,
+                                "the hang follows a permission request no decision answers: it may be a wait on that "
+                                "approval (U-WO8)", b3["approval_pending"]))
     if ans["WO-3"]["outcome"] in ("STALLED", "STALL_RESOLVED"):
         out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WO-3", "stalled_duration_per_turn", "NO_DURATION_LIMIT",
                                 "no stall duration limit is approved: the stall is judged by insights.stalled's count "
@@ -6442,48 +6468,22 @@ def interpreted_workflow_orchestration(f, baseline):
     return out
 
 
-def wo_recheck(case, upstream):
-    """The verifiers' recomputation of a Workflow Orchestration reading (support.py workflow_recomputation, D-WO16):
-    the five answers and the label recomputed from the case rows, the case's task plan and the consumed findings,
-    with no memory and no model; never from the finding's text."""
-    if case is None or not getattr(case, "session", None):
-        return None
-    q = assess_workflow_orchestration(case.rows, case.session_id, case.cfg, case.computed_at, upstream, None,
-                                      case.artifact("task_plan"))
-    ans = {k: v["answer"] for k, v in q.items()}
-    pending = _wo_pending(ans)
-    label, _ = wo_label({k: a["outcome"] for k, a in ans.items()}, pending)
-    pkg = _wo_pkg()
-    return {"label": label, "pending": pending, "answers": {k: a["outcome"] for k, a in ans.items()},
-            "accepts": sorted({x for qid in pending for x in pkg["interpretations"][qid]}),
-            "explained": _wo_explained(ans)}
-
-
-def _wo_explained(ans):
-    """Metric deviations the answers show to be no workflow problem: a stall every milestone was reached after
-    (STALL_RESOLVED) and repetition that ended with every milestone reached (ITERATION_RESOLVED)."""
-    out = set()
-    if ans["WO-3"]["outcome"] == "STALL_RESOLVED":
-        out.add("insights.stalled")
-    if ans["WO-3"]["outcome"] == "ITERATION_RESOLVED":
-        out |= {x["metric"] for x in (ans["WO-3"].get("basis") or {}).get("no_progress_leads", [])}
-    return out
-
-
 def wo_legitimacy(case, memory_view, claims, tool_calls):
-    """support.py's premise for Workflow Orchestration: the metric_keys deviations the recomputed WO-3 answer
-    explains (D-WO16). cited when the finding states WO-3's answer from assess_workflow_questions."""
+    """support.py's premise for Workflow Orchestration (D-WO16, U-WO11): the metric_keys deviations that the
+    verifier's own facts explain (`wo_verifier.explained`: every milestone reached after the stall or the
+    repetition). The deviating metrics come from the shared measurement (EA.assess), never from this package's
+    answers; cited when the finding states WO-3's answer from assess_workflow_questions."""
     if case is None or not getattr(case, "session", None):
         return None
-    sm = EA.signal_metrics
-    q = assess_workflow_orchestration(case.rows, case.session_id, case.cfg, case.computed_at, None, None,
-                                      case.artifact("task_plan"))
-    ans = {k: v["answer"] for k, v in q.items()}
+    from . import wo_verifier
+    cfg = case.cfg or EA.signal_metrics.load_config()
+    events, srows = EA.session_inputs(case.rows, case.session_id, cfg, case.computed_at)
     states = tuple(_wo_pkg()["deviation_states"])
     keys = BY_KEY[WO].metric_keys
-    dev = sorted({x["requirement"] for v in q.values() for x in v["assessment"]["presence"]["items"]
+    dev = sorted({x["requirement"] for qid in EA.QUESTIONS[WO]
+                  for x in EA.assess(WO, qid, events, srows, cfg, case.computed_at)["presence"]["items"]
                   if x["requirement"] in keys and x["metric_state"] in states})
-    expl = _wo_explained(ans)
+    expl, why = wo_verifier.explained(case)
     tools = {c.get("tool_call_id"): c.get("tool") for c in (tool_calls.values() if isinstance(tool_calls, dict)
                                                              else tool_calls or [])}
     cited = any(c.get("kind") == "tool_observation" and tools.get(c.get("tool_call_id")) == "assess_workflow_questions"
@@ -6491,7 +6491,8 @@ def wo_legitimacy(case, memory_view, claims, tool_calls):
     return {"deviating": dev, "explained": [m for m in dev if m in expl],
             "unexplained": [m for m in dev if m not in expl],
             "all_explained": bool(dev) and all(m in expl for m in dev), "cited": cited,
-            "context": [{"metric": m, "explained": m in expl, "by": ["WO-3 " + ans["WO-3"]["outcome"]]} for m in dev]}
+            "context": [{"metric": m, "explained": m in expl, "by": ["independent workflow facts: " + why]}
+                        for m in dev]}
 
 
 LEGITIMACY[WO] = wo_legitimacy
