@@ -391,6 +391,8 @@ def test_only_the_packaged_cops_and_shared_runtime_use_the_assessment():
                      os.path.join("cops", "packages", "runtime_monitoring", "harness.py"),
                      # COP 13 (2026-11-28): the Workflow Orchestration harness reads the package's constants
                      os.path.join("cops", "packages", "workflow_orchestration", "harness.py"),
+                     # COP 14 (2026-11-29): the Workload Optimization harness reads the package's constants
+                     os.path.join("cops", "packages", "workload_optimization", "harness.py"),
                      os.path.join("cops", "runtime", "decision.py"),
                      os.path.join("cops", "runtime", "evolution.py"), os.path.join("cops", "runtime", "graph.py"),
                      os.path.join("cops", "runtime", "replay.py"),

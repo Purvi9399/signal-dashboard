@@ -1409,6 +1409,35 @@ def t_assess_workflow_questions(case, a, ctx):
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 
 
+def t_assess_workload_questions(case, a, ctx):
+    """The five Workload Optimization questions for the case session (cop_package), read against the task_classes
+    artifact, the consumed findings (Runtime Monitoring, Resource Management) and validated optimisation_outcome and
+    usage_baseline memory, context only, through Context & Memory's retrieval contract
+    (packages/workload_optimization/DECISIONS.md)."""
+    if not case.session:
+        return missing("session", "workload question assessment", "the case session")
+    memory, retrieval = None, {}
+    if ctx.get("memory"):
+        memory = {}
+        for rtype in ("optimisation_outcome", "usage_baseline"):
+            mem = _memory_lookup(ctx, rtype)
+            if mem and "missing_dependency" not in mem:
+                memory[rtype] = mem["established"]
+                retrieval[rtype] = mem["retrieval"]
+    q = cop_package.assess_workload_optimization(case.rows, case.session_id, case.cfg, case.computed_at,
+                                                 ctx.get("upstream"), memory, case.artifact("task_classes"),
+                                                 case.artifact("source_events"), case.artifact("native_transcripts"))
+    # as U-WO10: the model is told which question waits for it and what the read-back accepts (D-WL8)
+    ans = {k: v["answer"] for k, v in q.items()}
+    pend = cop_package._wl_pending(ans)
+    acc = cop_package._wl_pkg()["interpretations"]
+    interp = {qid: {"question": ans[qid].get("question"), "accepts": sorted(acc[qid]),
+                    "why": "; ".join(r["detail"] for r in ans[qid].get("because", []))} for qid in pend}
+    return {"questions": q, "interpretation_requested": interp, "memory_supplied": memory is not None,
+            "memory_retrieval": retrieval, "task_classes_supplied": bool(case.artifact("task_classes")),
+            "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
+
+
 TOOLS = {
     # name: (fn, schema {arg: spec})
     "get_metric_rows": (t_get_metric_rows, {"metric_ids": _arr("metric_ids", 25)}),
@@ -1485,6 +1514,7 @@ TOOLS = {
     "assess_recovery_questions": (t_assess_recovery_questions, {}),
     "assess_behaviour_questions": (t_assess_behaviour_questions, {}),
     "assess_workflow_questions": (t_assess_workflow_questions, {}),
+    "assess_workload_questions": (t_assess_workload_questions, {}),
     "assess_context_memory_questions": (t_assess_context_memory_questions, {}),
     "compute_sequence_statistics": (t_compute_sequence_statistics, {}),
     "compare_behaviour_history": (t_compare_behaviour_history, {}),

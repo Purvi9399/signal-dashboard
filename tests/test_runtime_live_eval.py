@@ -85,8 +85,9 @@ def test_deterministic_cops_make_no_model_calls():
                == "decided_by_package_without_model"}
     # Workflow Orchestration's package decides unless WO-2 or WO-3 waits for interpretation (COP 13, D-WO8); this
     # case supplies no task plan, so it decides INCONCLUSIVE alone
+    # Workload Optimization's decides unless WL-3 finds the session above its task class (COP 14, D-WL8)
     assert decided == {"anomaly_detection", "classification_tagging", "risk_mitigation", "incident_response",
-                       "workflow_orchestration"}
+                       "workflow_orchestration", "workload_optimization"}
     assert all(out["cops"][k]["llm_calls"] == 0 for k in decided)
     assert all(out["cops"][k]["llm_calls"] >= 1 for k in set(LLM_COPS) - decided)
 

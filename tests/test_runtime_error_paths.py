@@ -128,6 +128,14 @@ def test_llm_quiet_label_without_required_artifact_is_rejected_by_ds01(cop):
         assert f["label"] == "INCONCLUSIVE" and f["status"] == "INCONCLUSIVE"
         assert f["cop_specific"]["questions"]["WO-1"]["answer"] == "INCONCLUSIVE"
         return
+    if cop == "workload_optimization":
+        # COP 14 (2026-11-29, D-WL8): without task classes WL-3 has no comparable tasks (MISSING_REFERENCE) and the
+        # package decides INCONCLUSIVE without the model, naming task_classes; no quiet candidate exists to reject
+        assert out["llm_invocations"] == []
+        assert f["label"] == "INCONCLUSIVE" and f["status"] == "MISSING_DEPENDENCY"
+        assert f["cop_specific"]["questions"]["WL-3"]["answer"] == "INCONCLUSIVE"
+        assert "task_classes" in [d["dependency"] for d in f["missing_dependencies"]]
+        return
     ds = [v for v in out["verifier_results"] if v["check_id"] == "DS-01"][0]
     assert ds["result"] == "FAIL" and "required evidence unavailable" in ds["detail"]
     assert f["status"] == "REJECTED_BY_VERIFIER" and f["label"] == "INCONCLUSIVE"

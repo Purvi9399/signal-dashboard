@@ -171,9 +171,12 @@ def test_the_legitimacy_recheck_and_warning_qualification_belong_to_anomaly_dete
     # COP 13 (2026-11-28, packages/workflow_orchestration/DECISIONS.md D-WO16): Workflow Orchestration uses the same
     # premise mechanism for a stall or repetition its recomputed WO-3 answer explains; the warning qualification and
     # the legitimacy context stay Anomaly Detection's only
-    WO = "workflow_orchestration"
-    assert set(P.LEGITIMACY) == {COP, WO}
-    want = {COP: ["deviation_metrics", "legitimacy_context"], WO: ["execution_transitions", "progress_metrics"]}
+    # COP 14 (2026-11-29, packages/workload_optimization/DECISIONS.md D-WL16): Workload Optimization's usage metrics
+    # are explainable by its verifier's own same-class comparison
+    WO, WL = "workflow_orchestration", "workload_optimization"
+    assert set(P.LEGITIMACY) == {COP, WO, WL}
+    want = {COP: ["deviation_metrics", "legitimacy_context"], WO: ["execution_transitions", "progress_metrics"],
+            WL: ["usage_metrics"]}
     for cop in BY_KEY:
         flagged = [c["name"] for c in SUP.profile(cop) if c.get("explainable") or c.get("warning_is_partial")
                    or c["kind"] == "legitimacy"]

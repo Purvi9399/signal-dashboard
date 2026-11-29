@@ -57,7 +57,8 @@ from .rules import RULES, DETERMINISTIC_TOOLS, evidence_conf
 from .cop_package import retrieve_memory as retrieve_memory_bundle, runtime_request, bundle_view, memory_buckets, \
     ACCESS_DENIED, STORAGE_UNAVAILABLE, INVALID_REQUEST
 from .cop_package import DECIDED_WITHOUT_MODEL, interpreted_anomaly_detection, ad_case_events, LEAVE_ONE_OUT_COPS, \
-    interpreted_classification_tagging, interpreted_incident_response, interpreted_workflow_orchestration
+    interpreted_classification_tagging, interpreted_incident_response, interpreted_workflow_orchestration, \
+    interpreted_workload_optimization
 from . import decision
 from .tools import TOOLS, scan
 from .verifiers import (R, au01, verify_finding, verify_action, verify_memory_update, blocking,
@@ -75,7 +76,8 @@ NO_MODEL_NEEDED = ("precheck_required_evidence_unavailable", DECIDED_WITHOUT_MOD
 INTERPRETED = {"anomaly_detection": interpreted_anomaly_detection,
                "classification_tagging": interpreted_classification_tagging,
                "incident_response": interpreted_incident_response,
-               "workflow_orchestration": interpreted_workflow_orchestration}
+               "workflow_orchestration": interpreted_workflow_orchestration,
+               "workload_optimization": interpreted_workload_optimization}
 
 MODES = ("dry_run", "supervised")
 SECURITY_CODES = ("unknown_tool", "not_in_allowlist", "out_of_scope")

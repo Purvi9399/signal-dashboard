@@ -65,7 +65,7 @@ PACKAGES = os.path.join(HERE, "cops", "packages")
 PACKAGED = ("runtime_monitoring", "interaction_discovery", "audit_traceability", "policy_enforcement",
             "anomaly_detection", "resource_management", "classification_tagging", "risk_mitigation",
             "incident_response", "recovery_resilience", "behavior_analytics", "context_memory",
-            "workflow_orchestration")
+            "workflow_orchestration", "workload_optimization")
 
 
 def load_package(cop):

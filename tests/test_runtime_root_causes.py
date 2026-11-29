@@ -244,7 +244,11 @@ def test_workload_rule_reads_redundant_from_unchanged_repeats_and_efficient_stay
     for cid, want in (("workload_optimization:abnormal", "REDUNDANT"), ("workload_optimization:normal", None)):
         rt = _rt(cid, UnavailableProvider())
         out = run_cop(rt, "workload_optimization")
-        base = out["finding"]["baseline"]["label"]
+        # COP 14 (2026-11-29): the package decides these cases without the model, so the legacy rule's reading is
+        # kept in cop_specific.legacy_reading rather than as a model finding's baseline (D-WL15)
+        base = (out["finding"].get("baseline") or out["finding"]["cop_specific"]["legacy_reading"])["label"]
+        if want:
+            assert out["finding"]["label"] == want
         if want:
             assert base == want
         else:
@@ -438,11 +442,15 @@ def test_recovery_keeps_the_first_rejection_when_the_reassessment_gives_no_candi
 
 def test_no_recovery_for_an_unrecoverable_failure():
     """A quiet label without its required artifact is missing evidence, not a citation slip."""
+    # COP 14 (2026-11-29): Workload Optimization's package now decides its missing-task-class case INCONCLUSIVE
+    # without the model (packages/workload_optimization/DECISIONS.md D-WL8), so no quiet candidate reaches the
+    # verifier there. The same property is shown on Knowledge & Policy Management's quiet label without its policy
+    # store, an LLM COP whose model is still consulted.
     def assess(p):
-        return FX.conclude("ok", "EFFICIENT", 0.6, [FX.cm(p, r["metric"]) for r in p["evidence"]
-                                                     if r["evidence"] == "OBSERVED"][:2], "fine")
+        return FX.conclude("ok", "CURRENT", 0.6, [FX.cm(p, r["metric"]) for r in p["evidence"]
+                                                   if r["evidence"] == "OBSERVED"][:2], "fine")
     prov = scripted(lambda p: FX.plan("x", [], [], []), assess)
-    out = run_cop(_rt("workload_optimization:missing", prov, sid="wlRec"), "workload_optimization")
+    out = run_cop(_rt("knowledge_policy_management:missing", prov, sid="kpRec"), "knowledge_policy_management")
     assert [i["purpose"] for i in out["llm_invocations"]] == ["plan", "assess"]
     rec = out["finding"]["recovery"]
     assert rec["attempted"] is False and rec["recoverable"] is False and "DS-01" in rec["reason"]
@@ -573,9 +581,12 @@ def test_cases_fixed_without_a_new_call_are_the_ones_the_analysis_predicts(bench
     # classification_tagging:normal (COP 7, 2026-11-26): the package now classifies a session with no family
     # indicated as UNCLASSIFIED without the model (packages/classification_tagging/DECISIONS.md, D-CT4), where
     # the recorded reply was inconclusive. No recorded reply is replayed for it any more.
+    # workload_optimization:abnormal (COP 14, 2026-11-29): the package reads the six unchanged reads and three
+    # unchanged lint runs REDUNDANT without the model (packages/workload_optimization/DECISIONS.md D-WL6), where the
+    # recorded reply did not pass. No recorded reply is replayed for it any more.
     assert fixed == ["audit_traceability:abnormal", "classification_tagging:normal",
                      "governance_intelligence:abnormal", "governance_intelligence:normal",
-                     "risk_mitigation:normal"]
+                     "risk_mitigation:normal", "workload_optimization:abnormal"]
 
 
 def test_dashboard_embeds_exactly_the_results_file():

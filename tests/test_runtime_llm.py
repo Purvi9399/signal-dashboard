@@ -48,8 +48,18 @@ def rt_with(provider, budget=None, case="llm-case"):
 IR_UPSTREAM = ["runtime_monitoring", "policy_enforcement"]
 
 
+# COP 14 (2026-11-29): Workload Optimization's package decides without the model unless WL-3 finds the session above
+# comparable tasks (packages/workload_optimization/DECISIONS.md D-WL8). Its model tests run on a session that used ten
+# times its task class's tokens, the class record supplied, so whether the task explains it is left to the model.
+WL_ROWS = E._estate(S.normal_session("llm1", 9, tokens=10000))
+WL_CLASSES = {r["session_id"]: "feature" for r in WL_ROWS if r.get("session_id")}
+
+
 def one(cop, provider, budget=None):
     rt = rt_with(provider, budget)
+    if cop == "workload_optimization":
+        rt = E.make_runtime("llm-case", "llm1", WL_ROWS, {"task_classes": WL_CLASSES}, provider=provider,
+                            budget=budget)
     if cop == "incident_response":
         from cops.runtime.graph import run_case
         out = run_case(rt, cops=IR_UPSTREAM + [cop])["results"][cop]

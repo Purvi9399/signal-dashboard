@@ -63,9 +63,46 @@ Optimization"); that is a coincidence of two independent numberings, and the bui
 | D-WL18 | Duplicate telemetry: one event per tool_use_id; raw row counts beside the distinct count (DUPLICATE_TELEMETRY). The central metric deduplication question (U-BA1, I-WO2) stays separate; no central calculation changes | change signal_metrics | purvi: keep it separate |
 | D-WL19 | The same target in another lane (a subagent re-reading what the main lane read) is listed as `cross_lane_repeats` and not counted: whether delegation duplicated work needs WL-4's baseline | count it | delegation is not inherently overhead |
 
+## Implementation notes (2026-11-29, with the code)
+
+| # | Note |
+|---|---|
+| N-WL1 | D-WL5's shared method is `cop_package.class_comparison`, written beside Anomaly Detection's `_ad_context` with the same functions (signal_metrics.m_token_outlier, m_action_rate on signal_metrics.estate of the same-class peers, judged with the approved thresholds). `_ad_context` is unchanged, so Anomaly Detection's accepted behaviour cannot move |
+| N-WL2 | VS-01 profile (`support._workload`, D-WL16): `workload_independent_check` (direct, required for every label), `record:task_classes` (direct, required for EFFICIENT, read through assess_workload_questions), `usage_metrics` (insights.token_outlier, activity.action_rate_ratio, insights.repetition; explainable by the verifier's own class comparison). insights.duration_outlier is not a component (D-WL7). Resource Management's finding is not a component: it is correlated with the class measures (D-WL12). The rule baseline and validated memory follow as for every LLM COP |
+| N-WL3 | When the model path ends INCONCLUSIVE (differing_task_complexity offline, model_label_outside_candidates) the graph's shared triage proposes WATCH, as for every LLM COP; METRICS.yaml responses (INCONCLUSIVE NONE) apply to the package-decided path |
+| N-WL4 | Harness reading of two ground-truth checks, ground truth unchanged: `no_model_call` means no paid provider is called, so a scripted reply (provider fixture, simulated) is not a model call (as Workflow Orchestration C-WO1 for provider none); for `rs_advisory_not_applied` the finding is handed to Resource Management with an earlier cycle's run_id, because `graph.prior_feedback` delivers only a finding from another cycle |
+
 ## Test-expectation changes outside this package
 
-None yet (recorded here if the full suite requires one).
+The first full suite after the code ran 1088 tests: 13 failed, 1074 passed, 1 skipped. Every failure followed from
+D-WL8 (the package decides without the model), D-WL16 (a third legitimacy premise) or the new harness. The tests were
+changed as below; none of them changes another COP's behaviour.
+
+| Test | Was | Now | Why |
+|---|---|---|---|
+| `tests/test_runtime_llm.py` (5 parametrized tests for this COP) | the shared fixture session reached the model | this COP runs on a session ten times its task class's tokens, with the class record (`WL_ROWS`, `WL_CLASSES`) | D-WL8: the fixture session is within its class, so the package decides alone and the provider-wiring tests would not reach the model |
+| `tests/test_runtime_error_paths.py::test_llm_quiet_label_without_required_artifact_is_rejected_by_ds01[workload_optimization]` | the scripted EFFICIENT without task classes was rejected by DS-01 | a branch: the package decides INCONCLUSIVE (MISSING_DEPENDENCY, task_classes named) without the model | D-WL8, as Workflow Orchestration and Risk Mitigation |
+| `tests/test_runtime_root_causes.py::test_workload_rule_reads_redundant_from_unchanged_repeats_and_efficient_stays_efficient` | read the legacy rule through the model finding's `baseline` | reads `cop_specific.legacy_reading` when the package decided, and checks the package's REDUNDANT too | D-WL15 |
+| `tests/test_runtime_root_causes.py::test_no_recovery_for_an_unrecoverable_failure` | used this COP's missing-task-class case | uses Knowledge & Policy Management's missing-policy-store case (quiet label CURRENT), whose model is still consulted | D-WL8: no quiet model candidate exists here any more |
+| `tests/test_runtime_root_causes.py::test_cases_fixed_without_a_new_call_are_the_ones_the_analysis_predicts` | five cases fixed | adds workload_optimization:abnormal: the package reads it REDUNDANT without the model | D-WL6, D-WL8 |
+| `tests/test_runtime_live_eval.py::test_deterministic_cops_make_no_model_calls` | the package-decided set had five LLM COPs | adds workload_optimization | D-WL8 |
+| `tests/test_cop_package_anomaly_detection.py::test_the_legitimacy_recheck_and_warning_qualification_belong_to_anomaly_detection_only` | `LEGITIMACY` = {AD, WO} | {AD, WO, WL}; WL's flagged component is usage_metrics | D-WL16; AD's own premise unchanged |
+| `tests/test_evidence_assessment.py::test_only_the_packaged_cops_and_shared_runtime_use_the_assessment` | WL harness absent | listed | new package |
+| `tests/test_runtime_evaluation.py::test_scenario[E2E]` | test unchanged | passes again | the package's INCONCLUSIVE without task classes now carries status MISSING_DEPENDENCY and names task_classes in missing_dependencies (`rules._wl_questions`), so "Workload Optimization withholds EFFICIENT: no task classes" holds, as Policy Enforcement does for its policy store |
+
+## Test results (2026-11-29, offline, scripted replies SIMULATED, no paid model call)
+
+| Run | Result |
+|---|---|
+| this harness | 240/240 |
+| the 13 accepted harnesses | unchanged: RM 133, ID 204, AT 138, PE 238, AD 252, RS 196, CT 221, RK 274, IR 478, RR 469, BA 424, CM 369, WO 360 |
+| full suite (`pytest tests`) | 1087 passed, 1 skipped, 0 failed (was 1064 passed, 1 skipped; 23 new tests in `test_cop_package_workload_optimization.py`) |
+| evaluation scenarios | 25/25 |
+| test bench (offline) | 50 PASS, 1 FAIL (governance_architecture:normal, pre-existing), 3 INCONCLUSIVE; workload_optimization:abnormal PASS (REDUNDANT) without the model |
+| fleet (offline, scripted) | F1 FAIL, F2 PASS. F1's Anomaly Detection reads INCONCLUSIVE under the generic scripted reply; the same run on the code before this package (0b30e80, a separate worktree) gives the same F1 FAIL, and F1 replayed on its recorded live replies under the new code is PASS. F1 has no Workload Optimization in it. Not caused by this package |
+
+The evaluation's regenerated `docs/cops/evaluation/RESULTS.md` and `results.json` were restored, not committed;
+no dashboard or bench export was regenerated.
 
 ## Proposed for approval (not implemented)
 

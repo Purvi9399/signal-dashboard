@@ -36,7 +36,7 @@ from .contracts import (Claim, CLAIM_METRIC_STATE, CLAIM_METRIC_VALUE, CLAIM_TOO
 from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
-    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -62,7 +62,7 @@ DETERMINISTIC_TOOLS = {
     "classification_tagging": ("query_taxonomy", "inspect_event_metadata", "assess_classification_questions"),
     "risk_mitigation": ("read_risk_register", "calculate_risk_components", "assess_risk_questions"),
     "governance_intelligence": ("query_aggregate_report",),
-    "workload_optimization": ("calculate_usage_rates", "inspect_repeated_operations"),
+    "workload_optimization": ("calculate_usage_rates", "inspect_repeated_operations", "assess_workload_questions"),
     "knowledge_policy_management": ("get_policy_versions", "compare_policy_documents",
                                     "inspect_rule_dependencies", "check_authorisation_records"),
     "governance_architecture": ("query_coverage_matrix", "validate_cop_relationships"),
@@ -1241,10 +1241,70 @@ def _state_of(case, metric_id, value):
 
 
 def workload_optimization(ctx):
+    # the legacy rule's metric inputs (specs.metric_keys); named here so activation._rule_reads still finds them
+    f = _workload_optimization_legacy(ctx, ("insights.duration_outlier", "insights.repetition"))
+    _wl_questions(ctx, f)
+    return f
+
+
+def _wl_questions(ctx, f):
+    """Workload Optimization's five answers (cop_package.decide_workload_optimization). WL-5 REDUNDANT_WORK decides
+    REDUNDANT; the quiet answers EFFICIENT. When WL-3 waits for interpretation (above comparable tasks) and REDUNDANT is
+    not decided, the legacy reading stays the computational baseline and the model interprets
+    (packages/workload_optimization/INTERPRETATION.md, D-WL8)."""
+    t = ctx["tools"]
+    res = result(t, "assess_workload_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_workload_questions") or {}).get("status")
+        f.setdefault("cop_specific", {})["question_assessment"] = f"unavailable: {why}"
+        return
+    scale = min(1.0, evidence_conf(ctx["upstream"]) / 0.9)
+    d = decide_workload_optimization(res["questions"], scale)
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status")}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "WL-5", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']}"
+                               + ("" if d["decided"] else f", {', '.join(d['pending_interpretation'])} left to the "
+                                                         f"model") + " (DECISIONS.md)"))
+    f.setdefault("cop_specific", {})
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             pending_interpretation=d["pending_interpretation"],
+                             workload_status=d["workload_status"], legacy_reading=legacy)
+    if not d["decided"]:
+        return
+    claims = [tclaim(t, "assess_workload_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    # the requirement (requirements.REQUIREMENTS: task_classes for EFFICIENT) is named as a missing dependency
+    # when its absence is what left WL-3 unanswered, as Policy Enforcement does for its policy store
+    gap = d["label"] == INCONCLUSIVE and any(
+        r.get("code") == "MISSING_REFERENCE" and r.get("requirement") == "task_classes"
+        for r in q["WL-3"]["sufficiency_reasons"])
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"
+    if gap and not any(x.get("dependency") == "task_classes" for x in f.get("missing_dependencies") or []):
+        f["missing_dependencies"] = list(f.get("missing_dependencies") or []) + [
+            {"dependency": "task_classes", "required_for": "workload_optimization: like-for-like comparison",
+             "how_to_supply": "a task class per session (e.g. bugfix, feature, refactor)"}]
+    f.update(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+             action_reason=d["action_reason"], claims=claims + f["claims"], status=status,
+             rationale=(f"{d['label']} from {d['rationale_head']}; nothing reassigned, reallocated or changed by "
+                        f"this COP; legacy reading: {legacy['label']} ({f['rationale']})")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def _workload_optimization_legacy(ctx, keys):
+    """The legacy workload reading. It stays the computational baseline (packages/workload_optimization/DECISIONS.md
+    D-WL15); keys are the metric_keys it reads."""
     t = ctx["tools"]
     m = {e.metric_id: e for e in ctx["events"]}
     rep = result(t, "inspect_repeated_operations")
-    dur, repm = m.get("insights.duration_outlier"), m.get("insights.repetition")
+    dur, repm = m.get(keys[0]), m.get(keys[1])
     claims = []
     if dur is not None and dur.state in HOT:
         return F("BOTTLENECK", 0.7, "WATCH", "steps far beyond the estate's usual duration", "",

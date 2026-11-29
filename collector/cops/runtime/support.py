@@ -237,6 +237,24 @@ def _workflow():
             C("progress_metrics", "metrics", "direct", None, "telemetry", metrics=m, explainable=True)]
 
 
+def _workload():
+    """Workload Optimization (packages/workload_optimization/DECISIONS.md D-WL16). The required direct evidence is the
+    independent workload check (`wl_verifier.verify`): the lanes, the unchanged repeats and the task-class comparison
+    re-derived from the raw rows and the task_classes record with code that shares nothing with the package's
+    interpreter, compared with the finding's claims, and the label checked against those facts. The task-class record
+    is required for the quiet label (requirements.REQUIREMENTS). The usage metrics are the two class measures and
+    insights.repetition; insights.duration_outlier is not this COP's evidence (D-WL7: Resource Management judges
+    duration). A usage deviation the independent same-class comparison explains is the premise, not evidence
+    (cop_package.wl_legitimacy). Resource Management's finding is correlated with the class measures (D-WL12) and is
+    not a component."""
+    return [C("workload_independent_check", "workload_independent_check", "direct", "all", "independent_recomputation"),
+            C("record:task_classes", "record", "direct", "quiet", "authoritative_record", artifact="task_classes",
+              tools=("assess_workload_questions",), backs="EFFICIENT: like-for-like comparison"),
+            C("usage_metrics", "metrics", "direct", None, "telemetry",
+              metrics=("insights.token_outlier", "activity.action_rate_ratio", "insights.repetition"),
+              explainable=True)]
+
+
 def _risk():
     m = tuple(BY_KEY["risk_mitigation"].metric_keys)
     comps = [C("register_score", "risk_recomputation", "direct", "all", "authoritative_record",
@@ -286,7 +304,8 @@ def _recovery():
 
 CUSTOM = {"runtime_monitoring": _runtime_monitoring, "recovery_resilience": _recovery,
           "anomaly_detection": _anomaly, "policy_enforcement": _policy,
-          "workflow_orchestration": _workflow, "risk_mitigation": _risk, "incident_response": _incident}
+          "workflow_orchestration": _workflow, "risk_mitigation": _risk, "incident_response": _incident,
+          "workload_optimization": _workload}
 
 
 def profile(cop):
@@ -682,6 +701,17 @@ def _workflow_independent_check(ctx, comp, cls, label):
     return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
 
 
+def _workload_independent_check(ctx, comp, cls, label):
+    from .wl_verifier import verify
+    r = verify(ctx.get("case"), ctx.get("finding"), label, ctx.get("tool_calls"))
+    if r["verdict"] == "unknown":
+        return UNKNOWN("; ".join(r["reasons"]) or "no workload fact could be derived independently")
+    basis = "independently derived: " + "; ".join(f"{k} {v['result']}" for k, v in r["checks"].items())
+    if r["verdict"] == "opposes":
+        return dict(_item("opposes", 1.0, 1.0, basis + " | " + "; ".join(r["reasons"])), checks=r["checks"])
+    return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
+
+
 def _risk_recomputation(ctx, comp, cls, label):
     reg_c = _ok(_calls(ctx, ("read_risk_register",)))
     comp_c = _ok(_calls(ctx, ("calculate_risk_components",)))
@@ -728,7 +758,8 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "memory": _memory, "baseline_history": _baseline_history,
               "policy_evaluation": _policy_evaluation, "entitlements": _entitlements,
               "milestones": _milestones, "transitions": _transitions,
-              "risk_recomputation": _risk_recomputation, "workflow_independent_check": _workflow_independent_check}
+              "risk_recomputation": _risk_recomputation, "workflow_independent_check": _workflow_independent_check,
+              "workload_independent_check": _workload_independent_check}
 
 
 # ---------------------------------------------------------------- thresholds

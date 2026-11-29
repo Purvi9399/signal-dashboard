@@ -7084,3 +7084,615 @@ def decide_context_memory(questions, bundles):
             "recipients": [r for r in consumers(CM) if r in bundles], "drivers": ["CM-2", "CM-4"],
             "contrary": contrary, "questions": trace, "limitations": lims, "decided": True, "memory_payload": None,
             "retrieval_status": status, "decision": label}
+
+
+# ====================================================================== Workload Optimization (COP 14)
+# packages/workload_optimization. Five questions (WL-1 to WL-5, workbook rows 210 to 218); deterministic answers; the
+# model only for WL-3 when the session is above comparable tasks (D-WL8). Shared helpers reused: _ct_measures,
+# _rk_built, _rk_not_built, _ba_events (one row per event, disputed rows out), ba_recount (retries over events),
+# _question_trace, _explain, retrieve_memory (through tools._memory_lookup).
+WL = "workload_optimization"
+WL_QUESTIONS = ("WL-1", "WL-2", "WL-3", "WL-4", "WL-5")
+WL_AUTHORITY = ("Workload Optimization observes, records and recommends; it reassigns no work, changes no allocation, "
+                "budget, quota, model or tool and intervenes in nothing (agents-harness row 18: \"Recommend "
+                "reallocation, scheduling, model/tool changes; initiate only if authorized.\"; this package proposes "
+                "NONE or WATCH only)")
+WL_QUIET = {"WL-1": ("SINGLE_LANE",), "WL-2": ("SINGLE_LANE",),
+            "WL-3": ("WITHIN_COMPARABLE", "ABOVE_ESTATE_ONLY", "COMPLEXITY_EXPLAINED"),
+            "WL-4": ("NO_DELEGATION",), "WL-5": ("NO_OPPORTUNITY_SHOWN",)}
+WL_INTERPRETED = ("WL-3",)
+WL_CHANGE_TYPES = ("file_modify", "file_create", "file_delete", "file_rename")
+WL_CHANGE_TOOLS = ("Edit", "Write", "MultiEdit")
+WL_COMPACTION = "compaction"
+ITERATION_NOT_ASSESSED = "ITERATION_NOT_ASSESSED"
+TELEMETRY_INSUFFICIENT = "TELEMETRY_INSUFFICIENT"
+WL_ADVISORY = ("advisory only: an unchanged repeat produced no new information and could be avoided; nothing is "
+               "changed by this COP (D-WL17)")
+
+
+def _wl_pkg():
+    return EA.load_package(WL)
+
+
+def _wl_reason(code, requirement, detail, check=None):
+    return {"code": code, "requirement": requirement, "check": check, "detail": detail}
+
+
+def class_comparison(s, sessions, task_classes, cfg, measures=AD_CLASS_MEASURES):
+    """The session against the sessions of its own task class, like for like (D-WL5): signal_metrics' own functions
+    and approved thresholds on signal_metrics.estate of the same-class peers, the session left out. The method is
+    Anomaly Detection's accepted one (_ad_context, AD GROUND_TRUTH revision 2), which is left unchanged.
+    status: MISSING (no record), NO_CLASS, INSUFFICIENT (fewer peers than min_sessions_for_baseline) or COMPARED."""
+    sm = EA.signal_metrics
+    out = {"source": "task_classes", "method": "same_class_peers_leave_one_out", "measures": {}}
+    if not task_classes:
+        return dict(out, status="MISSING", gap="no task-class record supplied")
+    cls = task_classes.get(s.id)
+    if cls is None:
+        return dict(out, status="NO_CLASS", gap="the session has no task class in the record")
+    ps = [x for x in sessions if x.id != s.id and task_classes.get(x.id) == cls]
+    need = cfg["min_sessions_for_baseline"]
+    out.update(task_class=cls, peers=len(ps), needed=need, peer_sessions=sorted(x.id for x in ps))
+    if len(ps) < need:
+        return dict(out, status="INSUFFICIENT", gap=f"{len(ps)} other sessions of class {cls}; {need} needed "
+                                                    f"(min_sessions_for_baseline)")
+    fns = {"insights.token_outlier": sm.m_token_outlier, "activity.action_rate_ratio": sm.m_action_rate}
+    est = sm.estate(ps)
+    for m in measures:
+        v = fns[m](s, est, cfg)[0]
+        out["measures"][m] = {"value": v, "state": sm.judge(v, cfg["thresholds"].get(m, {}))}
+    return dict(out, status="COMPARED")
+
+
+def _wl_lane(r):
+    return EA.signal_metrics.lane_of(r)
+
+
+def wl_repeats(rows, cfg, keep_disputed=False):
+    """Unchanged repeats per agent lane over distinct events (D-WL6): a Read of the same file_path, or the same command
+    text, in the same lane, with no file change and no context compaction since the previous one, and whose previous
+    identical command did not fail. A repeat after a failure is a retry and is never counted. The same target in
+    another lane is listed, not counted (D-WL19). Judged with insights.repetition's approved thresholds."""
+    sm = EA.signal_metrics
+    ev = _ba_events(rows, keep_disputed)
+    epoch, last, failed, any_lane = 0, {}, set(), {}
+    resets = {}
+    repeats, retries, after_compaction, after_change, cross = [], [], [], [], []
+    for r in ev:
+        ot = r.get("observable_type") or ""
+        if ot in WL_CHANGE_TYPES or (r.get("tool_name") in WL_CHANGE_TOOLS and ot not in sm.NOT_CALLS):
+            epoch += 1
+            resets[epoch] = "change"
+        if ot == WL_COMPACTION:
+            epoch += 1
+            resets[epoch] = "compaction"
+        if ot in sm.NOT_CALLS:
+            continue
+        if r.get("tool_name") == "Read" and sm.has(r.get("file_path")):
+            target = ("read", r["file_path"])
+        elif sm.has(r.get("command")) and ot != "command":
+            target = ("command", str(r["command"]).strip())
+        else:
+            continue
+        lane, ref = _wl_lane(r), _ba_ref(r)
+        key = (lane,) + target
+        if key in last:
+            prev = last[key]
+            if prev == epoch:
+                (retries if key in failed else repeats).append(ref)
+            elif any(resets.get(e) == "compaction" for e in range(prev + 1, epoch + 1)) and \
+                    not any(resets.get(e) == "change" for e in range(prev + 1, epoch + 1)):
+                after_compaction.append(ref)
+            else:
+                after_change.append(ref)
+        else:
+            other = [ln for ln, ep in any_lane.get(target, {}).items() if ln != lane and ep == epoch]
+            if other:
+                cross.append({"ref": ref, "lane": lane, "target": f"{target[0]}:{target[1]}", "also_in": sorted(other)})
+        last[key] = epoch
+        any_lane.setdefault(target, {})[lane] = epoch
+        if target[0] == "command":
+            if sm.nonzero_exit(r) or r.get("success") is False:
+                failed.add(key)
+            else:
+                failed.discard(key)
+    th = cfg["thresholds"]["insights.repetition"]
+
+    def target(r):
+        ot = r.get("observable_type") or ""
+        return ot not in sm.NOT_CALLS and ((r.get("tool_name") == "Read" and sm.has(r.get("file_path"))) or
+                                           (sm.has(r.get("command")) and ot != "command"))
+    raw = [r for r in rows if target(r) and (keep_disputed or r.get("collectors_agree") is not False)]
+    return {"value": len(repeats), "state": sm.judge(len(repeats), th), "repeats": repeats, "retries": retries,
+            "after_compaction": after_compaction, "after_change": after_change, "cross_lane": cross,
+            "events": sum(1 for r in ev if target(r)), "rows": len(raw), "keep_disputed": keep_disputed,
+            "rule": "same Read file_path or command text in the same lane, nothing changed and no compaction since, "
+                    "previous identical command not failed (D-WL6)"}
+
+
+def _wl_measures(a, pkg, qid, states):
+    ms = _ct_measures(a, _rk_built(pkg, qid), states)
+    roles = {}
+    for m in ms:
+        e = pkg["mapping"][m["metric"]] or {}
+        m["role"] = roles[m["metric"]] = ("observed_not_counted" if e.get("note_observed") else
+                                          "reported_not_judged" if e.get("note_reported") else "used")
+        if m["role"] != "used":
+            m["counted"] = False
+    return ms
+
+
+def _wl_basis(a, pkg, qid, states):
+    ms = _wl_measures(a, pkg, qid, states)
+    return {"measures": ms,
+            "reported_not_judged": [m for m in ms if m["role"] == "reported_not_judged"],
+            "observed_not_counted": [m for m in ms if m["role"] == "observed_not_counted"],
+            "not_calculated": _rk_not_built(pkg, qid)}, {m["metric"]: m for m in ms}
+
+
+def _wl_lanes_measure(by):
+    lm = by["interaction.subagent_lanes"]
+    if lm["verdict"] == DOES_NOT_APPLY or (lm["verdict"] in (WITHIN, DEVIATES, NOT_JUDGED) and not lm["value"]):
+        return 0, None
+    if lm["verdict"] in (WITHIN, DEVIATES, NOT_JUDGED):
+        return lm["value"], None
+    return None, _wl_reason(EA.MISSING_DATA, "interaction.subagent_lanes",
+                            f"interaction.subagent_lanes {lm.get('reason') or lm['verdict']}: the lanes are unknown")
+
+
+def _wl_lane_load(s):
+    sm = EA.signal_metrics
+    load = {}
+    for r in _ba_events(s.rows if s else []):
+        if (r.get("observable_type") or "") in sm.NOT_CALLS or not sm.has(r.get("tool_name")):
+            continue
+        load[_wl_lane(r)] = load.get(_wl_lane(r), 0) + 1
+    return dict(sorted(load.items()))
+
+
+def _wl12(qid, a, s, pkg, states):
+    basis, by = _wl_basis(a, pkg, qid, states)
+    n, gap = _wl_lanes_measure(by)
+    basis["subagent_lanes"] = n
+    basis["lane_load"] = _wl_lane_load(s)
+    basis["rule"] = ("unequal lanes are never inefficient by themselves; without a capacity, allocation or "
+                     "concurrency reference the distribution is reported, not judged (D-WL4)")
+    if gap:
+        basis["interpretation_reasons"] = [gap]
+        return INCONCLUSIVE, basis
+    if not n:
+        return "SINGLE_LANE", basis
+    basis["interpretation_reasons"] = [_wl_reason(
+        EA.MISSING_REFERENCE, "agent_capacity",
+        f"{qid}: {n} subagent lane(s) (steps per lane {basis['lane_load']}); no agent_capacity reference says what "
+        f"an appropriate distribution or load is (U-WL1)")]
+    return INCONCLUSIVE, basis
+
+
+def _wl_estate(a, upstream, states):
+    """The estate reading for WL-3 (D-WL12): Resource Management's verified RS-1 / RS-2 measures (leave-one-out),
+    else the shared metric state. Correlated with WL-3's class measures: names the answer only, never counted."""
+    from .rules import verified
+    rs = verified(upstream, RS)
+    pkg = _wl_pkg()
+    out = {"counted": False, "measures": {}}
+    if rs:
+        q = (rs.get("cop_specific") or {}).get("questions") or {}
+        got = {m["metric"]: m for qid in pkg["upstream"]["resource_management"]["estate_reading_from"]
+               for m in ((q.get(qid) or {}).get("basis") or {}).get("measures", [])}
+        out.update(source="resource_management", finding_id=rs.get("finding_id"), label=rs.get("label"))
+        for m in pkg["upstream"]["resource_management"]["measures"]:
+            if m in got:
+                out["measures"][m] = {"value": got[m].get("value"), "state": got[m].get("state")}
+    if not out["measures"]:
+        out.update(source="shared_metric_state" if not rs else "shared_metric_state (RS finding names no measure)",
+                   **({} if rs else {"finding_id": None, "label": (upstream or {}).get(RS, {}).get("label")}))
+        for m in pkg["class_measures"]:
+            x = _item(a, m)
+            out["measures"][m] = {"value": x["value"], "state": x["metric_state"]}
+    out["deviating"] = sorted(m for m, v in out["measures"].items() if v["state"] in states)
+    return out
+
+
+def _wl3(a, s, sessions, pkg, states, cfg, upstream, task_classes):
+    basis, by = _wl_basis(a, pkg, "WL-3", states)
+    cmp_ = class_comparison(s, sessions, task_classes, cfg, tuple(pkg["class_measures"])) if s else \
+        {"status": "MISSING", "measures": {}, "gap": "no session"}
+    basis["class_comparison"] = cmp_
+    basis["estate"] = _wl_estate(a, upstream, states)
+    basis["rule"] = ("compared like for like with the session's own task class; consumption above the estate is not "
+                     "inefficiency (D-WL5); duration is observed, never counted (D-WL7)")
+    blocked = [f for f in a["findings"] if f["role"] == "blocking"]
+    if blocked:
+        basis["interpretation_reasons"] = [_wl_reason(f["check"], f["check"], f["detail"], f["check"]) for f in blocked]
+        return INCONCLUSIVE, basis
+    if cmp_["status"] in ("MISSING", "NO_CLASS"):
+        basis["interpretation_reasons"] = [_wl_reason(EA.MISSING_REFERENCE, "task_classes",
+                                                      f"WL-3: {cmp_['gap']}: no comparable tasks")]
+        return INCONCLUSIVE, basis
+    missing_m = [m for m in pkg["class_measures"] if by[m]["verdict"] == UNOBSERVED]
+    if missing_m:
+        basis["interpretation_reasons"] = [_wl_reason(EA.MISSING_DATA, m, f"{m} {by[m].get('reason')}")
+                                           for m in missing_m]
+        return INCONCLUSIVE, basis
+    if cmp_["status"] == "INSUFFICIENT":
+        basis["interpretation_reasons"] = [_wl_reason(EA.INSUFFICIENT_HISTORY, "task_classes", f"WL-3: {cmp_['gap']}")]
+        return INCONCLUSIVE, basis
+    none = [m for m, v in cmp_["measures"].items() if v["value"] is None]
+    if none:
+        basis["interpretation_reasons"] = [_wl_reason(EA.MISSING_DATA, m, f"{m}: no same-class baseline value")
+                                           for m in none]
+        return INCONCLUSIVE, basis
+    above = sorted(m for m, v in cmp_["measures"].items() if v["state"] in states)
+    basis["above_comparable"] = above
+    if above:
+        basis["interpretation_reasons"] = [_wl_reason(
+            INTERPRETATION_REQUIRED, "interpretation",
+            "above comparable tasks of class " + cmp_["task_class"] + ": " + "; ".join(
+                f"{m} {cmp_['measures'][m]['value']} ({cmp_['measures'][m]['state']}) against {cmp_['peers']} peers"
+                for m in above) + ": whether the task explains it is the model's interpretation (D-WL8)")]
+        return INCONCLUSIVE, basis
+    return ("ABOVE_ESTATE_ONLY" if basis["estate"]["deviating"] else "WITHIN_COMPARABLE"), basis
+
+
+def _wl4(a, s, pkg, states):
+    basis, by = _wl_basis(a, pkg, "WL-4", states)
+    n, gap = _wl_lanes_measure(by)
+    basis["subagent_lanes"] = n
+    basis["rule"] = "many lanes or delegation are never overhead by themselves (D-WL4, D-WL19)"
+    if gap:
+        basis["interpretation_reasons"] = [gap]
+        return INCONCLUSIVE, basis
+    if not n:
+        return "NO_DELEGATION", basis
+    basis["interpretation_reasons"] = [_wl_reason(
+        EA.MISSING_REFERENCE, "sequential_baseline",
+        f"WL-4: {n} subagent lane(s); no comparable sequential execution baseline says whether delegation helped "
+        f"(delegation_efficiency Q, parallel_execution_speedup not built; U-WL2)")]
+    return INCONCLUSIVE, basis
+
+
+def _wl_precedents(memory):
+    out = []
+    for rtype, recs in (memory or {}).items():
+        for x in (recs or [])[:10]:
+            p = x.get("payload") or {}
+            out.append({"record_type": rtype, "record_id": x["record_id"], "label": p.get("label"),
+                        "session_id": p.get("session_id"), "status": x.get("status"), "counted": False,
+                        "use": "context only: an earlier reading or outcome never decides or counts towards this one "
+                               "(D-WL14)"})
+    return out
+
+
+def _wl5(a, s, pkg, states, cfg, memory):
+    basis, by = _wl_basis(a, pkg, "WL-5", states)
+    rows = s.rows if s else []
+    rc, rd = wl_repeats(rows, cfg), wl_repeats(rows, cfg, keep_disputed=True)
+    retry = ba_recount(rows, cfg)["insights.retry"]
+    basis.update(repeats=rc, with_disputed={"value": rd["value"], "state": rd["state"], "repeats": rd["repeats"]},
+                 retry_recount=retry, precedents=_wl_precedents(memory),
+                 raw_repetition={"value": by["insights.repetition"]["value"], "state": by["insights.repetition"]["state"]},
+                 rule="only an unchanged repeat, which produced no new information, is an opportunity; model "
+                      "selection, scheduling and reallocation are NOT_CALCULATED (D-WL6)")
+    if rc["state"] in states:
+        basis["recommendation"] = WL_ADVISORY
+        return "REDUNDANT_WORK", basis
+    if rd["state"] in states:
+        basis["interpretation_reasons"] = [_wl_reason(
+            EA.CONFLICTING_SOURCES, "collectors_agree",
+            f"{rd['value']} unchanged repeat(s) ({rd['state']}) only when rows the collectors disagree on are counted; "
+            f"{rc['value']} ({rc['state']}) without them", "collectors_agree")]
+        return INCONCLUSIVE, basis
+    if retry["state"] in states:
+        basis["interpretation_reasons"] = [_wl_reason(
+            ITERATION_NOT_ASSESSED, "insights.retry",
+            f"insights.retry {retry['value']} ({retry['state']}) over distinct events: repeated failing commands are "
+            f"iteration (Workflow Orchestration, Behavior Analytics), not redundant work; whether a better allocation "
+            f"exists is not assessed")]
+        return INCONCLUSIVE, basis
+    return "NO_OPPORTUNITY_SHOWN", basis
+
+
+def observe_workload_optimization(assessments, session, sessions, cfg, upstream=None, memory=None, task_classes=None):
+    """{question_id: assessment} -> {question_id: answer}. upstream: the consumed findings (Runtime Monitoring,
+    Resource Management); memory: {record_type: established records}, context only; task_classes: the artifact."""
+    from .rules import verified
+    pkg = _wl_pkg()
+    states = tuple(pkg["deviation_states"])
+    out = {}
+    for qid in WL_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        if qid in ("WL-1", "WL-2"):
+            outcome, basis = _wl12(qid, a, session, pkg, states)
+        elif qid == "WL-3":
+            outcome, basis = _wl3(a, session, sessions, pkg, states, cfg, upstream, task_classes)
+            rm = verified(upstream, "runtime_monitoring")
+            basis["runtime_monitoring"] = {"label": rm["label"], "verified": True,
+                                           "finding_id": rm.get("finding_id")} if rm else None
+        elif qid == "WL-4":
+            outcome, basis = _wl4(a, session, pkg, states)
+        else:
+            outcome, basis = _wl5(a, session, pkg, states, cfg, memory)
+        if outcome not in q["outcomes"] and outcome != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {outcome} is not in METRICS.yaml")
+        out[qid] = {"outcome": outcome, "question": q["question"], "sufficiency": a["sufficiency"]["status"],
+                    "basis": basis, "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if outcome == INCONCLUSIVE:
+            out[qid]["because"] = basis.get("interpretation_reasons", [])
+    return out
+
+
+def assess_workload_optimization(rows, session_id, cfg=None, computed_at=None, upstream=None, memory=None,
+                                 task_classes=None, raw_events=None, native=None):
+    """The five questions for one session: each assessment with its answer."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    _, sessions = EA._computed(rows, cfg, computed_at)
+    s = next(x for x in sessions if x.id == session_id)
+    assessments = {qid: EA.assess(WL, qid, events, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[WL]}
+    answers = observe_workload_optimization(assessments, s, sessions, cfg, upstream, memory, task_classes)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _explain_wl(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid in ("WL-1", "WL-2"):
+        return f"one agent lane (steps {b.get('lane_load')}): nothing to distribute"
+    if qid == "WL-3":
+        c = b["class_comparison"]
+        s = (f"against {c['peers']} peers of class {c['task_class']}: " + ", ".join(
+            f"{m} {v['value']} ({v['state']})" for m, v in c["measures"].items()))
+        if o == "COMPLEXITY_EXPLAINED":
+            return s + f"; {b.get('interpretation_text', 'model interpretation: the task explains the consumption')}"
+        e = b["estate"]
+        if o == "ABOVE_ESTATE_ONLY":
+            return s + f"; above the estate only ({', '.join(e['deviating'])}, {e['source']}): high use for its " \
+                       f"class is not inefficient use"
+        return s + "; within comparable tasks"
+    if qid == "WL-4":
+        return "no subagent lane: nothing delegated"
+    r = b["repeats"]
+    if o == "REDUNDANT_WORK":
+        return (f"{r['value']} unchanged repeat(s) ({r['state']} on insights.repetition's thresholds) over "
+                f"{r['events']} distinct events: " + ", ".join(r["repeats"][:6]) + f"; {WL_ADVISORY}")
+    return (f"{r['value']} unchanged repeat(s) ({r['state']}) over {r['events']} distinct events"
+            + (f"; {len(r['after_change'])} after a change, {len(r['after_compaction'])} after a context compaction "
+               f"(not repeats)" if r["after_change"] or r["after_compaction"] else "")
+            + (f"; {len(r['retries'])} retr(ies) not counted" if r["retries"] else ""))
+
+
+def _wl_limitations(ans):
+    from . import decision as D
+    out = []
+    pkg = _wl_pkg()
+    b1, b2, b3, b4, b5 = ((ans[q].get("basis") or {}) for q in WL_QUESTIONS)
+    for qid, b in (("WL-1", b1), ("WL-2", b2), ("WL-4", b4)):
+        for r in b.get("interpretation_reasons", []):
+            if r["code"] == EA.MISSING_REFERENCE:
+                out.append(D.limitation(D.MISSING_EVIDENCE, qid, r["requirement"], EA.MISSING_REFERENCE, r["detail"]))
+    if b1.get("subagent_lanes"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-1", "workload_distribution_balance", "DISTRIBUTION_REPORTED",
+                                "the distribution is reported (NO_THRESHOLD): " + ", ".join(
+                                    f"{m['metric']}={m['value']}" for m in b1.get("reported_not_judged", []))
+                                + "; unequal lanes are not inefficient by themselves"))
+    if b4.get("subagent_lanes"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-4", "delegation_overhead_ratio", "DELEGATION_OVERHEAD_REPORTED",
+                                "delegation measures are reported (NO_THRESHOLD): " + ", ".join(
+                                    f"{m['metric']}={m['value']}" for m in b4.get("reported_not_judged", []))))
+    c = b3.get("class_comparison") or {}
+    for r in b3.get("interpretation_reasons", []):
+        if r["code"] in (EA.MISSING_REFERENCE, EA.INSUFFICIENT_HISTORY, EA.MISSING_DATA, EA.CONFLICTING_SOURCES):
+            out.append(D.limitation(D.MISSING_EVIDENCE, "WL-3", r["requirement"] or "task_classes", r["code"],
+                                    r["detail"]))
+    rm = b3.get("runtime_monitoring")
+    if rm and rm["label"] == "INSUFFICIENT":
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WL-3", "runtime_monitoring", TELEMETRY_INSUFFICIENT,
+                                "Runtime Monitoring reads the telemetry INSUFFICIENT: quiet measures on missing "
+                                "telemetry are not evidence of efficiency"))
+    e = b3.get("estate") or {}
+    if e.get("deviating"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-3", "estate_reading", "ESTATE_READING_NOT_COUNTED",
+                                f"above the estate ({', '.join(e['deviating'])}, from {e.get('source')}); correlated "
+                                f"with the class comparison, never counted (D-WL12)"))
+    for m in b3.get("observed_not_counted", []):
+        if m["metric"] == "insights.duration_outlier" and m.get("verdict") == DEVIATES:
+            out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-3", m["metric"], "DURATION_NOT_COUNTED",
+                                    f"insights.duration_outlier {m['value']} ({m['state']}): a long step is observed, "
+                                    f"never counted; no task-class duration baseline; Resource Management judges it "
+                                    f"against operating bounds (D-WL7)", m.get("evidence_refs") or []))
+    r = b5.get("repeats") or {}
+    if r and r.get("rows", 0) > r.get("events", 0):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WL-5", "insights.repetition", "DUPLICATE_TELEMETRY",
+                                f"{r['rows']} rows, {r['events']} distinct events: one event seen by several "
+                                f"collectors is one event (D-WL18; central deduplication U-BA1 separate)"))
+    if r.get("after_compaction"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-5", "compaction", "COMPACTION_RESET",
+                                f"{len(r['after_compaction'])} re-read(s) after a context compaction are not counted: "
+                                f"the content left the agent's context (U-WL4)", r["after_compaction"][:10]))
+    if r.get("retries"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-5", "insights.retry", "RETRY_NOT_REDUNDANT",
+                                f"{len(r['retries'])} repeat(s) of a failed command are retries, never redundant work",
+                                r["retries"][:10]))
+    if r.get("cross_lane"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-5", "cross_lane_repeats", "CROSS_LANE_NOT_COUNTED",
+                                f"{len(r['cross_lane'])} target(s) also used in another lane are listed, not counted "
+                                f"(D-WL19)", [x["ref"] for x in r["cross_lane"][:10]]))
+    if r.get("value") and r.get("state") == "WARNING":
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-5", "insights.repetition", "WARNING_NOT_COUNTED",
+                                f"{r['value']} unchanged repeat(s) is WARNING on insights.repetition's thresholds, "
+                                f"not a deviation state: reported, not an opportunity"))
+    for x in b5.get("interpretation_reasons", []):
+        out.append(D.limitation(D.MISSING_EVIDENCE, "WL-5", x["requirement"], x["code"], x["detail"]))
+    for qid in WL_QUESTIONS:
+        for x in (ans[qid].get("basis") or {}).get("not_calculated", []):
+            out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
+    for k, v in pkg["not_calculated"].items():
+        out.append(D.limitation(D.NOT_CALCULATED, "WL-3", k, D.NOT_CALCULATED, " ".join(v.split())))
+    for k, v in pkg["unreachable"].items():
+        out.append(D.limitation(D.NOT_CALCULATED, "WL-3" if k == "BOTTLENECK" else "WL-2", k, "LABEL_UNREACHABLE",
+                                " ".join(v.split())))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-5", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "REDUNDANT 0.65, EFFICIENT 0.6 are the legacy rule's constants, not calibrated (U-WL5)"))
+    return out
+
+
+def _wl_pending(ans):
+    return [q for q in WL_INTERPRETED if ans[q]["outcome"] == INCONCLUSIVE and any(
+        r.get("code") == INTERPRETATION_REQUIRED for r in (ans[q].get("basis") or {}).get("interpretation_reasons", []))]
+
+
+def _wl_quality_ok(basis3):
+    rm = (basis3 or {}).get("runtime_monitoring")
+    return not (rm and rm.get("label") == "INSUFFICIENT")
+
+
+def wl_label(outcomes, pending=(), quality_ok=True):
+    """The label from the five answers (METRICS.yaml labels, INTERPRETATION.md), and the questions that drive it."""
+    o = outcomes
+    if o["WL-5"] == "REDUNDANT_WORK":
+        return "REDUNDANT", ["WL-5"]
+    if pending:
+        return INCONCLUSIVE, list(pending)
+    if all(o[q] in WL_QUIET[q] for q in WL_QUESTIONS):
+        if quality_ok:
+            return "EFFICIENT", list(WL_QUESTIONS)
+        return INCONCLUSIVE, ["WL-3"]
+    return INCONCLUSIVE, [q for q in WL_QUESTIONS if o[q] not in WL_QUIET[q]] or ["WL-3"]
+
+
+def _wl_status(outcomes, label, basis5):
+    return {"answers": outcomes, "authority": WL_AUTHORITY, "reassignments": [], "allocation_changes": [],
+            "interventions": [], "enforced_by_this_cop": [],
+            "recommendation": WL_ADVISORY if label == "REDUNDANT" else None,
+            "repeats": (basis5.get("repeats") or {}).get("repeats", [])}
+
+
+def decide_workload_optimization(questions, evidence_scale=1.0):
+    """The COP decision from the five answers (INTERPRETATION.md). Decided by the package, with no model, unless WL-3
+    waits for interpretation and REDUNDANT is not decided (D-WL8)."""
+    pkg = _wl_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    pending = _wl_pending(ans)
+    label, drivers = wl_label(outcomes, pending, _wl_quality_ok(basis["WL-3"]))
+    decided = not (label == INCONCLUSIVE and pending)
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    trace = _question_trace(questions, _explain_wl, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    contrary = [f"{q}: {x['check']} {x['detail']}" for q, v in questions.items() for x in v["answer"].get("findings", [])]
+    r = basis["WL-5"].get("repeats") or {}
+    if r.get("rows", 0) > r.get("events", 0):
+        contrary.append(f"WL-5: {r['rows']} rows, {r['events']} distinct events; repeats counted over events")
+    contrary += [f"WL-5: precedent {p['record_id']} ({p['label']}): context, never counted"
+                 for p in basis["WL-5"].get("precedents", [])]
+    e = basis["WL-3"].get("estate") or {}
+    if e.get("deviating"):
+        contrary.append(f"WL-3: above the estate ({', '.join(e['deviating'])}); compared with its task class instead")
+    pay = {"answers": outcomes, "label": label, "repeats": r.get("repeats", []),
+           "task_class": (basis["WL-3"].get("class_comparison") or {}).get("task_class"),
+           "decided_by": "package", "precedents_read": [p["record_id"] for p in basis["WL-5"].get("precedents", [])]}
+    return {"label": label, "confidence": conf, "severity": pkg["severity"][label], "action": pkg["responses"][label],
+            "action_reason": reason[:400] if label != "EFFICIENT" else "", "rationale_head": head,
+            "recipients": [], "drivers": drivers, "contrary": contrary, "questions": trace,
+            "limitations": _wl_limitations(ans), "decided": decided, "pending_interpretation": pending,
+            "memory_payload": pay, "decision": label, "workload_status": _wl_status(outcomes, label, basis["WL-5"])}
+
+
+def interpreted_workload_optimization(f, baseline):
+    """WL-3 after verification, for a finding the model concluded: its verified label read back only into WL-3
+    (METRICS.yaml interpretations: EFFICIENT -> COMPLEXITY_EXPLAINED), the label recomputed from the five answers. Any
+    other model label makes the finding INCONCLUSIVE with the label kept as the rejected candidate. A finding the
+    package decided is returned as it is."""
+    import copy
+    from .contracts import ORIGIN_LLM
+    cs = (baseline or {}).get("cop_specific") or {}
+    if f.get("origin") != ORIGIN_LLM or not cs.get("questions"):
+        return f
+    pkg = _wl_pkg()
+    q = copy.deepcopy(cs["questions"])
+    pending = list(cs.get("pending_interpretation") or [])
+    out = dict(f)
+    lab = f.get("label")
+    substantive = f.get("status") == "SUBSTANTIVE"
+    accepted = {qid for qid in pending if lab in pkg["interpretations"][qid]}
+    cand = (f.get("rejected_candidate") or {}).get("label")
+    for qid in pending:
+        x = q[qid]
+        reasons = [r for r in x.get("sufficiency_reasons", []) if r.get("code") != INTERPRETATION_REQUIRED]
+        interp = {"by": "llm", "verified": bool(f.get("verified")), "status": f.get("status"), "label": lab,
+                  "accepts": sorted(pkg["interpretations"][qid])}
+        if substantive and qid in accepted:
+            x["answer"] = pkg["interpretations"][qid][lab]
+            text = f"model interpretation {lab} ({'verified' if f.get('verified') else 'not verified'}): the task " \
+                   f"explains the consumption above comparable tasks"
+        else:
+            if substantive:
+                r = _wl_reason(OUTSIDE_CANDIDATES, "interpretation",
+                               f"model label {lab} does not answer {qid} (accepts "
+                               f"{', '.join(sorted(pkg['interpretations'][qid]))})")
+            elif cand:
+                r = _wl_reason("INTERPRETATION_REJECTED", "interpretation",
+                               f"model interpretation {cand} rejected: {f.get('rationale', '')[:240]}")
+            else:
+                r = _wl_reason("NO_INTERPRETATION", "interpretation", "no verified model interpretation: "
+                               + str((f.get("cop_specific") or {}).get("stop_reason") or f.get("rationale", ""))[:200])
+            reasons.append(r)
+            text = "not answered: " + r["detail"]
+        x.update(explanation=text, sufficiency_reasons=reasons)
+        x["basis"] = {**(x.get("basis") or {}), "interpretation": interp, "interpretation_text": text}
+    outcomes = {k: v["answer"] for k, v in q.items()}
+    label, drivers = wl_label(outcomes, (), _wl_quality_ok(q["WL-3"].get("basis")))
+    for k in q:
+        q[k]["drives_label"] = k in drivers
+    if substantive and label != lab:
+        why = (f"model interpretation {lab} is not one of the labels WL-3 accepts "
+               f"({', '.join(sorted(pkg['interpretations']['WL-3']))})" if not accepted else
+               f"model interpretation {lab}: the package's answers give {label}")
+        out.update(label=INCONCLUSIVE, status="INCONCLUSIVE", confidence=0.0, verified=False,
+                   rejected_candidate={"label": lab, "confidence": f.get("confidence"), "reason": why},
+                   rationale=f"INCONCLUSIVE: {why}; model rationale: {f.get('rationale', '')}"[:600])
+    final = out.get("label")
+    pay = {**(cs.get("memory_payload") or {}), "answers": outcomes, "label": final, "decided_by": "model"}
+    out["cop_specific"] = {**(f.get("cop_specific") or {}), "questions": q, "drivers": drivers,
+                           "limitations": cs.get("limitations", []), "contrary": cs.get("contrary", []),
+                           "recipients": [], "memory_payload": pay, "decision": final,
+                           "pending_interpretation": pending,
+                           "workload_status": {**(cs.get("workload_status") or {}), "answers": outcomes},
+                           "legacy_reading": cs.get("legacy_reading")}
+    return out
+
+
+def wl_legitimacy(case, memory_view, claims, tool_calls):
+    """support.py's premise for Workload Optimization (D-WL16): the deviating usage metrics (insights.token_outlier,
+    activity.action_rate_ratio, from the shared measurement EA.assess) that the independent verifier's own same-class
+    comparison explains (`wl_verifier.explained`). Cited when the finding states WL-3's answer from
+    assess_workload_questions."""
+    if case is None or not getattr(case, "session", None):
+        return None
+    from . import wl_verifier
+    cfg = case.cfg or EA.signal_metrics.load_config()
+    events, srows = EA.session_inputs(case.rows, case.session_id, cfg, case.computed_at)
+    pkg = _wl_pkg()
+    states = tuple(pkg["deviation_states"])
+    keys = set(pkg["class_measures"])
+    dev = sorted({x["requirement"] for x in EA.assess(WL, "WL-3", events, srows, cfg, case.computed_at)["presence"]["items"]
+                  if x["requirement"] in keys and x["metric_state"] in states})
+    expl, why = wl_verifier.explained(case)
+    tools = {c.get("tool_call_id"): c.get("tool") for c in (tool_calls.values() if isinstance(tool_calls, dict)
+                                                             else tool_calls or [])}
+    cited = any(c.get("kind") == "tool_observation" and tools.get(c.get("tool_call_id")) == "assess_workload_questions"
+                and "WL-3" in str(c.get("result_field") or "") for c in claims or [])
+    return {"deviating": dev, "explained": [m for m in dev if m in expl],
+            "unexplained": [m for m in dev if m not in expl],
+            "all_explained": bool(dev) and all(m in expl for m in dev), "cited": cited,
+            "context": [{"metric": m, "explained": m in expl, "by": ["independent same-class comparison: " + why]}
+                        for m in dev]}
+
+
+LEGITIMACY[WL] = wl_legitimacy
