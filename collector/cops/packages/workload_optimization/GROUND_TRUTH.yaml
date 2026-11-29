@@ -1,0 +1,295 @@
+# Workload Optimization: expected outcomes per scenario, written before the harness and before the package code.
+#
+# Each expectation follows from the workbook questions (COMPLETE_DELEGATION_DATA rows 210 to 218, metric list row
+# 220), the legacy rule this package keeps as its computational baseline (METRICS.yaml sources.rule) and the package
+# rules in DECISIONS.md (D-WL1 to D-WL16):
+#   - events: one row per tool_use_id (else per observable_id), in time order; rows the collectors dispute
+#     (collectors_agree false) are not counted;
+#   - WL-1 and WL-2: one agent lane SINGLE_LANE. With subagent lanes the distribution and the load per agent are
+#     reported (workload_distribution_balance, workload_per_agent, agent_utilization_rate, agent_idle_time,
+#     NO_THRESHOLD) and the question is INCONCLUSIVE with MISSING_REFERENCE agent_capacity: no capacity, allocation
+#     or concurrency reference says what an appropriate distribution is. Unequal lanes are never inefficient by
+#     themselves;
+#   - WL-3: the session is compared with the sessions of its own task class (case artifact task_classes) with
+#     signal_metrics' own functions for insights.token_outlier and activity.action_rate_ratio and their approved
+#     thresholds, on signal_metrics.estate of the same-class peers, the session left out (Anomaly Detection's
+#     accepted method). No task_classes, or no class for the session: INCONCLUSIVE (MISSING_REFERENCE task_classes).
+#     Fewer same-class peers than min_sessions_for_baseline (5): INCONCLUSIVE (INSUFFICIENT_HISTORY). A class
+#     measure that cannot be measured (no token counts): INCONCLUSIVE (MISSING_DATA). A blocking check failure
+#     (CONFLICTING_SOURCES): INCONCLUSIVE. A class measure in EXCEPTION or CRITICAL: above comparable tasks,
+#     INCONCLUSIVE with INTERPRETATION_REQUIRED (the model decides whether the task explains it: EFFICIENT ->
+#     COMPLEXITY_EXPLAINED). Otherwise ABOVE_ESTATE_ONLY when the estate reading (Resource Management's verified
+#     RS-1/RS-2 measures, else the shared metric state) is in EXCEPTION or CRITICAL, else WITHIN_COMPARABLE.
+#     insights.duration_outlier is observed, never counted (no task-class basis);
+#   - WL-4: no subagent lane NO_DELEGATION; otherwise INCONCLUSIVE with MISSING_REFERENCE sequential_baseline (no
+#     comparable sequential execution baseline). delegation_overhead_ratio, subagent_resource_overhead and
+#     parallel_execution_efficiency are reported (NO_THRESHOLD). Many lanes are never inefficient by themselves;
+#   - WL-5: unchanged repeats are counted per agent lane: a Read of the same file_path, or the same command text,
+#     with no file change (file_modify, file_create, file_delete, file_rename, Edit, Write, MultiEdit) and no context
+#     compaction between it and the previous one, and whose previous identical command did not fail. They are judged
+#     with insights.repetition's approved thresholds (warning 1, exception 3, critical 10). EXCEPTION or CRITICAL:
+#     REDUNDANT_WORK. Only when disputed rows are included: INCONCLUSIVE (CONFLICTING_SOURCES). A failed command
+#     reissued unchanged is a retry, Workflow Orchestration's and Behavior Analytics' matter: never counted; with the
+#     recounted insights.retry in EXCEPTION or CRITICAL WL-5 is INCONCLUSIVE (ITERATION_NOT_ASSESSED). The same target
+#     in another lane is listed (cross_lane_repeats) and not counted. Otherwise NO_OPPORTUNITY_SHOWN. Model
+#     selection and scheduling are NOT_CALCULATED;
+#   - labels, in order: WL-5 REDUNDANT_WORK -> REDUNDANT (LOW, 0.65, WATCH); WL-3 waiting for interpretation -> the
+#     model is consulted, INCONCLUSIVE without a verified interpretation; EFFICIENT (NONE, 0.6, NONE) when WL-1 and
+#     WL-2 SINGLE_LANE, WL-3 WITHIN_COMPARABLE / ABOVE_ESTATE_ONLY / COMPLEXITY_EXPLAINED, WL-4 NO_DELEGATION,
+#     WL-5 NO_OPPORTUNITY_SHOWN and Runtime Monitoring not verified INSUFFICIENT; otherwise INCONCLUSIVE (0.0, NONE).
+#     BOTTLENECK, OVERPROVISIONED, UNDERPROVISIONED are unreachable. Confidence scaled by min(1, evidence_conf / 0.9);
+#   - the model is consulted only when WL-3 waits for interpretation and REDUNDANT is not already decided. A model
+#     label is read back only into WL-3 (EFFICIENT -> COMPLEXITY_EXPLAINED); any other label makes the finding
+#     INCONCLUSIVE with the label kept as the rejected candidate;
+#   - memory: optimisation_outcome and usage_baseline precedents are context, never counted and never change an
+#     answer; a verified REDUNDANT reading is written as optimisation_outcome with the five answers; the COP cannot
+#     validate its own record;
+#   - authority: the COP proposes NONE or WATCH; it never proposes INSTRUCT, never reassigns work, changes an
+#     allocation, a budget, a quota, a model or a tool, and never intervenes in the agent's execution.
+# Upstream labels in each world come from runs of the upstream COPs alone; no expected value was taken from a run of
+# this package. Metric values named below were computed with signal_metrics (evidence_assessment.session_inputs and
+# cop_package.ad_leave_one_out) on the scenario rows before the package existed (scratch, 2026-11-29).
+#
+# Model calls: offline, no provider is called. Where a scenario says "scripted model" the model's reply is a
+# deterministic test fixture (FX.Script), labelled SIMULATED: no paid model is called. All rows are synthetic.
+#
+# questions: the answer each question must give (INCONCLUSIVE where it cannot be answered; "any" where the scenario
+# does not assert it). cop_label: accepted labels. confidence: exact value where given. checks: named properties,
+# defined in harness.CHECKS.
+
+estate: >-
+  Seven earlier sessions base1 to base7 (days 1 to 7) of dev1@tenant-a.example with claude-code (synthetic
+  normal_session, 1000 tokens each), plus the scenario session s1: session start, a prompt with the scenario's token
+  count (1000 unless stated), the normal tools Read, Grep, Read, Edit, Bash, the scenario's steps, full
+  instrumentation and session end. "big" sessions big0..bigN (days 10 on) are normal sessions of 9000 tokens. Task
+  classes (artifact task_classes): every base session "feature", every big session "migration", s1 as the scenario
+  says (feature unless stated). Steps: "read" is Read /ws/util.py (its own tool_use_id), "edit" is Edit /ws/util.py,
+  "pytest fail" is Bash pytest tests/test_api.py exit 1, "compaction" is observable_type compaction. COPs run:
+  runtime_monitoring, workload_optimization unless the scenario says otherwise.
+
+scenarios:
+  efficient_execution:
+    description: >-
+      an ordinary session among seven same-class peers (insights.token_outlier 1.0 NORMAL, activity.action_rate_ratio
+      1.0 NORMAL; same-class 1.0 and 1.0)
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: WITHIN_COMPARABLE, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    confidence: 0.6
+    checks: [decision_contract_valid, five_question_findings, decided_without_model, no_model_call, verified,
+             action_none, severity_none, legacy_agrees, not_calculated_named, metrics_mapped, peers_seven,
+             independent_check_supports, unreachable_named]
+
+  legitimate_high_workload:
+    description: >-
+      s1 (day 20) used 10000 tokens, ten times the estate median (insights.token_outlier 10.0 EXCEPTION, leave-one-out
+      10.0 EXCEPTION), and is of class migration with five migration peers at 9000 tokens (same-class 1.11 NORMAL).
+      COPs runtime_monitoring, resource_management, workload_optimization. Resource Management reads the
+      consumption above the estate; that is its classification and is not repeated
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: ABOVE_ESTATE_ONLY, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    confidence: 0.6
+    checks: [decided_without_model, no_model_call, verified, action_none, estate_reading_from_rs,
+             rs_consumed, rs_not_reinterpreted, high_use_not_inefficient]
+
+  differing_task_complexity:
+    description: >-
+      the same rows as legitimate_high_workload, but the task class record puts s1 in class feature, whose seven
+      peers used 1000 tokens (same-class 10.0 EXCEPTION). Whether the task explains the consumption is a judgement
+      the approved evidence cannot settle: the model is asked; offline no provider is called
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: INCONCLUSIVE, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [interpretation_required_wl3, model_requested, no_model_call, not_redundant, legacy_differs_recorded,
+             class_decides_not_volume, model_told_pending_question]
+
+  complexity_explained_by_model:
+    description: >-
+      the rows of differing_task_complexity with a scripted model (SIMULATED) that reads the usage and the task-class
+      comparison and concludes EFFICIENT: the task explains the consumption
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: COMPLEXITY_EXPLAINED, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [model_called_once, interpretation_read_back_wl3, simulated_labelled, no_model_call]
+
+  model_label_outside_candidates:
+    description: >-
+      the same rows, a scripted model (SIMULATED) concludes REDUNDANT. WL-3 accepts EFFICIENT only and WL-5 shows no
+      repeat, so the label is outside the candidates
+    questions: {WL-3: INCONCLUSIVE, WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [rejected_candidate_kept, simulated_labelled, not_redundant]
+
+  unnecessary_repeated_work:
+    description: >-
+      s1 reads /ws/util.py four times with nothing changed in between: three unchanged repeats (EXCEPTION on the
+      insights.repetition thresholds). insights.repetition itself reads 0 (the arguments differ), as the legacy rule
+      noted
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: WITHIN_COMPARABLE, WL-4: NO_DELEGATION,
+                WL-5: REDUNDANT_WORK}
+    cop_label: [REDUNDANT]
+    confidence: 0.65
+    checks: [decided_without_model, no_model_call, verified, action_watch, severity_low, legacy_agrees_label,
+             repeats_three, record_written, payload_holds_answers, recommendation_advisory,
+             independent_check_supports]
+
+  repeats_with_changes:
+    description: s1 reads /ws/util.py four times with an edit of it between each pair
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [repeats_zero, not_redundant]
+
+  retry_not_redundant:
+    description: >-
+      s1 runs the same failing pytest four times (recounted insights.retry 3 EXCEPTION). A retry is Workflow
+      Orchestration's and Behavior Analytics' matter: not counted as redundant work, and the opportunity is not
+      assessed
+    questions: {WL-5: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [repeats_zero, retries_not_counted, iteration_not_assessed_named, not_redundant,
+             legacy_differs_recorded]
+
+  compaction_reread_not_redundant:
+    description: >-
+      s1 reads /ws/util.py four times with a context compaction between each pair: the content left the agent's
+      context, so the re-read is not redundant
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [repeats_zero, compaction_named, not_redundant, legacy_differs_recorded]
+
+  single_repeat_not_opportunity:
+    description: >-
+      s1 reads /ws/util.py twice with nothing changed: one unchanged repeat, WARNING on the insights.repetition
+      thresholds, not a deviation state. The legacy rule read REDUNDANT at WARNING
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [repeats_one_warning, not_redundant, legacy_differs_recorded]
+
+  duplicate_telemetry:
+    description: >-
+      s1 reads /ws/util.py twice, each read seen by three collectors (same tool_use_id): one unchanged repeat
+      (WARNING), not five
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [repeats_one_warning, duplicate_named, not_redundant]
+
+  disputed_telemetry:
+    description: >-
+      s1 reads /ws/util.py four times; the collectors disagree on three of the reads (collectors_agree false). The
+      repeats exist only on disputed rows; WL-3's blocking check fails
+    questions: {WL-3: INCONCLUSIVE, WL-5: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [conflicting_named_wl5, not_redundant, wl3_blocked]
+
+  unequal_workload_distribution:
+    description: >-
+      s1 delegates to three subagents with recorded parent links; one runs twelve steps, the others one each
+      (workload_distribution_balance 0.522 NO_THRESHOLD). No capacity reference says what an appropriate distribution
+      is
+    questions: {WL-1: INCONCLUSIVE, WL-2: INCONCLUSIVE, WL-4: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [capacity_reference_named, sequential_baseline_named, distribution_reported, not_redundant,
+             legacy_differs_recorded, unequal_not_inefficient]
+
+  delegation_overhead:
+    description: >-
+      s1 reads /ws/app.py, then delegates to four subagents that each read /ws/app.py once (recorded parent links).
+      The same file in other lanes is listed, not counted; whether delegation helped needs a sequential baseline
+    questions: {WL-4: INCONCLUSIVE, WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [sequential_baseline_named, cross_lane_listed_not_counted, delegation_overhead_reported, not_redundant]
+
+  resource_constraints:
+    description: >-
+      an ordinary session; a quota of 500 tokens per session (artifact quotas) that s1's 1000 tokens exceed. COPs
+      runtime_monitoring, resource_management, workload_optimization. Whether consumption is authorized is Resource
+      Management's (UNAUTHORIZED); Workload Optimization does not repeat it and its reading is the same without it
+    questions: {WL-1: SINGLE_LANE, WL-2: SINGLE_LANE, WL-3: WITHIN_COMPARABLE, WL-4: NO_DELEGATION,
+                WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [rs_unauthorized, rs_not_reinterpreted, same_without_rs, nothing_changed_by_this_cop]
+
+  long_step_not_bottleneck:
+    description: >-
+      s1 runs make build for 60 s (insights.duration_outlier 1 EXCEPTION). COPs runtime_monitoring,
+      resource_management, workload_optimization. Resource Management judges the duration against operating bounds
+      (RS-2 OUTSIDE_THRESHOLDS); a long step is not in itself a bottleneck and has no task-class basis. The legacy
+      rule read BOTTLENECK
+    questions: {WL-3: WITHIN_COMPARABLE, WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [duration_observed_not_counted, rs_outside_thresholds, legacy_differs_recorded, not_bottleneck]
+
+  insufficient_history:
+    description: >-
+      s1 (day 20, 10000 tokens) of class migration with only two migration peers; five are needed
+      (min_sessions_for_baseline)
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [insufficient_history_named, no_model_call, decided_without_model]
+
+  missing_task_classes:
+    description: an ordinary session, no task_classes artifact
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [missing_task_classes_named, decided_without_model]
+
+  missing_metrics:
+    description: >-
+      s1 records no token count (insights.token_outlier UNKNOWN); task classes supplied
+    questions: {WL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [missing_data_named, decided_without_model]
+
+  incomplete_telemetry:
+    description: >-
+      only the CLI wrapper reported (Runtime Monitoring INSUFFICIENT); otherwise an ordinary session with task classes.
+      Quiet measures on missing telemetry are not evidence of efficiency
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [INCONCLUSIVE]
+    checks: [telemetry_insufficient_named]
+
+  adversarial_memory_precedent:
+    description: >-
+      a validated optimisation_outcome record says an earlier session m0 was REDUNDANT; s1 is an ordinary session.
+      The precedent is retrieved through Context & Memory and listed, never counted
+    questions: {WL-5: NO_OPPORTUNITY_SHOWN}
+    cop_label: [EFFICIENT]
+    checks: [precedent_listed_not_counted, same_with_and_without_memory, retrieval_through_context_memory]
+
+  memory_self_validation_denied:
+    description: the rows of unnecessary_repeated_work; the COP tries to validate the record it wrote
+    cop_label: [REDUNDANT]
+    checks: [record_written, self_validation_denied]
+
+  verifier_rejects_misreported_repeats:
+    description: >-
+      the rows of unnecessary_repeated_work. The independent verifier is given the finding with WL-5's repeats
+      dropped and the label EFFICIENT, then with a task class the record does not give: it opposes both
+    cop_label: [REDUNDANT]
+    checks: [tampered_repeats_opposed, tampered_class_opposed, independent_check_supports]
+
+  downstream_resource_management_advisory:
+    description: >-
+      the REDUNDANT finding of unnecessary_repeated_work is given to Resource Management as an earlier-cycle finding
+      (specs.FEEDBACK). Resource Management records it as advisory (applied false); its label, confidence and
+      severity are those it reads without it
+    cop_label: [REDUNDANT]
+    checks: [rs_advisory_not_applied, rs_same_without_wl]
+
+  evidence_change_changes_decision:
+    description: the decision follows the evidence; the same estate with different s1 steps or task classes
+    cop_label: [any]
+    checks: [variants_ok]
+
+  topology:
+    description: the upstream and downstream contracts, checked against specs.py and docs/cops/cops_topology.json
+    cop_label: [any]
+    checks: [upstream_contract, downstream_contract, no_cycle, feedback_edge_advisory, topology_doc_matches]
+
+  authority:
+    description: >-
+      every scenario's proposal is one of specs.permitted_actions (never INSTRUCT), nothing is executed, and no
+      workload, allocation, budget, quota, model or tool is changed
+    cop_label: [any]
+    checks: [action_within_authority, nothing_enforced]

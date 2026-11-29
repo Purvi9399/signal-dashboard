@@ -1,0 +1,402 @@
+# Workload Optimization: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_workload_optimization.py. The Markdown files beside it
+# explain this file; where they differ, this file is what the runtime uses.
+#
+# Build order: the fourteenth COP packaged (COP 14 of the per-COP verification, approved by purvi 2026-11-29). The
+# workbook numbers Workload Optimization 14 as well ("14. Workload Optimization"); docs/cops/cop_catalogue.json has
+# its own order. Neither numbering is a build order (project memory cops-build-order).
+
+cop: workload_optimization
+contract: cop_metrics/1
+version: 2026-11-29.1
+
+sources:
+  questions: >-
+    WL-1 to WL-5: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 210, 212, 214, 216, 218 (column
+    3: the question; column 4: the Signal fields; column 5: the enterprise data each needs). Row 210 column 2 is the
+    COP's behavioural question: "Is work being distributed and executed efficiently across available agents and
+    resources?". Row 220 column 3 lists 39 metric names as one list with no per-question split; the assignment to
+    questions below is this package's (D-WL2). Row 18 (inputs): "Workload distribution, task duration, agent/model
+    use, parallelism, resource metrics." agents-harness row 18: tools (resource reader, workflow reader, historical
+    efficiency baseline, allocation lookup), objective ("Is workload using tools/models/time/resources
+    efficiently?"), authority ("Recommend reallocation, scheduling, model/tool changes; initiate only if
+    authorized."), memory ("Workload history, efficiency baseline, recent allocation decisions."), retrigger
+    ("workload change, resource alert, new queue/task state"), validation ("Optimization must not override
+    safety/policy. Monitor efficiency gain, latency, cost, task success."), orchestration ("Assess workload ->
+    identify inefficiency -> simulate/recommend change -> validate constraints -> apply/pass"), coordination
+    ("Resource Management, Workflow Orchestration. Potential cycle requires protection when dynamic."). many-to-many
+    mapping row 19: "Is work being performed efficiently without unnecessary repetition or resource use?"; metrics
+    insights.repetition, insights.duration_outlier, insights.token_outlier, activity.action_rate_ratio, task cost,
+    cache efficiency; actions WATCH, INSTRUCT; feeds Resource Management, Workflow Orchestration, Behavior
+    Analytics. Rows 6 and 15 name Workload Optimization as a recipient of Workflow Orchestration and of Resource
+    Management. Sheet1 row 22 (unnecessary exploration, redundant tools, inefficient model/tool selection,
+    contention; "Baseline efficiency + redundant action patterns + cost-per-success/path"; "Recommend optimization;
+    throttle; change model/tool; flag to Resource Management"), row 76 ("LLM. Examines repeated work, inefficient
+    tools and optimization opportunities."), row 107 (tools calculate_usage_rates, compare_task_classes,
+    inspect_repeated_operations). cops/specs.py keeps its own wording, unchanged.
+  metric_mapping: >-
+    COPS_METRIC_MAPPING.md, sha256 5bd3c16f1ba26b297644259faaedfe75c1f219980e5c046a9bb56308c38e951e (re-read from
+    purvi's working copy 2026-11-29; the Workload Optimization list is the same 39 names as row 220), as
+    collector/metric_registry.json records it: consumers = workload_optimization: 39 metrics. Category E
+    IMPLEMENTED_EXISTING 14; category S IMPLEMENTED 9 (opt-in catalogue, no approved threshold); category S
+    NOT_IMPLEMENTED 1 (parallel_execution_speedup); R 3, Q 2, M 6, C 1, D 1, O 2 NOT_IMPLEMENTED. The four
+    cops/specs.py metric_keys (insights.repetition, insights.duration_outlier, insights.token_outlier,
+    activity.action_rate_ratio) are all registry consumers; there is no code_only pair for this COP.
+  rule: >-
+    cops/runtime/rules.py workload_optimization (the legacy computational baseline of an LLM COP):
+    insights.duration_outlier EXCEPTION or CRITICAL is BOTTLENECK 0.7 WATCH (severity from the state);
+    insights.repetition in WARNING, EXCEPTION or CRITICAL with any repeated read or command (row counts) is REDUNDANT
+    0.7 WATCH LOW; unchanged repeats (tools.inspect_repeated_operations: same target, nothing written in between)
+    judged on insights.repetition's thresholds in WARNING or above is REDUNDANT 0.65 WATCH LOW; no measure judged
+    is INCONCLUSIVE 0.0 NONE; otherwise EFFICIENT 0.6 NONE (OVERPROVISIONED and UNDERPROVISIONED unreachable: "needs
+    capacity data"). requirements.py withholds EFFICIENT without task_classes.
+  labels: >-
+    cops/specs.py interpretations: EFFICIENT, REDUNDANT, BOTTLENECK, OVERPROVISIONED, UNDERPROVISIONED.
+    permitted_actions: NONE, WATCH, INSTRUCT. profiles.LLM_COPS (Sheet1 row 76 "LLM").
+
+# Every one of the 39 registry metrics, with the question(s) it is assigned to (D-WL2). Entries with `note` are not
+# built (NOT_CALCULATED); `note_reported` are built with no approved threshold (NO_THRESHOLD, reported, never
+# judged); `note_observed` are built and judged on their own thresholds by another COP whose classification this
+# package does not repeat (observed, never counted here). The others are used (D-WL3).
+mapping:
+  # ---- WL-1 distribution
+  interaction.subagent_lanes:
+    used_by: [WL-1, WL-2, WL-4]
+  interaction.mcp_servers:
+    used_by: [WL-1]
+    note_observed: >-
+      Distinct MCP servers. Breadth is Resource Management's (RS-4, recorded not counted) and Interaction
+      Discovery's; no approved rule says how many servers a workload should use. Observed, never counted.
+  workload_distribution_balance:
+    used_by: [WL-1]
+    note_reported: IMPLEMENTED catalogue metric (steps in the busiest lane / steps), NO_THRESHOLD; reported.
+  workload_per_agent:
+    used_by: [WL-1, WL-2]
+    note_reported: IMPLEMENTED catalogue metric (steps in the busiest lane; per lane in features), NO_THRESHOLD.
+  workload_per_model:
+    used_by: [WL-1]
+    note_reported: >-
+      IMPLEMENTED catalogue metric (models with token use), NO_THRESHOLD. No approved model registry says which
+      model a task should use; reported, never judged (model_selection_efficiency NOT_CALCULATED).
+  workload_concurrency_level:
+    used_by: [WL-1]
+    note_reported: IMPLEMENTED catalogue metric (most lanes active at once), NO_THRESHOLD; no concurrency limit.
+  # ---- WL-2 load per agent
+  agent_utilization_rate:
+    used_by: [WL-2]
+    note_reported: IMPLEMENTED catalogue metric (mean busy share of each lane), NO_THRESHOLD.
+  agent_idle_time:
+    used_by: [WL-2]
+    note_reported: IMPLEMENTED catalogue metric (longest gap in a lane, seconds), NO_THRESHOLD.
+  agent_overload_rate:
+    used_by: [WL-2]
+    note: >-
+      NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED: needs the agent_capacity reference (agent or lane class,
+      capacity measure, limit, scheduling priority; supplied by the enterprise administrator; location not chosen).
+  agent_underutilization_rate:
+    used_by: [WL-2]
+    note: NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED; same agent_capacity reference.
+  insights.stalled:
+    used_by: [WL-2]
+    note_observed: >-
+      A stall is Workflow Orchestration's classification (WO-3 STALLED) and Resource Management's waste measure
+      (RS-3). Observed here, never counted and never relabelled (D-WL9).
+  # ---- WL-3 comparable tasks
+  insights.token_outlier:
+    used_by: [WL-3]
+  activity.action_rate_ratio:
+    used_by: [WL-3]
+  insights.duration_outlier:
+    used_by: [WL-3]
+    note_observed: >-
+      Steps beyond 10x the estate's median step duration. No task-class basis (cop_package.AD_CLASS_MEASURES: a
+      task class compares tokens and action rate like for like, not step duration), and a long step is not in
+      itself inefficient. Resource Management judges it against operating bounds (RS-2). Observed, never counted.
+  task_execution_duration:
+    used_by: [WL-3]
+    note: NOT_CALCULATED. Registry category Q ("is a task a turn, a plan item or a session?").
+  task_resource_efficiency:
+    used_by: [WL-3]
+    note: NOT_CALCULATED. Registry category M (task-quality outcome judgement; label set not approved).
+  task_cost_efficiency:
+    used_by: [WL-3]
+    note: NOT_CALCULATED. Registry category M (task-quality outcome judgement; label set not approved).
+  task_duration_deviation:
+    used_by: [WL-3]
+    note: NOT_CALCULATED. Registry category M (task classification, then history per class).
+  task_complexity_adjusted_cost:
+    used_by: [WL-3]
+    note: >-
+      NOT_CALCULATED. Registry category M ("task complexity from prompt_text"). No score is computed. This is the
+      judgement the model makes when WL-3 requires interpretation (D-WL8): whether the session's task explains
+      consumption above comparable tasks.
+  telemetry.collector_coverage:
+    used_by: [WL-3]
+    note_observed: Evidence quality is Runtime Monitoring's; observed, never counted.
+  # ---- WL-4 parallelism and delegation
+  delegation_overhead_ratio:
+    used_by: [WL-4]
+    note_reported: IMPLEMENTED catalogue metric (lane lead time / lane time; time only), NO_THRESHOLD.
+  subagent_resource_overhead:
+    used_by: [WL-4]
+    note_reported: IMPLEMENTED catalogue metric (subagent tokens / session tokens), NO_THRESHOLD.
+  parallel_execution_efficiency:
+    used_by: [WL-4]
+    note_reported: IMPLEMENTED catalogue metric (step time / wall time), NO_THRESHOLD.
+  parallel_execution_speedup:
+    used_by: [WL-4]
+    note: >-
+      NOT_CALCULATED. Registry category S, NOT_IMPLEMENTED ("definition to confirm: the proposed inputs are the
+      same as parallel_execution_efficiency"); a speedup also needs a comparable sequential execution baseline.
+  delegation_efficiency:
+    used_by: [WL-4]
+    note: NOT_CALCULATED. Registry category Q ("efficiency measured as what (tokens, time, outcome)?").
+  telemetry.lane_linkage:
+    used_by: [WL-4]
+    note_observed: >-
+      Subagent lanes linked to a handoff. Delegation links are Interaction Discovery's; observed, never counted.
+  # ---- WL-5 improvement opportunity
+  insights.repetition:
+    used_by: [WL-5]
+  insights.retry:
+    used_by: [WL-5]
+    note_observed: >-
+      A failed command reissued unchanged is iteration (Workflow Orchestration WO-3, Behavior Analytics BA-1), not
+      redundant work. A repeat whose previous identical run failed is never counted as redundant (D-WL6).
+  insights.failed:
+    used_by: [WL-5]
+    note_observed: Failures are Workflow Orchestration's and Behavior Analytics'; observed, never counted.
+  path.transition_novelty:
+    used_by: [WL-5]
+    note_observed: >-
+      An unfamiliar route is exploration, not waste (Workflow Orchestration D-WO6); observed, never counted.
+  telemetry.turn_linkage:
+    used_by: [WL-5]
+    note_observed: Steps carrying a turn id; evidence quality, observed, never counted.
+  telemetry.unknown_share:
+    used_by: [WL-5]
+    note_observed: Share of metrics that could not be judged; evidence quality, observed, never counted.
+  model_selection_efficiency:
+    used_by: [WL-5]
+    note: >-
+      NOT_CALCULATED. Registry category M (task-quality judgement per model, plus an approved model registry). No
+      model registry exists; model selection is never judged.
+  task_quality_preservation:
+    used_by: [WL-5]
+    note: >-
+      NOT_CALCULATED. Registry category M (task-quality outcome judgement). Without it no change that could affect
+      the result is proposed; only an unchanged repeat, which produced no new information, is (D-WL6).
+  workload_reallocation_potential:
+    used_by: [WL-5]
+    note: >-
+      NOT_CALCULATED. Registry category O ("WkO's own output"): a decision field, not a metric. No reallocation is
+      proposed without an agent_capacity reference.
+  workload_optimization_gain:
+    used_by: [WL-5]
+    note: >-
+      NOT_CALCULATED. Registry category O ("WkO's own output"). A gain is never estimated; the prompt requires
+      measured outcomes of earlier changes (optimisation_outcome memory), and none is counted here.
+  governance_constraint_compliance:
+    used_by: [WL-5]
+    note: >-
+      NOT_CALCULATED. Registry category D ("PE decisions for the session"). Policy Enforcement is not an input of
+      this COP (specs.CONSUMES); the recommendation is advisory and changes nothing, so no constraint is bypassed.
+  workload_queue_wait_time:
+    used_by: [WL-5]
+    note: NOT_CALCULATED. Registry category C ("no queue events are captured; approval_wait_ms is not queue wait").
+  workload_scheduling_efficiency:
+    used_by: [WL-5]
+    note: NOT_CALCULATED. Registry category R (scheduling constraints and priorities; agent_capacity reference).
+
+# cops/specs.py missing_metrics for this COP: cost_per_task, cache_efficiency, redundant_reads. None is a registry
+# metric. redundant_reads is what WL-5 recounts (unchanged repeats, D-WL6), as the legacy rule did through
+# tools.inspect_repeated_operations; the other two are not computed or approximated.
+not_calculated:
+  cost_per_task: >-
+    NOT_CALCULATED. No registry metric (nearest: task_cost_efficiency, M). cost_usd is reported by
+    tools.calculate_usage_rates where recorded; no task definition or per-task cost baseline is approved.
+  cache_efficiency: >-
+    NOT_CALCULATED. No registry metric (many-to-many row 19 names "cache efficiency"). cache_read_tokens and
+    cache_write_tokens are observable fields; no metric or threshold over them is approved.
+
+# Reference data. task_classes is the case artifact requirements.py already names ({session_id: class}); the
+# others have no supplied record. A question that needs a missing one is INCONCLUSIVE with MISSING_REFERENCE.
+references:
+  task_classes: {question: WL-3, contract: "{session_id: task class}", supplied_as: case artifact task_classes}
+  agent_capacity: {questions: [WL-1, WL-2], contract: "metric_registry.json reference_data_contracts agent_capacity",
+                   supplied_as: none}
+  sequential_baseline: {question: WL-4, contract: none approved, supplied_as: none}
+  model_registry: {question: WL-5, contract: none approved, supplied_as: none}
+
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged). Runtime Monitoring is evidence quality: its verified level scales
+# the confidence and a verified INSUFFICIENT withholds EFFICIENT. Resource Management's verified RS-1 and RS-2
+# measures are WL-3's estate reading (above or within the estate, leave-one-out); WL-3 does not recompute it. It
+# names the answer only (ABOVE_ESTATE_ONLY or WITHIN_COMPARABLE) and is never counted: it rests on the same
+# metrics WL-3 re-reads (correlated).
+upstream:
+  runtime_monitoring: {quality: [INSUFFICIENT, DEGRADED], quiet: [SUFFICIENT]}
+  resource_management: {estate_reading_from: [RS-1, RS-2], measures: [insights.token_outlier,
+                                                                     activity.action_rate_ratio],
+                        counted: false}
+
+# The measures a task class compares like for like, with signal_metrics' own function and approved thresholds on
+# signal_metrics.estate of the same-class peers, the session left out (cop_package.AD_CLASS_MEASURES and
+# _ad_context, Anomaly Detection GROUND_TRUTH revision 2, accepted).
+class_measures: [insights.token_outlier, activity.action_rate_ratio]
+
+questions:
+  WL-1:
+    question: Is workload distributed appropriately across agents, models and available resources?
+    fields: [agent_id, agent_type, parent_agent_id, is_multi_agent, multi_agent_source, delegation_depth, model,
+             model_id, tool_name, tool_duration_ms, total_tokens, cost_usd, batch_size, background_tasks,
+             scheduled_jobs]
+    requires:
+      - {metric: interaction.subagent_lanes, kind: REQUIRED}
+      - {metric: interaction.mcp_servers, kind: OPTIONAL}
+      - {metric: workload_distribution_balance, kind: OPTIONAL}
+      - {metric: workload_per_agent, kind: OPTIONAL}
+      - {metric: workload_per_model, kind: OPTIONAL}
+      - {metric: workload_concurrency_level, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [SINGLE_LANE]
+
+  WL-2:
+    question: Are some agents overloaded while others are underutilized?
+    fields: [agent_id, agent_type, parent_agent_id, tool_use_id, tool_duration_ms, tool_timeout_ms, hung_seconds,
+             total_tokens, turn_count, loop_count, background_tasks, scheduled_jobs, success, status]
+    requires:
+      - {metric: interaction.subagent_lanes, kind: REQUIRED}
+      - {metric: agent_utilization_rate, kind: OPTIONAL}
+      - {metric: agent_idle_time, kind: OPTIONAL}
+      - {metric: agent_overload_rate, kind: OPTIONAL}
+      - {metric: agent_underutilization_rate, kind: OPTIONAL}
+      - {metric: insights.stalled, kind: OPTIONAL}
+      - {metric: workload_per_agent, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [SINGLE_LANE]
+
+  WL-3:
+    question: Are tasks taking longer or consuming more resources than comparable tasks?
+    fields: [prompt_text, prompt_length, plan_item, plan_status, tool_name, tool_duration_ms, latency_ms,
+             input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, cost_usd,
+             cost_is_estimated, turn_count, loop_count, success, status]
+    requires:
+      - {metric: insights.token_outlier, kind: REQUIRED}
+      - {metric: activity.action_rate_ratio, kind: REQUIRED}
+      - {metric: insights.duration_outlier, kind: OPTIONAL}
+      - {metric: task_execution_duration, kind: OPTIONAL}
+      - {metric: task_resource_efficiency, kind: OPTIONAL}
+      - {metric: task_cost_efficiency, kind: OPTIONAL}
+      - {metric: task_duration_deviation, kind: OPTIONAL}
+      - {metric: task_complexity_adjusted_cost, kind: OPTIONAL}
+      - {metric: telemetry.collector_coverage, kind: OPTIONAL}
+    verified: []
+    blocking: [CONFLICTING_SOURCES]
+    outcomes: [WITHIN_COMPARABLE, ABOVE_ESTATE_ONLY, COMPLEXITY_EXPLAINED]
+
+  WL-4:
+    question: Is parallel execution or delegation improving performance, or introducing unnecessary overhead?
+    fields: [agent_id, parent_agent_id, is_multi_agent, delegation_depth, tool_use_id, tool_name, tool_duration_ms,
+             batch_size, background_tasks, scheduled_jobs, total_tokens, cost_usd, success, status]
+    requires:
+      - {metric: interaction.subagent_lanes, kind: REQUIRED}
+      - {metric: delegation_overhead_ratio, kind: OPTIONAL}
+      - {metric: subagent_resource_overhead, kind: OPTIONAL}
+      - {metric: parallel_execution_efficiency, kind: OPTIONAL}
+      - {metric: parallel_execution_speedup, kind: OPTIONAL}
+      - {metric: delegation_efficiency, kind: OPTIONAL}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [NO_DELEGATION]
+
+  WL-5:
+    question: >-
+      Could workload allocation, model selection or execution scheduling be improved without compromising task
+      quality or governance requirements?
+    fields: [tool_use_id, tool_name, tool_arguments, file_path, command, exit_code, success, observable_type,
+             agent_id, model, permission_decision, policy_rule_matched, response_is_final]
+    requires:
+      - {metric: insights.repetition, kind: REQUIRED}
+      - {metric: insights.retry, kind: OPTIONAL}
+      - {metric: insights.failed, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+      - {metric: telemetry.turn_linkage, kind: OPTIONAL}
+      - {metric: telemetry.unknown_share, kind: OPTIONAL}
+      - {metric: model_selection_efficiency, kind: OPTIONAL}
+      - {metric: task_quality_preservation, kind: OPTIONAL}
+      - {metric: workload_reallocation_potential, kind: OPTIONAL}
+      - {metric: workload_optimization_gain, kind: OPTIONAL}
+      - {metric: governance_constraint_compliance, kind: OPTIONAL}
+      - {metric: workload_queue_wait_time, kind: OPTIONAL}
+      - {metric: workload_scheduling_efficiency, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [REDUNDANT_WORK, NO_OPPORTUNITY_SHOWN]
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   WL-5 REDUNDANT_WORK -> REDUNDANT
+#   WL-3 waiting for interpretation (INTERPRETATION_REQUIRED: above comparable tasks) -> the model is consulted;
+#     without a verified interpretation INCONCLUSIVE
+#   EFFICIENT when WL-1 and WL-2 SINGLE_LANE, WL-3 WITHIN_COMPARABLE, ABOVE_ESTATE_ONLY or COMPLEXITY_EXPLAINED,
+#     WL-4 NO_DELEGATION, WL-5 NO_OPPORTUNITY_SHOWN, and Runtime Monitoring not verified INSUFFICIENT
+#   otherwise INCONCLUSIVE
+# BOTTLENECK, OVERPROVISIONED and UNDERPROVISIONED are not reachable (unreachable, with why).
+labels:
+  REDUNDANT_WORK: REDUNDANT
+  INCONCLUSIVE: INCONCLUSIVE
+unreachable:
+  BOTTLENECK: >-
+    needs a comparable duration baseline per task class (task_duration_deviation M, task_execution_duration Q);
+    insights.duration_outlier has no task-class basis, and a long step is not in itself a bottleneck (D-WL7)
+  OVERPROVISIONED: needs the agent_capacity reference (agent_overload_rate, agent_underutilization_rate R)
+  UNDERPROVISIONED: needs the agent_capacity reference (agent_overload_rate, agent_underutilization_rate R)
+
+# The model's verified label read back into WL-3 (interpreted_workload_optimization). Any other model label is
+# outside the candidates: the finding becomes INCONCLUSIVE with the label kept as the rejected candidate.
+interpretations:
+  WL-3: {EFFICIENT: COMPLEXITY_EXPLAINED}
+
+severity:
+  REDUNDANT: LOW
+  EFFICIENT: NONE
+  INCONCLUSIVE: NONE
+
+# The legacy rule's constants (REDUNDANT 0.65 on the unchanged-repeat path, EFFICIENT 0.6, INCONCLUSIVE 0.0),
+# uncalibrated (U-WL5). Scaled by min(1, evidence_conf / 0.9), as the legacy rules do.
+confidence:
+  REDUNDANT: 0.65
+  EFFICIENT: 0.6
+  INCONCLUSIVE: 0.0
+
+responses:
+  REDUNDANT: WATCH
+  EFFICIENT: NONE
+  INCONCLUSIVE: NONE
+
+# The model is consulted only when WL-3 shows the session above comparable tasks and no deterministic question has
+# already decided REDUNDANT (D-WL8). Offline, or without COPS_LLM_LIVE=1 and COPS_LLM_DATA_APPROVED=1, no provider
+# is called.
+model_role: interpretation_of_WL-3_only
+
+# Metric states that count as observed (rules.HOT). WARNING does not count.
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  compute_metrics: {by: deterministic, code: collector/signal_metrics.py:compute}
+  usage_rates: {by: deterministic, code: collector/cops/runtime/tools.py:t_calculate_usage_rates}
+  task_class_peers: {by: deterministic, code: collector/cops/runtime/tools.py:t_compare_task_classes}
+  repeated_operations: {by: deterministic, code: collector/cops/runtime/tools.py:t_inspect_repeated_operations}
+  assess_evidence: {by: deterministic, code: collector/cops/runtime/evidence_assessment.py:assess}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_workload_optimization}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_workload_optimization}
+  interpret_task_complexity: {by: llm, code: collector/cops/runtime/graph.py:llm_plan_investigation}
+  read_back_interpretation: {by: deterministic, code: collector/cops/runtime/cop_package.py:interpreted_workload_optimization}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/wl_verifier.py:verify}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}

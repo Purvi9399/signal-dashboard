@@ -19,6 +19,7 @@ Workflow Orchestration 1. The build order is recorded apart from that numbering 
 |---|---|---|---|
 | A-WO0 | 2026-11-28 | purvi | Workflow Orchestration authorized as COP 13 after Context & Memory (A-CM2) and Behavior Analytics (A-BA2) were formally accepted; identity and contracts to be confirmed in the canonical workbook and registry; same methodology as the twelve accepted packages. Stop for review before COP 14 |
 | A-WO1 | 2026-11-29 | purvi | U-WO1 to U-WO11 are decided by purvi's COP 13 instructions of 2026-11-28 (items 1 to 12 and the standing rules); they are not to be put up for approval again. U-WO11 (D-WO16) is conditionally approved: the verifier must independently validate workflow evidence, milestone ordering, dependencies and authorised plan changes, without trusting the COP's own classification. Each decision and its implementation is in "Decided (A-WO1)" below. Final acceptance is pending; COP 14 is not started |
+| A-WO2 | 2026-11-29 | purvi | Workflow Orchestration (COP 13) formally accepted at 06aeca2: full suite 1064 passed, 0 failed, 1 skipped; WO harness 360/360; the 12 accepted harnesses unchanged; evaluation 25/25; bench 49 PASS / 4 FAIL / 1 INCONCLUSIVE (the F2 fleet check failure is pre-existing). U-WO1..U-WO11 implemented as decided (A-WO1). Open integration tasks stay separate: I-WO1 stale dashboard exports, I-WO2 central metric deduplication (U-BA1). COP 14 Workload Optimization authorized the same day |
 
 ## Identity confirmed
 
