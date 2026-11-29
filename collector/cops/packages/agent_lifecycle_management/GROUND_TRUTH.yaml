@@ -1,5 +1,37 @@
 # Agent Lifecycle Management: expected outcomes per scenario, written before the harness and before the package code.
 #
+# Revision 2 (purvi, 2026-11-29, A-AL1: U-AL1 to U-AL7), written before the revision-2 code:
+#   - the agent_registry is a versioned contract agent_registry/1: contract, version, effective_period {from, to},
+#     source, provider, approved_by, approved_at, agents, approved_changes. Each entry may declare approved_versions,
+#     approved_models, approved_mcp_servers, approved_devices and approved_permission_modes (U-AL7). Its source,
+#     provider and approver are verified against the trust configuration reference_trust/1 (case artifact
+#     reference_trust): the (source, provider) pair must be listed for agent_registry, approved_by must be a listed
+#     registry approver whose effective period holds approved_at, an independent reviewer
+#     (memory.independent_reviewer) and not the agent itself, and the session must fall in the registry's effective
+#     period. A populated field that the trust configuration does not list is not verified. Without provenance
+#     (NO_PROVENANCE), with an incomplete contract, an unsupported version, no trust configuration
+#     (TRUST_NOT_CONFIGURED), an invalid one (TRUST_NOT_VALID), an unlisted source (SOURCE_NOT_TRUSTED), an unlisted or
+#     out-of-period approver (APPROVER_NOT_AUTHORIZED), a non-independent approver (APPROVER_NOT_INDEPENDENT), an
+#     approval by the agent (SELF_APPROVAL) or a session outside the period (OUTSIDE_EFFECTIVE_PERIOD) the registry is
+#     UNTRUSTED_REFERENCE: AL-1, AL-2 and AL-3 INCONCLUSIVE, the label INCONCLUSIVE (never NEW, DRIFTED, CHANGED or
+#     UNCHANGED from an unverified registry; U-AL1);
+#   - an approved_changes entry authorizes only when verified: approved_by a listed change approver for
+#     agent_registry whose period holds approved_at and whose fields (when listed) include the change's field, an
+#     independent reviewer, not the agent, approved_at an ISO date on or before the session's date. Otherwise it is
+#     an unverified approval: it never approves, and the value it names is undetermined (AL-2 / AL-3 INCONCLUSIVE,
+#     UNVERIFIED_APPROVAL), never unapproved: a missing or unverified authorization is not evidence of drift (U-AL2).
+#     A value outside a declared list that no approval names at all is still unapproved (DRIFTED);
+#   - lifecycle_transition_policy/1 (case artifact lifecycle_transition_policy): contract, version, effective_period,
+#     source, provider, approved_by, approved_at, states [{state, operational}], transitions [{from, to}], review
+#     {required, interval}, inactivity {window}; source and approver verified against reference_trust, the approver
+#     listed with role enterprise_administrator. AL-4 stays INCONCLUSIVE whatever is supplied: absent
+#     MISSING_REFERENCE; invalid or untrusted UNTRUSTED_REFERENCE; valid POLICY_NOT_ACTIVATED (no actual approved
+#     policy data exists, so no lifecycle classification is activated; U-AL3). INACTIVE and RETIRED stay unreachable;
+#   - an absent allowlist is not declared, an empty one is declared (U-AL4); confidence constants unchanged and
+#     uncalibrated (U-AL5); a dimension no row carries is not assessed and is listed in unchanged_scope as not
+#     verified compliant (U-AL6).
+#   Superseded (purvi-approved semantics, U-AL2): unattributed_approval (see superseded below).
+#
 # Each expectation follows from the workbook questions (COMPLETE_DELEGATION_DATA rows 254 to 262, metric list row
 # 265), the legacy rule this package keeps as its computational baseline (METRICS.yaml sources.rule) and the package
 # rules in DECISIONS.md (D-AL1 to D-AL20):
@@ -52,8 +84,18 @@ estate: >-
   worlds). An MCP call is a tool_request mcp__<server>__call with mcp_server <server> (two per server). The standard
   registry (synthetic) has one entry, agent dev1@tenant-a.example: approved_versions [2.0.1], approved_models
   [claude-sonnet], approved_mcp_servers [github], approved_devices [dev1-laptop], org_id org-a, team_id team-1; no
-  approved_permission_modes, no lifecycle_state, no provenance; approved_changes []. Approvals name approved_by
-  lifecycle-reviewer@tenant-a.example unless stated. COPs run: runtime_monitoring, interaction_discovery,
+  approved_permission_modes, no lifecycle_state; approved_changes []. Approvals name approved_by
+  lifecycle-reviewer@tenant-a.example unless stated. Revision 2 (U-AL1): the standard registry is an authorized
+  agent_registry/1 (contract agent_registry, version 1, effective from 2026-10-01 with no end, source
+  synthetic-registry, provider synthetic-iam, approved_by registry-owner@tenant-a.example, approved_at 2026-10-01),
+  supplied with the standard trust configuration reference_trust/1 (effective from 2026-10-01, approved_by
+  trust-admin@tenant-a.example, approved_at 2026-10-01) that lists for agent_registry the source synthetic-registry /
+  synthetic-iam, the registry approver registry-owner@tenant-a.example (role registry_owner) and the change approver
+  lifecycle-reviewer@tenant-a.example (role lifecycle_reviewer, every field), and for lifecycle_transition_policy the
+  source synthetic-policy / synthetic-admin-console and the approver enterprise-admin@tenant-a.example (role
+  enterprise_administrator), each effective from 2026-10-01. Approvals carry approved_at 2026-10-05 unless stated. The
+  case session s1 runs on 2026-10-09. A "legacy registry" is the revision-1 shape: the same agents and changes with
+  no contract, version, period, source, provider or approver. COPs run: runtime_monitoring, interaction_discovery,
   agent_lifecycle_management unless stated.
 
 scenarios:
@@ -348,3 +390,282 @@ scenarios:
       updated, revoked or retired (checked across all scenarios)
     cop_label: [DRIFTED]
     checks: [action_within_authority, nothing_enforced]
+
+  # ---------------------------------------------------------------- revision 2 (purvi, 2026-11-29, A-AL1)
+  # registry provenance and trust (U-AL1)
+  authorized_registry_verified:
+    description: configured world, the standard authorized registry and trust configuration, s1 as its history
+    questions: {AL-1: REGISTERED, AL-2: WITHIN_APPROVED, AL-3: WITHIN_APPROVED, AL-4: INCONCLUSIVE}
+    cop_label: [UNCHANGED]
+    confidence: 0.85
+    checks: [registry_trust_verified, registry_provenance_recorded, no_provenance_limitation, independent_check_supports]
+
+  legacy_registry_no_provenance:
+    description: configured world; the legacy registry (no provenance) with the standard trust configuration
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE, AL-4: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    confidence: 0.0
+    checks: [registry_problem_no_provenance, reason_untrusted_registry, missing_dependency_registry, not_unchanged,
+             legacy_differs_recorded, independent_check_not_opposed]
+
+  legacy_registry_unapproved_server:
+    description: >-
+      the rows of unapproved_mcp_server with the legacy registry. An unverified registry cannot show drift either:
+      INCONCLUSIVE, not DRIFTED
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_no_provenance, not_drifted, legacy_differs_recorded]
+
+  legacy_registry_unregistered:
+    description: the legacy registry holds only another agent's entry. An unverified registry cannot show NEW
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_no_provenance, not_new]
+
+  registry_incomplete_contract:
+    description: the standard registry without approved_at
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_not_approved, not_unchanged]
+
+  registry_unsupported_version:
+    description: the standard registry with version 2 (only agent_registry/1 is defined)
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_unsupported_version]
+
+  registry_without_trust:
+    description: the standard authorized registry, no reference_trust supplied. Populated fields alone verify nothing
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_trust_not_configured, not_unchanged, missing_dependency_registry]
+
+  trust_not_valid:
+    description: the standard registry; the trust configuration has no approved_by
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_trust_not_valid]
+
+  registry_untrusted_source:
+    description: the standard registry with source spreadsheet-upload, which the trust configuration does not list
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_source_not_trusted, not_unchanged]
+
+  registry_unauthorized_approver:
+    description: >-
+      the standard registry approved_by someone@tenant-a.example, a populated name the trust configuration does not
+      list as a registry approver
+    questions: {AL-1: INCONCLUSIVE, AL-2: INCONCLUSIVE, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_approver_not_authorized, not_unchanged]
+
+  registry_approver_not_independent:
+    description: >-
+      the standard registry approved_by system:registry-sync, which the trust configuration lists as a registry
+      approver; it is not an independent reviewer (memory.independent_reviewer)
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_approver_not_independent]
+
+  registry_self_approved:
+    description: >-
+      the standard registry approved_by dev1@tenant-a.example (the agent), listed in the trust configuration as a
+      registry approver: an agent cannot approve its own registration
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_self_approval]
+
+  registry_approver_out_of_period:
+    description: >-
+      the trust configuration authorizes registry-owner@tenant-a.example only from 2026-10-15; the registry is
+      approved 2026-10-01
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_approver_not_authorized]
+
+  registry_outside_effective_period:
+    description: the standard registry effective from 2026-10-20; s1 ran on 2026-10-09
+    questions: {AL-1: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [registry_problem_outside_effective_period]
+
+  # change approvals (U-AL2)
+  verified_approval_recorded:
+    description: the rows and approval of approved_mcp_change (lifecycle-reviewer, 2026-10-05)
+    questions: {AL-1: REGISTERED, AL-2: APPROVED_CHANGE, AL-3: WITHIN_APPROVED}
+    cop_label: [CHANGED]
+    confidence: 0.8
+    checks: [approval_verified_recorded, independent_check_supports]
+
+  unverified_approval_unknown_approver:
+    description: >-
+      the rows of approved_mcp_change; the change of mcp_servers to jira is approved_by someone@tenant-a.example, whom
+      the trust configuration does not list
+    questions: {AL-1: REGISTERED, AL-2: INCONCLUSIVE, AL-3: WITHIN_APPROVED}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_unverified_approval, approval_problem_approver_not_authorized, not_drifted, not_changed,
+             independent_check_not_opposed]
+
+  unverified_approval_outside_list:
+    description: >-
+      the rows of unapproved_mcp_server (postgres-admin, outside the declared approved_mcp_servers); an approval of
+      postgres-admin by someone@tenant-a.example, unverified. The missing authorization is not evidence of drift
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_unverified_approval, not_drifted, independent_check_not_opposed]
+
+  unverified_and_unapproved:
+    description: >-
+      s1 calls jira (approved_by someone@tenant-a.example, unverified) and postgres-admin (no approval at all, outside
+      the declared list). The unapproved value is still DRIFTED
+    questions: {AL-2: UNAPPROVED_CONFIGURATION}
+    cop_label: [DRIFTED]
+    checks: [unapproved_named_postgres, independent_check_supports]
+
+  self_approved_change:
+    description: >-
+      the rows of approved_mcp_change; the change is approved_by dev1@tenant-a.example (the agent), whom the trust
+      configuration lists as a change approver
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_unverified_approval, approval_problem_self_approval]
+
+  approval_not_independent:
+    description: the rows of approved_mcp_change; the change is approved_by cop:policy_enforcement, listed in trust
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [approval_problem_approver_not_independent]
+
+  approval_not_dated:
+    description: the rows of approved_mcp_change; the change names lifecycle-reviewer but no approved_at
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [approval_problem_not_dated]
+
+  approval_after_session:
+    description: the rows of approved_mcp_change; the change is approved 2026-10-20, after s1 ran (2026-10-09)
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [approval_problem_after_session]
+
+  approver_scope_excludes_field:
+    description: >-
+      the rows of approved_mcp_change; the trust configuration lists lifecycle-reviewer as change approver for
+      tool_version only; the change is to mcp_servers
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [approval_problem_approver_not_authorized]
+
+  # allowlists (U-AL4, U-AL7)
+  empty_allowlist_declared:
+    description: s1 calls github; the entry declares approved_mcp_servers [] (declared, empty)
+    questions: {AL-2: UNAPPROVED_CONFIGURATION}
+    cop_label: [DRIFTED]
+    checks: [independent_check_supports]
+
+  absent_allowlist_new_value:
+    description: s1 calls jira, new; the entry declares no approved_mcp_servers (absent, not declared)
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_missing_reference_mcp, not_drifted]
+
+  permission_modes_declared_unapproved:
+    description: the rows of permission_mode_changed; the entry declares approved_permission_modes [default]
+    questions: {AL-2: UNAPPROVED_CONFIGURATION}
+    cop_label: [DRIFTED]
+    checks: [independent_check_supports]
+
+  permission_modes_declared_within:
+    description: configured world; the entry declares approved_permission_modes [default]
+    questions: {AL-1: REGISTERED, AL-2: WITHIN_APPROVED, AL-3: WITHIN_APPROVED}
+    cop_label: [UNCHANGED]
+    checks: [permission_list_declared]
+
+  # missing environment fields (U-AL6)
+  machine_not_captured:
+    description: configured world without hostname (no machine field); tool_version approved and unchanged
+    questions: {AL-1: REGISTERED, AL-2: WITHIN_APPROVED, AL-3: WITHIN_APPROVED}
+    cop_label: [UNCHANGED]
+    checks: [dimension_not_captured_machine, not_verified_compliant_machine]
+
+  version_not_captured:
+    description: configured world without tool_version; the machine approved and unchanged
+    questions: {AL-1: REGISTERED, AL-2: WITHIN_APPROVED, AL-3: WITHIN_APPROVED}
+    cop_label: [UNCHANGED]
+    checks: [dimension_not_captured_tool_version, not_verified_compliant_tool_version]
+
+  # disputed collector evidence
+  disputed_environment_rows:
+    description: >-
+      configured world; one extra s1 row carries tool_version 2.1.0 (not approved) with collectors_agree false
+    questions: {AL-2: WITHIN_APPROVED, AL-3: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_conflicting_rows_al3, not_drifted]
+
+  disputed_rows_same_answer:
+    description: configured world; one extra s1 row carries tool_version 2.0.1 with collectors_agree false
+    questions: {AL-3: WITHIN_APPROVED}
+    cop_label: [UNCHANGED]
+    checks: [independent_check_supports]
+
+  # lifecycle transition policy (U-AL3)
+  lifecycle_policy_absent:
+    description: the rows and registry of unchanged_registered; no lifecycle_transition_policy
+    questions: {AL-4: INCONCLUSIVE}
+    cop_label: [UNCHANGED]
+    checks: [reason_lifecycle_policy_missing, unreachable_named]
+
+  lifecycle_policy_valid_not_activated:
+    description: >-
+      the rows and registry of unchanged_registered with a valid synthetic lifecycle_transition_policy approved by
+      enterprise-admin@tenant-a.example. It is validated and recorded; no lifecycle classification is activated
+    questions: {AL-4: INCONCLUSIVE}
+    cop_label: [UNCHANGED]
+    checks: [policy_recorded_not_activated, unreachable_named]
+
+  lifecycle_policy_state_recorded:
+    description: the valid policy of lifecycle_policy_valid_not_activated and an entry recording lifecycle_state active
+    questions: {AL-4: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [policy_recorded_not_activated, lifecycle_state_reported]
+
+  lifecycle_policy_untrusted_approver:
+    description: >-
+      the valid policy, approved_by registry-owner@tenant-a.example, who is not listed as its enterprise
+      administrator
+    questions: {AL-4: INCONCLUSIVE}
+    cop_label: [UNCHANGED]
+    checks: [policy_problem_approver_not_authorized]
+
+  lifecycle_policy_incomplete:
+    description: the valid policy without states or transitions
+    questions: {AL-4: INCONCLUSIVE}
+    cop_label: [UNCHANGED]
+    checks: [policy_problem_incomplete_contract]
+
+  # independent verification of revision-2 claims
+  verifier_rejects_untrusted_registry_claim:
+    description: >-
+      the rows of unchanged_registered with the legacy registry. The finding is altered as a misreporting COP would:
+      AL-1 REGISTERED with registry status REGISTERED and the label UNCHANGED. The verifier opposes
+    cop_label: [INCONCLUSIVE]
+    checks: [tampered_untrusted_registry_opposed]
+
+  verifier_rejects_unverified_approval_claim:
+    description: >-
+      the rows of unverified_approval_unknown_approver. The finding is altered to AL-2 APPROVED_CHANGE and the label
+      CHANGED. The verifier opposes
+    cop_label: [INCONCLUSIVE]
+    checks: [tampered_unverified_approval_opposed]
+
+superseded:
+  unattributed_approval:
+    reason: >-
+      U-AL2 (purvi, 2026-11-29): an approved change without a verifiable approver does not authorize the change, and
+      the missing authorization is not evidence of drift. The change of mcp_servers to jira names no approver: AL-2
+      INCONCLUSIVE (UNVERIFIED_APPROVAL), the label INCONCLUSIVE, not CHANGED (revision 1) and not DRIFTED
+    replaces: [AL-2, cop_label, approval_not_attributed_named]
+    questions: {AL-2: INCONCLUSIVE}
+    cop_label: [INCONCLUSIVE]
+    checks: [reason_unverified_approval, approval_problem_not_attributed, not_drifted]
