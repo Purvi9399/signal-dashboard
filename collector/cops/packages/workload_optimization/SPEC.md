@@ -27,9 +27,15 @@ recorded apart from it.
 | WL-4 | Is parallel execution or delegation improving performance, or introducing unnecessary overhead? | NO_DELEGATION |
 | WL-5 | Could workload allocation, model selection or execution scheduling be improved without compromising task quality or governance requirements? | REDUNDANT_WORK, NO_OPPORTUNITY_SHOWN |
 
-Every question can also be INCONCLUSIVE. COMPLEXITY_EXPLAINED comes only from a verified model interpretation
-(D-WL8). With more than one agent lane WL-1, WL-2 and WL-4 are INCONCLUSIVE: there is no capacity reference
-(agent_capacity, U-WL1) and no comparable sequential execution baseline (U-WL2).
+Every question can also be INCONCLUSIVE. COMPLEXITY_EXPLAINED comes only from a verified model interpretation that
+cites attributable task evidence (D-WL8, D-WL20). With more than one agent lane WL-1, WL-2 and WL-4 are
+INCONCLUSIVE: allocation, overload and provisioning stay unclassified until a validated agent_capacity reference and
+an approved classification rule exist (D-WL22), and delegation comparisons are deferred until comparable execution
+baselines exist (D-WL23).
+
+EFFICIENT means "no inefficiency shown on the evidence assessed". It is qualified in `cop_specific.efficient_scope`
+(the five answers, the NOT_CALCULATED metrics, the unreachable labels and the opportunities not assessed) and never
+implies that every optimization opportunity was ruled out (D-WL25).
 
 ## The five evaluations purvi asked for
 
@@ -58,7 +64,12 @@ specs missing_metrics: cost_per_task and cache_efficiency are NOT_CALCULATED; re
   withholds EFFICIENT.
 - Resource Management (`specs.SPEC_CONSUMES`): its verified RS-1 and RS-2 measures are WL-3's estate reading. They
   name the answer (ABOVE_ESTATE_ONLY or WITHIN_COMPARABLE) and are never counted.
-- Case artifact task_classes (`{session_id: class}`, `requirements.REQUIREMENTS`).
+- Case artifact task_classes_reference: the versioned task-class reference (contract task_classes, version 1,
+  taxonomy, effective period, source, provider, approver, assignments; D-WL21, `cop_package.wl_task_class_reference`).
+  A bare task_classes mapping (`{session_id: class}`, still read by Anomaly Detection) is not sufficient on its own;
+  supplied beside the reference it must agree. `requirements.REQUIREMENTS` task_classes checks the reference.
+- Case artifact agent_capacity (contract agent_capacity, version 1): validated when supplied, never compared
+  (D-WL22, `cop_package.wl_capacity_reference`).
 - Memory, through Context & Memory's retrieval contract: optimisation_outcome and usage_baseline, context only.
 
 ## Authority

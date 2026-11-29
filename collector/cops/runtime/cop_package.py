@@ -7108,6 +7108,16 @@ ITERATION_NOT_ASSESSED = "ITERATION_NOT_ASSESSED"
 TELEMETRY_INSUFFICIENT = "TELEMETRY_INSUFFICIENT"
 WL_ADVISORY = ("advisory only: an unchanged repeat produced no new information and could be avoided; nothing is "
                "changed by this COP (D-WL17)")
+# purvi, 2026-11-29 (U-WL1, U-WL3, U-WL7): reference contracts and the cited-evidence read-back
+UNTRUSTED_REFERENCE = "UNTRUSTED_REFERENCE"
+UNSUPPORTED_EXPLANATION = "UNSUPPORTED_EXPLANATION"
+CLASSIFICATION_NOT_APPROVED = "CLASSIFICATION_NOT_APPROVED"
+WL_TC_ARTIFACT = "task_classes_reference"
+WL_TC_VERSIONS = ("1",)
+WL_CAP_VERSIONS = ("1",)
+WL_PROMPT_CHARS = 400
+WL_EFFICIENT_QUALIFIER = ("EFFICIENT on the evidence assessed: no inefficiency was shown by the five questions as "
+                          "answered; it does not rule out every optimization opportunity (purvi, 2026-11-29)")
 
 
 def _wl_pkg():
@@ -7116,6 +7126,172 @@ def _wl_pkg():
 
 def _wl_reason(code, requirement, detail, check=None):
     return {"code": code, "requirement": requirement, "check": check, "detail": detail}
+
+
+def _wl_str(v):
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _wl_date(v):
+    """An ISO date (YYYY-MM-DD, a longer ISO timestamp read by its date)."""
+    return (isinstance(v, str) and len(v) >= 10 and v[4] == "-" and v[7] == "-" and v[:4].isdigit()
+            and v[5:7].isdigit() and v[8:10].isdigit())
+
+
+def _wl_session_date(x):
+    d = sorted(str(r.get("occurred_at"))[:10] for r in (x.rows if x else []) if _wl_date(str(r.get("occurred_at") or "")))
+    return d[0] if d else None
+
+
+def _wl_in_period(day, period):
+    to = period.get("to")
+    return day is not None and day >= period["from"][:10] and (to in (None, "") or day < str(to)[:10])
+
+
+def _wl_problem(code, detail):
+    return {"code": code, "detail": detail}
+
+
+def _wl_common_contract(ref, contract, versions):
+    """The fields every versioned reference carries (purvi, 2026-11-29, U-WL1, U-WL7): contract, version, effective
+    period, source, provider and an approval. Approval is a named approver with a date, as for the policy store and
+    the approved workflow changes; no list of authorized providers is approved, so none is checked."""
+    probs = []
+    if not isinstance(ref, dict):
+        return [_wl_problem("INCOMPLETE_CONTRACT", "the reference is not a record")]
+    if ref.get("contract") != contract:
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", f"contract is {ref.get('contract')!r}, not {contract!r}"))
+    v = ref.get("version")
+    if not _wl_str(str(v) if v is not None else None):
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no contract version"))
+    elif str(v) not in versions:
+        probs.append(_wl_problem("UNSUPPORTED_VERSION", f"contract version {v} is not defined (defined: "
+                                                        f"{', '.join(versions)})"))
+    per = ref.get("effective_period")
+    if not isinstance(per, dict) or not _wl_date(per.get("from")) or not (per.get("to") in (None, "")
+                                                                           or _wl_date(per.get("to"))):
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no valid effective period (from: ISO date; to: ISO date or "
+                                                        "null)"))
+    for k in ("source", "provider"):
+        if not _wl_str(ref.get(k)):
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", f"no {k}"))
+    if not _wl_str(ref.get("approved_by")) or not _wl_str(ref.get("approved_at")):
+        probs.append(_wl_problem("NOT_APPROVED", "no approver and approval date (approved_by, approved_at)"))
+    return probs
+
+
+def _wl_provenance(ref):
+    return {k: ref.get(k) for k in ("contract", "version", "source", "provider", "approved_by", "approved_at",
+                                    "effective_period")} if isinstance(ref, dict) else {}
+
+
+def wl_task_class_reference(ref, bare, s, sessions):
+    """The task-class record WL-3 may compare with (purvi, 2026-11-29, U-WL7). VALID: a versioned task_classes
+    reference with taxonomy, effective period, source, provider and approval that covers the session; its usable
+    assignments are the sessions of a taxonomy class inside the period. MISSING: nothing supplied. UNTRUSTED: a bare
+    session-to-class mapping alone (NO_PROVENANCE) or a reference that fails the contract. CONFLICTING: the bare
+    mapping supplied beside a valid reference gives the session or a peer another class."""
+    out = {"artifact": WL_TC_ARTIFACT, "bare_mapping_supplied": bool(bare), "problems": []}
+    if not ref:
+        if bare:
+            return dict(out, status="UNTRUSTED", problems=[_wl_problem(
+                "NO_PROVENANCE", "a bare session-to-class mapping (task_classes) with no versioned reference: no "
+                                 "taxonomy, effective period, source, provider or approval (U-WL7)")])
+        return dict(out, status="MISSING")
+    probs = _wl_common_contract(ref, "task_classes", WL_TC_VERSIONS)
+    tax = ref.get("taxonomy") if isinstance(ref, dict) else None
+    classes = []
+    if not isinstance(tax, dict) or not _wl_str(tax.get("id")) or not _wl_str(tax.get("version")) or not (
+            isinstance(tax.get("classes"), list) and tax["classes"] and all(_wl_str(c) for c in tax["classes"])):
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no task taxonomy with id, version and classes"))
+    else:
+        classes = list(tax["classes"])
+    asg = ref.get("assignments") if isinstance(ref, dict) else None
+    if not isinstance(asg, dict) or not asg or not all(_wl_str(c) for c in asg.values()):
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no assignments {session_id: class}"))
+        asg = {}
+    out.update(provenance=_wl_provenance(ref), taxonomy={k: (tax or {}).get(k) for k in ("id", "version", "classes")}
+               if isinstance(tax, dict) else None)
+    if probs:
+        return dict(out, status="UNTRUSTED", problems=probs)
+    cls = asg.get(s.id) if s else None
+    if cls is not None and cls not in classes:
+        probs.append(_wl_problem("CLASS_OUTSIDE_TAXONOMY", f"the session's class {cls} is not in taxonomy "
+                                                           f"{tax['id']} {tax['version']} ({', '.join(classes)})"))
+    day = _wl_session_date(s)
+    if not _wl_in_period(day, ref["effective_period"]):
+        probs.append(_wl_problem("OUTSIDE_EFFECTIVE_PERIOD", f"the session ran on {day}; the reference is effective "
+                                                             f"{ref['effective_period']}"))
+    if probs:
+        return dict(out, status="UNTRUSTED", problems=probs)
+    by = {x.id: x for x in sessions or []}
+    usable, excluded = {}, []
+    for sid, c in sorted(asg.items()):
+        if c not in classes:
+            excluded.append({"session_id": sid, "why": f"class {c} outside the taxonomy"})
+        elif sid != s.id and sid in by and not _wl_in_period(_wl_session_date(by[sid]), ref["effective_period"]):
+            excluded.append({"session_id": sid, "why": "outside the effective period"})
+        else:
+            usable[sid] = c
+    out.update(assignments=usable, excluded=excluded)
+    if bare:
+        used = [sid for sid, c in usable.items() if sid == s.id or c == cls]
+        diff = sorted(sid for sid in used if sid in bare and bare[sid] != usable[sid])
+        if diff:
+            return dict(out, status="CONFLICTING", conflicts=diff, problems=[_wl_problem(
+                "CONFLICTS_WITH_MAPPING", "the bare task_classes mapping gives another class for " + ", ".join(
+                    f"{sid} ({bare[sid]} against {usable[sid]})" for sid in diff[:6]))])
+    return dict(out, status="VALID")
+
+
+def wl_capacity_reference(ref):
+    """The agent_capacity reference (purvi, 2026-11-29, U-WL1; metric_registry.json reference_data_contracts
+    agent_capacity: agent or lane class, capacity measure, limit, scheduling priority): validated when supplied, never
+    compared. MISSING, UNTRUSTED (with the problems) or VALID."""
+    if not ref:
+        return {"artifact": "agent_capacity", "status": "MISSING", "problems": [], "compared": False}
+    probs = _wl_common_contract(ref, "agent_capacity", WL_CAP_VERSIONS)
+    ent = ref.get("entries") if isinstance(ref, dict) else None
+    if not isinstance(ent, list) or not ent:
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no capacity entries"))
+        ent = []
+    for i, e in enumerate(ent):
+        e = e if isinstance(e, dict) else {}
+        miss = [k for k in ("agent_or_lane", "capacity_measure", "unit") if not _wl_str(e.get(k))]
+        lim = e.get("limit")
+        if not isinstance(lim, (int, float)) or isinstance(lim, bool):
+            miss.append("limit")
+        if miss:
+            probs.append(_wl_problem("INCOMPLETE_CONTRACT", f"entry {i}: no {', '.join(miss)}"))
+    return {"artifact": "agent_capacity", "status": "UNTRUSTED" if probs else "VALID", "problems": probs,
+            "provenance": _wl_provenance(ref), "entries": len(ent), "compared": False}
+
+
+def wl_task_evidence(s):
+    """The session's attributable task records a complexity explanation may cite (purvi, 2026-11-29, U-WL3): its
+    undisputed prompts that carry prompt_text, one per observable. Listed to the model only when WL-3 waits for it."""
+    out, seen = [], set()
+    for r in sorted(s.rows if s else [], key=lambda r: str(r.get("occurred_at") or "")):
+        oid = r.get("observable_id")
+        if (r.get("observable_type") != "user_prompt" or r.get("collectors_agree") is False or oid in seen
+                or not _wl_str(r.get("prompt_text"))):
+            continue
+        seen.add(oid)
+        out.append({"ref": f"observable:{oid}", "turn_id": r.get("turn_id"), "occurred_at": r.get("occurred_at"),
+                    "prompt_text": str(r["prompt_text"])[:WL_PROMPT_CHARS]})
+    return out
+
+
+def wl_cited_task_evidence(cited, allowed):
+    """Whether a model's cited references are attributable task evidence: at least one, each a listed task record."""
+    cited = [c for c in (cited if isinstance(cited, list) else [])]
+    refs = {x["ref"] for x in allowed or []}
+    bad = [c for c in cited if not isinstance(c, str) or c not in refs]
+    if not cited:
+        return False, "no task evidence cited (detail.task_evidence is empty)"
+    if bad:
+        return False, f"cited {', '.join(map(str, bad[:5]))}: not a prompt of this session with prompt_text, undisputed"
+    return True, f"cited {', '.join(cited[:5])}"
 
 
 def class_comparison(s, sessions, task_classes, cfg, measures=AD_CLASS_MEASURES):
@@ -7250,7 +7426,7 @@ def _wl_lane_load(s):
     return dict(sorted(load.items()))
 
 
-def _wl12(qid, a, s, pkg, states):
+def _wl12(qid, a, s, pkg, states, capacity=None):
     basis, by = _wl_basis(a, pkg, qid, states)
     n, gap = _wl_lanes_measure(by)
     basis["subagent_lanes"] = n
@@ -7262,10 +7438,21 @@ def _wl12(qid, a, s, pkg, states):
         return INCONCLUSIVE, basis
     if not n:
         return "SINGLE_LANE", basis
-    basis["interpretation_reasons"] = [_wl_reason(
-        EA.MISSING_REFERENCE, "agent_capacity",
-        f"{qid}: {n} subagent lane(s) (steps per lane {basis['lane_load']}); no agent_capacity reference says what "
-        f"an appropriate distribution or load is (U-WL1)")]
+    cap = wl_capacity_reference(capacity)
+    basis["capacity_reference"] = cap
+    head = f"{qid}: {n} subagent lane(s) (steps per lane {basis['lane_load']})"
+    if cap["status"] == "MISSING":
+        r = _wl_reason(EA.MISSING_REFERENCE, "agent_capacity",
+                       f"{head}; no agent_capacity reference says what an appropriate distribution or load is (U-WL1)")
+    elif cap["status"] == "UNTRUSTED":
+        r = _wl_reason(UNTRUSTED_REFERENCE, "agent_capacity", f"{head}; the agent_capacity reference is not valid: "
+                       + "; ".join(x["detail"] for x in cap["problems"][:5]) + " (U-WL1)")
+    else:
+        r = _wl_reason(CLASSIFICATION_NOT_APPROVED, "agent_capacity",
+                       f"{head}; the agent_capacity reference is valid ({cap['entries']} entries, provider "
+                       f"{cap['provenance'].get('provider')}) but no allocation, overload or provisioning rule is "
+                       f"approved: no capacity is compared (U-WL1)")
+    basis["interpretation_reasons"] = [r]
     return INCONCLUSIVE, basis
 
 
@@ -7294,10 +7481,19 @@ def _wl_estate(a, upstream, states):
     return out
 
 
-def _wl3(a, s, sessions, pkg, states, cfg, upstream, task_classes):
+def _wl3(a, s, sessions, pkg, states, cfg, upstream, task_classes, reference=None):
     basis, by = _wl_basis(a, pkg, "WL-3", states)
-    cmp_ = class_comparison(s, sessions, task_classes, cfg, tuple(pkg["class_measures"])) if s else \
-        {"status": "MISSING", "measures": {}, "gap": "no session"}
+    ref = wl_task_class_reference(reference, task_classes, s, sessions) if s else {"status": "MISSING", "problems": []}
+    basis["task_class_reference"] = {k: v for k, v in ref.items() if k != "assignments"}
+    if ref["status"] == "VALID":
+        cmp_ = class_comparison(s, sessions, ref["assignments"], cfg, tuple(pkg["class_measures"]))
+        cmp_["reference"] = {"status": "VALID", **ref["provenance"], "taxonomy": ref["taxonomy"]}
+    elif ref["status"] in ("UNTRUSTED", "CONFLICTING"):
+        cmp_ = {"source": WL_TC_ARTIFACT, "status": ref["status"], "measures": {},
+                "gap": "; ".join(x["detail"] for x in ref["problems"][:5])}
+    else:
+        cmp_ = class_comparison(s, sessions, None, cfg, tuple(pkg["class_measures"])) if s else \
+            {"status": "MISSING", "measures": {}, "gap": "no session"}
     basis["class_comparison"] = cmp_
     basis["estate"] = _wl_estate(a, upstream, states)
     basis["rule"] = ("compared like for like with the session's own task class; consumption above the estate is not "
@@ -7305,6 +7501,15 @@ def _wl3(a, s, sessions, pkg, states, cfg, upstream, task_classes):
     blocked = [f for f in a["findings"] if f["role"] == "blocking"]
     if blocked:
         basis["interpretation_reasons"] = [_wl_reason(f["check"], f["check"], f["detail"], f["check"]) for f in blocked]
+        return INCONCLUSIVE, basis
+    if cmp_["status"] == "UNTRUSTED":
+        basis["interpretation_reasons"] = [_wl_reason(
+            UNTRUSTED_REFERENCE, "task_classes", f"WL-3: the task-class record cannot establish a comparable baseline: "
+                                                 f"{cmp_['gap']}")]
+        return INCONCLUSIVE, basis
+    if cmp_["status"] == "CONFLICTING":
+        basis["interpretation_reasons"] = [_wl_reason(EA.CONFLICTING_SOURCES, "task_classes",
+                                                      f"WL-3: {cmp_['gap']}", "task_classes")]
         return INCONCLUSIVE, basis
     if cmp_["status"] in ("MISSING", "NO_CLASS"):
         basis["interpretation_reasons"] = [_wl_reason(EA.MISSING_REFERENCE, "task_classes",
@@ -7326,6 +7531,7 @@ def _wl3(a, s, sessions, pkg, states, cfg, upstream, task_classes):
     above = sorted(m for m, v in cmp_["measures"].items() if v["state"] in states)
     basis["above_comparable"] = above
     if above:
+        basis["task_evidence"] = wl_task_evidence(s)
         basis["interpretation_reasons"] = [_wl_reason(
             INTERPRETATION_REQUIRED, "interpretation",
             "above comparable tasks of class " + cmp_["task_class"] + ": " + "; ".join(
@@ -7348,8 +7554,16 @@ def _wl4(a, s, pkg, states):
     basis["interpretation_reasons"] = [_wl_reason(
         EA.MISSING_REFERENCE, "sequential_baseline",
         f"WL-4: {n} subagent lane(s); no comparable sequential execution baseline says whether delegation helped "
-        f"(delegation_efficiency Q, parallel_execution_speedup not built; U-WL2)")]
+        f"(delegation_efficiency Q, parallel_execution_speedup not built; deferred until comparable execution baselines "
+        f"exist, U-WL2)")]
     return INCONCLUSIVE, basis
+
+
+def _wl_measured(p):
+    """A precedent is a measured outcome only when it names the intervention and a measured_outcome (purvi,
+    2026-11-29, U-WL6); a recommendation, a detected redundancy or an anticipated saving is not."""
+    mo = p.get("measured_outcome")
+    return bool(p.get("intervention")) and isinstance(mo, dict) and bool(mo)
 
 
 def _wl_precedents(memory):
@@ -7357,10 +7571,16 @@ def _wl_precedents(memory):
     for rtype, recs in (memory or {}).items():
         for x in (recs or [])[:10]:
             p = x.get("payload") or {}
+            measured = _wl_measured(p)
+            ant = p.get("anticipated_saving_tokens", p.get("anticipated_saving"))
             out.append({"record_type": rtype, "record_id": x["record_id"], "label": p.get("label"),
                         "session_id": p.get("session_id"), "status": x.get("status"), "counted": False,
+                        "record_kind": p.get("record_kind") or ("measured_outcome" if measured else "unspecified"),
+                        "outcome_measured": measured,
+                        "achieved_saving": (p["measured_outcome"].get("saving") if measured else None),
+                        "anticipated_saving": ant, "anticipated_read_as_achieved": False,
                         "use": "context only: an earlier reading or outcome never decides or counts towards this one "
-                               "(D-WL14)"})
+                               "(D-WL14); a recommendation or detected redundancy is not a measured outcome (U-WL6)"})
     return out
 
 
@@ -7393,7 +7613,8 @@ def _wl5(a, s, pkg, states, cfg, memory):
     return "NO_OPPORTUNITY_SHOWN", basis
 
 
-def observe_workload_optimization(assessments, session, sessions, cfg, upstream=None, memory=None, task_classes=None):
+def observe_workload_optimization(assessments, session, sessions, cfg, upstream=None, memory=None, task_classes=None,
+                                  task_class_reference=None, agent_capacity=None):
     """{question_id: assessment} -> {question_id: answer}. upstream: the consumed findings (Runtime Monitoring,
     Resource Management); memory: {record_type: established records}, context only; task_classes: the artifact."""
     from .rules import verified
@@ -7403,9 +7624,9 @@ def observe_workload_optimization(assessments, session, sessions, cfg, upstream=
     for qid in WL_QUESTIONS:
         q, a = pkg["questions"][qid], assessments[qid]
         if qid in ("WL-1", "WL-2"):
-            outcome, basis = _wl12(qid, a, session, pkg, states)
+            outcome, basis = _wl12(qid, a, session, pkg, states, agent_capacity)
         elif qid == "WL-3":
-            outcome, basis = _wl3(a, session, sessions, pkg, states, cfg, upstream, task_classes)
+            outcome, basis = _wl3(a, session, sessions, pkg, states, cfg, upstream, task_classes, task_class_reference)
             rm = verified(upstream, "runtime_monitoring")
             basis["runtime_monitoring"] = {"label": rm["label"], "verified": True,
                                            "finding_id": rm.get("finding_id")} if rm else None
@@ -7423,7 +7644,8 @@ def observe_workload_optimization(assessments, session, sessions, cfg, upstream=
 
 
 def assess_workload_optimization(rows, session_id, cfg=None, computed_at=None, upstream=None, memory=None,
-                                 task_classes=None, raw_events=None, native=None):
+                                 task_classes=None, raw_events=None, native=None, task_class_reference=None,
+                                 agent_capacity=None):
     """The five questions for one session: each assessment with its answer."""
     cfg = cfg or EA.signal_metrics.load_config()
     events, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
@@ -7431,7 +7653,8 @@ def assess_workload_optimization(rows, session_id, cfg=None, computed_at=None, u
     s = next(x for x in sessions if x.id == session_id)
     assessments = {qid: EA.assess(WL, qid, events, srows, cfg, computed_at, raw_events, native)
                    for qid in EA.QUESTIONS[WL]}
-    answers = observe_workload_optimization(assessments, s, sessions, cfg, upstream, memory, task_classes)
+    answers = observe_workload_optimization(assessments, s, sessions, cfg, upstream, memory, task_classes,
+                                            task_class_reference, agent_capacity)
     return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
 
 
@@ -7472,8 +7695,10 @@ def _wl_limitations(ans):
     b1, b2, b3, b4, b5 = ((ans[q].get("basis") or {}) for q in WL_QUESTIONS)
     for qid, b in (("WL-1", b1), ("WL-2", b2), ("WL-4", b4)):
         for r in b.get("interpretation_reasons", []):
-            if r["code"] == EA.MISSING_REFERENCE:
-                out.append(D.limitation(D.MISSING_EVIDENCE, qid, r["requirement"], EA.MISSING_REFERENCE, r["detail"]))
+            if r["code"] in (EA.MISSING_REFERENCE, UNTRUSTED_REFERENCE):
+                out.append(D.limitation(D.MISSING_EVIDENCE, qid, r["requirement"], r["code"], r["detail"]))
+            elif r["code"] == CLASSIFICATION_NOT_APPROVED:
+                out.append(D.limitation(D.LIMIT_NOT_APPROVED, qid, r["requirement"], r["code"], r["detail"]))
     if b1.get("subagent_lanes"):
         out.append(D.limitation(D.LIMIT_NOT_APPROVED, "WL-1", "workload_distribution_balance", "DISTRIBUTION_REPORTED",
                                 "the distribution is reported (NO_THRESHOLD): " + ", ".join(
@@ -7485,7 +7710,8 @@ def _wl_limitations(ans):
                                     f"{m['metric']}={m['value']}" for m in b4.get("reported_not_judged", []))))
     c = b3.get("class_comparison") or {}
     for r in b3.get("interpretation_reasons", []):
-        if r["code"] in (EA.MISSING_REFERENCE, EA.INSUFFICIENT_HISTORY, EA.MISSING_DATA, EA.CONFLICTING_SOURCES):
+        if r["code"] in (EA.MISSING_REFERENCE, EA.INSUFFICIENT_HISTORY, EA.MISSING_DATA, EA.CONFLICTING_SOURCES,
+                         UNTRUSTED_REFERENCE, UNSUPPORTED_EXPLANATION):
             out.append(D.limitation(D.MISSING_EVIDENCE, "WL-3", r["requirement"] or "task_classes", r["code"],
                                     r["detail"]))
     rm = b3.get("runtime_monitoring")
@@ -7564,6 +7790,31 @@ def wl_label(outcomes, pending=(), quality_ok=True):
     return INCONCLUSIVE, [q for q in WL_QUESTIONS if o[q] not in WL_QUIET[q]] or ["WL-3"]
 
 
+def wl_efficient_scope(questions_answers):
+    """What an EFFICIENT reading rests on and what it does not (purvi, 2026-11-29): the questions as answered, the
+    NOT_CALCULATED metrics, the unreachable labels and the references not supplied. It never means that every
+    optimization opportunity was ruled out."""
+    pkg = _wl_pkg()
+    not_calc = sorted({n for n, e in pkg["mapping"].items() if str((e or {}).get("note", "")).startswith(
+        "NOT_CALCULATED")} | set(pkg["not_calculated"]))
+    return {"statement": WL_EFFICIENT_QUALIFIER, "assessed": dict(questions_answers),
+            "not_assessed": {"not_calculated": not_calc, "unreachable_labels": sorted(pkg["unreachable"]),
+                             "opportunities_assessed": ["unchanged repeated work (WL-5)"],
+                             "opportunities_not_assessed": ["model selection", "execution scheduling",
+                                                            "workload reallocation", "delegation efficiency",
+                                                            "cost per task", "cache efficiency"]},
+            "all_opportunities_ruled_out": False}
+
+
+def _wl_record(label):
+    """How this COP's optimisation_outcome record is to be read (purvi, 2026-11-29, U-WL6): a detection or reading,
+    never a measured outcome of a change; no anticipated saving is recorded as achieved."""
+    return {"record_kind": "detected_redundancy" if label == "REDUNDANT" else "reading", "outcome_measured": False,
+            "intervention": None, "measured_outcome": None, "achieved_saving": None,
+            "record_note": "a detected redundancy or reading, not a measured outcome after an intervention; no "
+                           "saving is achieved by this record (U-WL6)"}
+
+
 def _wl_status(outcomes, label, basis5):
     return {"answers": outcomes, "authority": WL_AUTHORITY, "reassignments": [], "allocation_changes": [],
             "interventions": [], "enforced_by_this_cop": [],
@@ -7596,8 +7847,12 @@ def decide_workload_optimization(questions, evidence_scale=1.0):
         contrary.append(f"WL-3: above the estate ({', '.join(e['deviating'])}); compared with its task class instead")
     pay = {"answers": outcomes, "label": label, "repeats": r.get("repeats", []),
            "task_class": (basis["WL-3"].get("class_comparison") or {}).get("task_class"),
-           "decided_by": "package", "precedents_read": [p["record_id"] for p in basis["WL-5"].get("precedents", [])]}
-    return {"label": label, "confidence": conf, "severity": pkg["severity"][label], "action": pkg["responses"][label],
+           "decided_by": "package", "precedents_read": [p["record_id"] for p in basis["WL-5"].get("precedents", [])],
+           **_wl_record(label)}
+    scope = wl_efficient_scope(outcomes) if label == "EFFICIENT" else None
+    if scope:
+        head = f"{head}; {WL_EFFICIENT_QUALIFIER}"
+    return {"efficient_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label], "action": pkg["responses"][label],
             "action_reason": reason[:400] if label != "EFFICIENT" else "", "rationale_head": head,
             "recipients": [], "drivers": drivers, "contrary": contrary, "questions": trace,
             "limitations": _wl_limitations(ans), "decided": decided, "pending_interpretation": pending,
@@ -7621,18 +7876,27 @@ def interpreted_workload_optimization(f, baseline):
     lab = f.get("label")
     substantive = f.get("status") == "SUBSTANTIVE"
     accepted = {qid for qid in pending if lab in pkg["interpretations"][qid]}
+    cited = ((f.get("cop_specific") or {}).get("detail") or {}).get("task_evidence")
+    support = {qid: wl_cited_task_evidence(cited, (q[qid].get("basis") or {}).get("task_evidence")) for qid in accepted}
+    unsupported = {qid for qid in accepted if not support[qid][0]}
+    accepted -= unsupported
     cand = (f.get("rejected_candidate") or {}).get("label")
     for qid in pending:
         x = q[qid]
         reasons = [r for r in x.get("sufficiency_reasons", []) if r.get("code") != INTERPRETATION_REQUIRED]
         interp = {"by": "llm", "verified": bool(f.get("verified")), "status": f.get("status"), "label": lab,
-                  "accepts": sorted(pkg["interpretations"][qid])}
+                  "accepts": sorted(pkg["interpretations"][qid]), "task_evidence_cited": cited,
+                  "task_evidence_check": (support.get(qid) or (None, "not applicable"))[1]}
         if substantive and qid in accepted:
             x["answer"] = pkg["interpretations"][qid][lab]
             text = f"model interpretation {lab} ({'verified' if f.get('verified') else 'not verified'}): the task " \
-                   f"explains the consumption above comparable tasks"
+                   f"explains the consumption above comparable tasks; {support[qid][1]}"
         else:
-            if substantive:
+            if substantive and qid in unsupported:
+                r = _wl_reason(UNSUPPORTED_EXPLANATION, "task_evidence",
+                               f"model interpretation {lab} not read back: {support[qid][1]}; a complexity "
+                               f"explanation must cite attributable task evidence (U-WL3)")
+            elif substantive:
                 r = _wl_reason(OUTSIDE_CANDIDATES, "interpretation",
                                f"model label {lab} does not answer {qid} (accepts "
                                f"{', '.join(sorted(pkg['interpretations'][qid]))})")
@@ -7651,15 +7915,22 @@ def interpreted_workload_optimization(f, baseline):
     for k in q:
         q[k]["drives_label"] = k in drivers
     if substantive and label != lab:
-        why = (f"model interpretation {lab} is not one of the labels WL-3 accepts "
+        why = (f"model interpretation {lab} cites no attributable task evidence: "
+               + "; ".join(support[q_][1] for q_ in sorted(unsupported)) if unsupported else
+               f"model interpretation {lab} is not one of the labels WL-3 accepts "
                f"({', '.join(sorted(pkg['interpretations']['WL-3']))})" if not accepted else
                f"model interpretation {lab}: the package's answers give {label}")
         out.update(label=INCONCLUSIVE, status="INCONCLUSIVE", confidence=0.0, verified=False,
                    rejected_candidate={"label": lab, "confidence": f.get("confidence"), "reason": why},
                    rationale=f"INCONCLUSIVE: {why}; model rationale: {f.get('rationale', '')}"[:600])
     final = out.get("label")
-    pay = {**(cs.get("memory_payload") or {}), "answers": outcomes, "label": final, "decided_by": "model"}
+    pay = {**(cs.get("memory_payload") or {}), "answers": outcomes, "label": final, "decided_by": "model",
+           **_wl_record(final)}
+    scope = wl_efficient_scope(outcomes) if final == "EFFICIENT" else None
+    if scope and WL_EFFICIENT_QUALIFIER not in str(out.get("rationale") or ""):
+        out["rationale"] = f"{WL_EFFICIENT_QUALIFIER}; {out.get('rationale', '')}"[:600]
     out["cop_specific"] = {**(f.get("cop_specific") or {}), "questions": q, "drivers": drivers,
+                           "efficient_scope": scope,
                            "limitations": cs.get("limitations", []), "contrary": cs.get("contrary", []),
                            "recipients": [], "memory_payload": pay, "decision": final,
                            "pending_interpretation": pending,

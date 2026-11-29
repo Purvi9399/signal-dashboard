@@ -20,6 +20,7 @@ Optimization"); that is a coincidence of two independent numberings, and the bui
 | # | Date | By | Record |
 |---|---|---|---|
 | A-WL0 | 2026-11-29 | purvi | Workload Optimization authorized as COP 14 after Workflow Orchestration was formally accepted (A-WO2); identity and contracts to be confirmed in the canonical workbook, registry and existing implementation; same methodology as the thirteen accepted packages. Stop for review before COP 15 |
+| A-WL1 | 2026-11-29 | purvi | Conditionally accepted after review of SPEC.md, INTERPRETATION.md, CONNECTIONS.md and DECISIONS.md. Decisions on U-WL1 to U-WL7 and P-WL1 given (D-WL20 to D-WL26 below), to be written as ground truth first, implemented and verified; final acceptance pending, stop before COP 15 |
 
 ## Identity confirmed
 
@@ -90,7 +91,7 @@ changed as below; none of them changes another COP's behaviour.
 | `tests/test_evidence_assessment.py::test_only_the_packaged_cops_and_shared_runtime_use_the_assessment` | WL harness absent | listed | new package |
 | `tests/test_runtime_evaluation.py::test_scenario[E2E]` | test unchanged | passes again | the package's INCONCLUSIVE without task classes now carries status MISSING_DEPENDENCY and names task_classes in missing_dependencies (`rules._wl_questions`), so "Workload Optimization withholds EFFICIENT: no task classes" holds, as Policy Enforcement does for its policy store |
 
-## Test results (2026-11-29, offline, scripted replies SIMULATED, no paid model call)
+## Test results, revision 1 (2026-11-29, before A-WL1; kept as the record of that run)
 
 | Run | Result |
 |---|---|
@@ -104,20 +105,95 @@ changed as below; none of them changes another COP's behaviour.
 The evaluation's regenerated `docs/cops/evaluation/RESULTS.md` and `results.json` were restored, not committed;
 no dashboard or bench export was regenerated.
 
-## Proposed for approval (not implemented)
+## Decided by purvi, 2026-11-29 (A-WL1), and implemented
 
-| # | Proposal | Why it is not implemented |
+Ground truth first: revision 2 of GROUND_TRUTH.yaml (commit b1184c1) before the code. Nothing here changes another
+COP's labels, questions, metric_keys, thresholds, ground truth, verifiers, authority or memory policy, or a central
+metric calculation. The five questions, the metric mapping and the authority boundaries are unchanged.
+
+| # | Was | Decision | Implemented as |
+|---|---|---|---|
+| D-WL20 (U-WL3) | the model could clear WL-3 with any EFFICIENT reply | Keep unexplained high consumption INCONCLUSIVE; no COSTLY or other label; keep the narrow WL-3 trigger. A complexity explanation must cite attributable task evidence and must not establish EFFICIENT by plausibility alone; verify the evidence; INCONCLUSIVE where it cannot be established | `WorkloadDetail.task_evidence` (profiles.py) and a sentence in this COP's prompt. When WL-3 waits for the model, its basis lists `task_evidence`: the session's undisputed prompts with prompt_text (`cop_package.wl_task_evidence`, text cut to 400 characters). Two layers check a reply: the independent verifier's `complexity_evidence` (resolves each cited reference against the session's own rows) and the package read-back (`wl_cited_task_evidence`: at least one citation, each a listed task record), which gives UNSUPPORTED_EXPLANATION. COMPLEXITY_EXPLAINED stays PROVISIONALLY_SUPPORTED. The trigger is unchanged |
+| D-WL21 (U-WL7) | task_classes `{session_id: class}` read as supplied | A versioned task_classes reference with provenance, task taxonomy, effective period and authorized source; a bare mapping without trustworthy provenance is not sufficient to establish EFFICIENT | Case artifact `task_classes_reference`, contract task_classes version 1: taxonomy (id, version, classes), effective_period (from, to or null), source, provider, approved_by, approved_at, assignments (`cop_package.wl_task_class_reference`). Problems: NO_PROVENANCE (bare mapping only), NOT_APPROVED, INCOMPLETE_CONTRACT, UNSUPPORTED_VERSION, OUTSIDE_EFFECTIVE_PERIOD, CLASS_OUTSIDE_TAXONOMY: WL-3 UNTRUSTED_REFERENCE. A bare mapping beside the reference that disagrees for the session or a peer: CONFLICTING_SOURCES. Peers outside the period or of a class outside the taxonomy are excluded and listed. `requirements.REQUIREMENTS` task_classes is satisfied only by a valid reference (`tools.task_classes_problem`, as the taxonomy and risk register checks of U-CT4 and U-RK8); `tools.t_compare_task_classes` reads the validated assignments. The finding names the missing dependency task_classes_reference. The bare mapping stays the artifact Anomaly Detection reads, unchanged |
+| D-WL22 (U-WL1) | no agent_capacity reference; WL-1/WL-2 INCONCLUSIVE | A versioned agent_capacity contract (agent or lane, capacity measure and unit, effective period, source, authorized provider); no invented capacities; allocation, overload and provisioning stay INCONCLUSIVE until reference data is available and validated | Case artifact `agent_capacity`, contract agent_capacity version 1: effective_period, source, provider, approved_by, approved_at, entries (agent_or_lane, capacity_measure, unit, limit; scheduling_priority optional, from the registry's reference_data_contracts) (`cop_package.wl_capacity_reference`). Absent: MISSING_REFERENCE; invalid: UNTRUSTED_REFERENCE; valid: CLASSIFICATION_NOT_APPROVED, recorded with `compared: false`. No capacity is compared and no rule is applied: no allocation, overload or provisioning rule is approved, so OVERPROVISIONED and UNDERPROVISIONED stay unreachable |
+| D-WL23 (U-WL2) | WL-4 INCONCLUSIVE without a sequential baseline | Defer delegation-efficiency scoring and sequential-versus-parallel comparisons until comparable execution baselines exist | Unchanged behaviour; the WL-4 reason and METRICS.yaml `references.sequential_baseline` say deferred |
+| D-WL24 (U-WL6) | REDUNDANT written as optimisation_outcome with no kind | Keep optimisation_outcome; distinguish a recommendation or detected redundancy from a measured outcome after an intervention; never record anticipated savings as achieved | Every payload this COP writes carries `record_kind` (detected_redundancy or reading), `outcome_measured` false, `intervention`, `measured_outcome` and `achieved_saving` null (`cop_package._wl_record`). A precedent read back is a measured outcome only with an intervention and a non-empty measured_outcome (`_wl_measured`); others are listed with outcome_measured false, achieved_saving null, anticipated_read_as_achieved false. Never counted either way |
+| D-WL25 | EFFICIENT stated without qualification | EFFICIENT stays qualified by the evidence actually assessed; it must not imply all opportunities were ruled out | `cop_specific.efficient_scope` (`wl_efficient_scope`): the statement, the five answers, the NOT_CALCULATED metrics, the unreachable labels, the opportunities assessed (unchanged repeated work) and not assessed, `all_opportunities_ruled_out` false; the rationale begins with the qualifier |
+| D-WL26 (P-WL1) | proposal | Do not add Workflow Orchestration as a current-cycle input; no existing WO answer changes a WL decision under the approved definitions; reconsider only when a concrete behavioural question needs it | Not wired; CONNECTIONS.md records it |
+| U-WL4 | compaction re-read not counted (D-WL6) | Approved; duplicate-event counting and disputed exclusions preserved | Unchanged; scenario compaction_with_duplicate_and_disputed proves all three hold together |
+| U-WL5 | legacy constants | Preserve uncalibrated confidence | Unchanged; the UNCALIBRATED_CONFIDENCE limitation stays |
+
+## Labels changed by revision 2
+
+| Case | Revision 1 | Revision 2 |
 |---|---|---|
-| P-WL1 | Workflow Orchestration -> Workload Optimization as a current-cycle edge (many-to-many row 6, agents-harness row 18 coordination; Workflow Orchestration's P-WO1) | no Workflow Orchestration answer changes a Workload Optimization answer under the approved definitions (D-WL9: retries and stalls are already excluded here by rule), so wiring it would only list WO as context; it also changes WO's accepted downstream contract and harness |
+| bare task_classes mapping only (no reference) | EFFICIENT (or the model, above class) | INCONCLUSIVE, UNTRUSTED_REFERENCE, MISSING_DEPENDENCY task_classes_reference; no model call |
+| reference not approved, incomplete, other version, outside its period, class outside taxonomy | (not checked) | INCONCLUSIVE, UNTRUSTED_REFERENCE |
+| bare mapping disagreeing with the reference | (not checked) | INCONCLUSIVE, CONFLICTING_SOURCES |
+| model EFFICIENT above class without cited task evidence (complexity_explained_by_model) | EFFICIENT (COMPLEXITY_EXPLAINED) | INCONCLUSIVE, EFFICIENT the rejected candidate |
+| valid agent_capacity on a multi-lane session | (not read) | INCONCLUSIVE, CLASSIFICATION_NOT_APPROVED |
 
-## Unresolved (need purvi)
+Every other scenario's label is unchanged.
 
-| # | Question | Current behaviour |
+## Implementation notes, revision 2
+
+| # | Note |
+|---|---|
+| N-WL5 | In the harness both layers of D-WL20 are exercised: the independent verifier rejects every unsupported reply first (VS-01 REJECTED, the read-back records INTERPRETATION_REJECTED); the package's own UNSUPPORTED_EXPLANATION layer, behind it, is proved directly in `tests/test_cop_package_workload_optimization.py` with verified, substantive EFFICIENT replies (seven citation shapes) |
+| N-WL6 | The verifier still imports only json and statistics. It validates the task-class reference with its own code (`wl_verifier.reference`) and resolves citations against the raw rows (`wl_verifier.task_evidence`) |
+| N-WL7 | prompt_text (at most 400 characters per prompt) reaches the model only when WL-3 waits for it, and a live call still needs COPS_LLM_LIVE=1 and COPS_LLM_DATA_APPROVED=1. Offline nothing is sent |
+| N-WL8 | "Authorized source" is read as a named approver with an approval date, the convention of the accepted packages (policy store versions, approved workflow changes). No list of authorized providers is approved, so none is enforced (O-WL1) |
+
+## Test-expectation and fixture changes outside this package, revision 2
+
+| File | Change | Why |
 |---|---|---|
-| U-WL1 | Where and in what shape is the agent_capacity reference supplied (registry contract: agent or lane class, capacity measure, limit, scheduling priority; location not chosen)? | WL-1 and WL-2 INCONCLUSIVE for any multi-lane session; OVERPROVISIONED, UNDERPROVISIONED unreachable |
-| U-WL2 | What is a comparable sequential execution baseline for WL-4, and what does delegation_efficiency measure (registry Q: tokens, time or outcome)? | WL-4 INCONCLUSIVE for any multi-lane session |
-| U-WL3 | No label names "above comparable tasks and not explained by the task". Approve one (for example COSTLY), or keep INCONCLUSIVE; and confirm the model trigger (D-WL8) | the model can only clear (EFFICIENT); anything else is INCONCLUSIVE |
-| U-WL4 | Confirm that a context compaction between two reads makes the re-read not redundant (D-WL6) | not counted |
-| U-WL5 | Confidence constants are the legacy rule's, uncalibrated | as D-WL11 |
-| U-WL6 | optimisation_outcome is named for measured outcomes of changes; the shared step writes this COP's REDUNDANT recommendation under it. Keep, or add a record type? | written as optimisation_outcome (unchanged policy) |
-| U-WL7 | task_classes is `{session_id: class}` with no provenance or approver. Who supplies it, and is a class record authoritative enough to clear an estate outlier? | read as supplied |
+| `collector/cops/runtime/synthetic.py` | new `task_class_reference(assignments)`: a synthetic versioned reference | D-WL21: fixtures that supply task classes supply them with their reference |
+| `collector/cops/runtime/evaluation.py` (E2E-full) | `task_classes_reference` added beside `task_classes` | "every artifact supplied" includes the reference now |
+| `collector/cops/runtime/live_eval.py` (workload_optimization normal and abnormal cases) | `task_classes_reference` added beside `task_classes` | the case title is "among same-class peers"; with the bare mapping alone it would read INCONCLUSIVE (the bare case is covered by the harness) |
+| `tests/test_runtime_llm.py` | the WL case supplies the reference | the provider-wiring tests must still reach the model (D-WL8) |
+| `tests/test_cop_package_workload_optimization.py` | harness count 360 with 7 superseded; two scenario names added to the model test; read-back test cites task evidence; 14 new tests | revision 2 |
+
+No other test changed.
+
+## Fleet F1 (pre-existing, documented separately; scripted ground truth not changed)
+
+F1 ("abnormal tool activity: a 40x token spike over a tight quota") does not include Workload Optimization. Its
+outcome depends on Anomaly Detection's model reply, not on code in this package:
+
+| Reply source | Anomaly Detection | F1 |
+|---|---|---|
+| recorded live replies (`docs/cops/evaluation/test_bench_results.json`, replayed with `test_bench.replay_fleet`) | ANOMALOUS | PASS |
+| the generic offline script (`live_eval.offline_provider`, `fixtures.generic_careful`: "attention states present; no scripted interpretation for them", missing insights.token_outlier, path.transition_novelty) | INCONCLUSIVE | FAIL ("anomaly_detection reads ANOMALOUS") |
+
+The same offline FAIL occurs on the code before this package (0b30e80, separate worktree). F1 therefore measures
+whether a model reply interprets the deviation, and the offline bench cannot pass it without a scripted Anomaly
+Detection interpretation. That script is not added (purvi: do not alter scripted ground truth to make F1 pass).
+Re-checked on the revision 2 code (2026-11-29): offline bench F1 FAIL (Anomaly Detection INCONCLUSIVE); F1 replayed on
+its recorded live replies PASS (Anomaly Detection ANOMALOUS).
+
+## Test results, revision 2 (2026-11-29, offline, scripted replies SIMULATED, no paid model call)
+
+| Run | Result |
+|---|---|
+| this harness | 360/360, 7 superseded (complexity_explained_by_model, U-WL3); 41 scenarios |
+| the 13 accepted harnesses | unchanged: RM 133, ID 204, AT 138, PE 238, AD 252, RS 196, CT 221, RK 274 (21 superseded), IR 478 (7), RR 469 (4), BA 424 (8), CM 369 (2), WO 360 |
+| full suite (`pytest tests`) | 1101 passed, 1 skipped, 0 failed (revision 1: 1087 passed, 1 skipped; 14 new tests in `test_cop_package_workload_optimization.py`) |
+| evaluation scenarios | 25/25 |
+| test bench (offline) | 50 PASS, 1 FAIL (governance_architecture:normal, pre-existing), 3 INCONCLUSIVE (workflow_orchestration, knowledge_policy_management, governance_architecture abnormal, pre-existing); workload_optimization normal EFFICIENT, abnormal REDUNDANT, missing INCONCLUSIVE, all PASS; 27 deterministic reruns, 27 recorded-reply replays, 0 live calls |
+| fleet (offline, scripted) | F1 FAIL (pre-existing, above), F2 PASS |
+
+The evaluation's regenerated `docs/cops/evaluation/RESULTS.md` and `results.json` were restored, not committed;
+no dashboard or bench export was regenerated.
+
+## Open after revision 2 (limitations, not blocking)
+
+| # | Limitation |
+|---|---|
+| O-WL1 | No list of authorized task-class or capacity providers exists; authorization is a named approver and date, recorded, not authenticated (N-WL8) |
+| O-WL2 | The task evidence check proves a cited prompt is attributable (this session, a prompt, with text, undisputed); it does not prove the prompt makes the task complex. That remains the model's interpretation, PROVISIONALLY_SUPPORTED |
+| O-WL3 | A valid agent_capacity reference is recorded and never used: no allocation, overload or provisioning rule is approved |
+| O-WL4 | Delegation and sequential-versus-parallel comparisons deferred (D-WL23) |
+| O-WL5 | Confidence uncalibrated (U-WL5) |
+| O-WL6 | Fleet F1 offline (above) |
+| O-WL7 | Central metric deduplication (I-WO2, U-BA1) stays a separate decision |

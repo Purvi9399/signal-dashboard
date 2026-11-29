@@ -10,9 +10,10 @@
 Resource Management consumes Runtime Monitoring only (and this COP as earlier-cycle feedback), so there is no
 current-cycle cycle.
 
-Workflow Orchestration -> Workload Optimization (many-to-many row 6) is a proposal, not wired (P-WL1): no WO answer
-would change a WL answer under the approved definitions, because retries and stalls are already excluded here by
-rule (D-WL6, D-WL9).
+Workflow Orchestration -> Workload Optimization (many-to-many row 6) is not wired: purvi decided on 2026-11-29
+(P-WL1, D-WL26) not to add it, because no existing WO answer changes a WL decision under the approved definitions
+(retries and stalls are already excluded here by rule, D-WL6, D-WL9). It is reconsidered only when a concrete
+behavioural question needs that input.
 
 ## Downstream
 

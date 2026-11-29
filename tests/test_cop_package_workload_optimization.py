@@ -78,7 +78,10 @@ def test_rule_still_names_its_metric_inputs():
 
 def test_harness_meets_ground_truth(bench):
     assert bench["failed"] == [], bench["failed"][:3]
-    assert bench["passed"] == len(bench["expectations"]) == 240 and bench["superseded"] == []
+    # revision 2 (purvi, 2026-11-29): 14 scenarios added; complexity_explained_by_model superseded (U-WL3): its
+    # seven expectations replaced, as GROUND_TRUTH.yaml superseded records
+    assert bench["passed"] == len(bench["expectations"]) == 360 and len(bench["superseded"]) == 7
+    assert {r["scenario"] for r in bench["superseded"]} == {"complexity_explained_by_model"}
 
 
 # ---------------------------------------------------------------- the unchanged-repeat recount (D-WL6, D-WL19)
@@ -181,7 +184,8 @@ def test_model_only_for_wl3_above_comparable(bench):
         if cs.get("pending_interpretation"):
             assert cs["pending_interpretation"] == ["WL-3"], name
             assert name in ("differing_task_complexity", "complexity_explained_by_model",
-                            "model_label_outside_candidates"), name
+                            "model_label_outside_candidates", "complexity_explained_with_task_evidence",
+                            "adversarial_complexity_explanations"), name
         else:
             assert cs.get("stop_reason") == P.DECIDED_WITHOUT_MODEL and not r["llm_invocations"], name
     assert all(x.get("simulated") for r in bench["results"].values() for x in r["llm_invocations"]
@@ -189,12 +193,14 @@ def test_model_only_for_wl3_above_comparable(bench):
 
 
 def test_read_back_accepts_efficient_only():
-    base = {"cop_specific": {"questions": {"WL-3": {"answer": "INCONCLUSIVE", "basis": {}, "sufficiency_reasons": [
+    base = {"cop_specific": {"questions": {"WL-3": {"answer": "INCONCLUSIVE", "basis": {"task_evidence": [
+        {"ref": "observable:p1", "prompt_text": "rewrite"}]}, "sufficiency_reasons": [
         {"code": P.INTERPRETATION_REQUIRED}]}, **{q: {"answer": a, "basis": {}} for q, a in (
             ("WL-1", "SINGLE_LANE"), ("WL-2", "SINGLE_LANE"), ("WL-4", "NO_DELEGATION"),
             ("WL-5", "NO_OPPORTUNITY_SHOWN"))}}, "pending_interpretation": ["WL-3"], "memory_payload": {}}}
     ok = P.interpreted_workload_optimization({"origin": ORIGIN_LLM, "label": "EFFICIENT", "status": "SUBSTANTIVE",
-                                              "verified": True, "cop_specific": {}}, copy.deepcopy(base))
+                                              "verified": True, "cop_specific": {"detail": {
+                                                  "task_evidence": ["observable:p1"]}}}, copy.deepcopy(base))
     assert ok["label"] == "EFFICIENT" and answers(ok)["WL-3"] == "COMPLEXITY_EXPLAINED"
     bad = P.interpreted_workload_optimization({"origin": ORIGIN_LLM, "label": "BOTTLENECK", "status": "SUBSTANTIVE",
                                                "verified": True, "cop_specific": {}}, copy.deepcopy(base))
@@ -285,3 +291,132 @@ def test_a_wrong_classification_is_opposed_in_vs01(bench):
     item = SUP.EVALUATORS["workload_independent_check"](
         {"case": case, "finding": f, "tool_calls": [], "upstream": {}}, {}, "quiet", "EFFICIENT")
     assert item["direction"] == "opposes"
+
+
+# ---------------------------------------------------------------- purvi, 2026-11-29 (U-WL1, U-WL3, U-WL6, U-WL7)
+
+def _read_back_base():
+    return {"cop_specific": {"questions": {"WL-3": {"answer": "INCONCLUSIVE", "basis": {"task_evidence": [
+        {"ref": "observable:p1", "prompt_text": "rewrite"}]}, "sufficiency_reasons": [
+        {"code": P.INTERPRETATION_REQUIRED}]}, **{q: {"answer": a, "basis": {}} for q, a in (
+            ("WL-1", "SINGLE_LANE"), ("WL-2", "SINGLE_LANE"), ("WL-4", "NO_DELEGATION"),
+            ("WL-5", "NO_OPPORTUNITY_SHOWN"))}}, "pending_interpretation": ["WL-3"], "memory_payload": {}}}
+
+
+@pytest.mark.parametrize("cited", [None, [], ["observable:nope"], ["observable:p1", "observable:nope"],
+                                   ["finding:x"], [{"ref": "observable:p1"}], "observable:p1"])
+def test_package_read_back_rejects_an_explanation_without_task_evidence(cited):
+    """The package's own layer (behind the independent verifier): even a verified, substantive EFFICIENT is not read
+    back unless every citation is a listed task record of the session and at least one is cited."""
+    det = {} if cited is None else {"task_evidence": cited}
+    out = P.interpreted_workload_optimization({"origin": ORIGIN_LLM, "label": "EFFICIENT", "status": "SUBSTANTIVE",
+                                               "verified": True, "confidence": 0.99,
+                                               "cop_specific": {"detail": det}}, _read_back_base())
+    q = out["cop_specific"]["questions"]["WL-3"]
+    assert out["label"] == "INCONCLUSIVE" and out["verified"] is False
+    assert out["rejected_candidate"]["label"] == "EFFICIENT"
+    assert q["answer"] == "INCONCLUSIVE" and P.UNSUPPORTED_EXPLANATION in [r["code"] for r in q["sufficiency_reasons"]]
+    assert out["cop_specific"]["efficient_scope"] is None
+
+
+def test_efficient_read_back_is_qualified():
+    out = P.interpreted_workload_optimization({"origin": ORIGIN_LLM, "label": "EFFICIENT", "status": "SUBSTANTIVE",
+                                               "verified": True, "rationale": "task explains it", "cop_specific": {
+                                                   "detail": {"task_evidence": ["observable:p1"]}}}, _read_back_base())
+    sc = out["cop_specific"]["efficient_scope"]
+    assert out["label"] == "EFFICIENT" and sc["all_opportunities_ruled_out"] is False
+    assert out["rationale"].startswith(P.WL_EFFICIENT_QUALIFIER)
+    assert out["cop_specific"]["memory_payload"]["record_kind"] == "reading"
+    assert out["cop_specific"]["memory_payload"]["outcome_measured"] is False
+
+
+class _S:
+    def __init__(self, sid, day, rows=None):
+        self.id = sid
+        self.rows = rows or [{"occurred_at": f"2026-10-{day:02d}T10:00:00Z"}]
+
+
+def _ref(**over):
+    r = {"contract": "task_classes", "version": "1", "taxonomy": {"id": "t", "version": "1", "classes": ["a", "b"]},
+         "effective_period": {"from": "2026-10-05", "to": "2026-10-20"}, "source": "s", "provider": "p",
+         "approved_by": "rev", "approved_at": "2026-10-01", "assignments": {"x": "a", "y": "a", "z": "a", "w": "b"}}
+    r.update(over)
+    return r
+
+
+def test_task_class_reference_contract():
+    x, y, z, w = _S("x", 9), _S("y", 6), _S("z", 2), _S("w", 7)
+    ss = [x, y, z, w]
+    ok = P.wl_task_class_reference(_ref(), None, x, ss)
+    assert ok["status"] == "VALID" and ok["assignments"] == {"w": "b", "x": "a", "y": "a"}
+    assert ok["excluded"] == [{"session_id": "z", "why": "outside the effective period"}]
+    codes = lambda r: [p["code"] for p in r["problems"]]                                       # noqa: E731
+    assert P.wl_task_class_reference(None, None, x, ss)["status"] == "MISSING"
+    assert codes(P.wl_task_class_reference(None, {"x": "a"}, x, ss)) == ["NO_PROVENANCE"]
+    assert "NOT_APPROVED" in codes(P.wl_task_class_reference(_ref(approved_by=" "), None, x, ss))
+    assert "UNSUPPORTED_VERSION" in codes(P.wl_task_class_reference(_ref(version="2"), None, x, ss))
+    assert "INCOMPLETE_CONTRACT" in codes(P.wl_task_class_reference(_ref(provider=None), None, x, ss))
+    assert "INCOMPLETE_CONTRACT" in codes(P.wl_task_class_reference(_ref(assignments={}), None, x, ss))
+    assert "OUTSIDE_EFFECTIVE_PERIOD" in codes(P.wl_task_class_reference(_ref(), None, _S("x", 21), ss))
+    assert "CLASS_OUTSIDE_TAXONOMY" in codes(P.wl_task_class_reference(
+        _ref(assignments={"x": "c", "y": "a"}), None, x, ss))
+    c = P.wl_task_class_reference(_ref(), {"x": "a", "y": "b"}, x, ss)
+    assert c["status"] == "CONFLICTING" and c["conflicts"] == ["y"]
+    # a disagreement outside the session's class and peers is not a conflict for this comparison
+    assert P.wl_task_class_reference(_ref(), {"x": "a", "w": "a"}, x, ss)["status"] == "VALID"
+
+
+def test_capacity_reference_is_validated_never_compared():
+    good = {"contract": "agent_capacity", "version": "1", "effective_period": {"from": "2026-10-01", "to": None},
+            "source": "s", "provider": "p", "approved_by": "rev", "approved_at": "2026-10-01",
+            "entries": [{"agent_or_lane": "sub-0", "capacity_measure": "steps", "unit": "steps", "limit": 3}]}
+    assert P.wl_capacity_reference(None)["status"] == "MISSING"
+    v = P.wl_capacity_reference(good)
+    assert v["status"] == "VALID" and v["compared"] is False
+    bad = dict(good, entries=[{"agent_or_lane": "sub-0", "capacity_measure": "steps", "limit": True}])
+    assert P.wl_capacity_reference(bad)["status"] == "UNTRUSTED"
+
+
+def test_task_evidence_is_the_sessions_undisputed_prompts_with_text():
+    rows = [{"observable_id": "a", "observable_type": "user_prompt", "prompt_text": "do x", "occurred_at": "1"},
+            {"observable_id": "b", "observable_type": "user_prompt", "prompt_text": "do y", "collectors_agree": False,
+             "occurred_at": "2"},
+            {"observable_id": "c", "observable_type": "user_prompt", "occurred_at": "3"},
+            {"observable_id": "d", "observable_type": "tool_request", "prompt_text": "x", "occurred_at": "4"}]
+    assert [x["ref"] for x in P.wl_task_evidence(_S("s", 9, rows))] == ["observable:a"]
+    from cops.runtime import wl_verifier as V
+
+    class C:
+        session = _S("s", 9, rows)
+    assert V.task_evidence(C, ["observable:a"])[0] is True
+    for bad in (["observable:b"], ["observable:c"], ["observable:d"], ["observable:zz"], [], None):
+        assert V.task_evidence(C, bad)[0] is False, bad
+
+
+def test_precedents_distinguish_measured_outcomes_from_recommendations():
+    mem = {"optimisation_outcome": [
+        {"record_id": "r1", "payload": {"label": "REDUNDANT", "record_kind": "recommendation",
+                                        "anticipated_saving_tokens": 3000}},
+        {"record_id": "r2", "payload": {"label": "REDUNDANT", "measured_outcome": {"saving": 1200}}},
+        {"record_id": "r3", "payload": {"label": "REDUNDANT", "intervention": "cache reads",
+                                        "measured_outcome": {"saving": 1200, "measured_over_sessions": 5}}}]}
+    got = {p["record_id"]: (p["outcome_measured"], p["achieved_saving"], p["counted"])
+           for p in P._wl_precedents(mem)}
+    assert got == {"r1": (False, None, False), "r2": (False, None, False), "r3": (True, 1200, False)}
+
+
+def test_written_record_is_never_a_measured_outcome(bench):
+    for name in ("unnecessary_repeated_work", "recommendation_without_measured_outcome"):
+        pay = fin(bench, name)["cop_specific"]["memory_payload"]
+        assert pay["record_kind"] == "detected_redundancy" and pay["outcome_measured"] is False
+        assert pay["measured_outcome"] is None and pay["achieved_saving"] is None
+
+
+def test_no_efficient_without_a_trusted_task_class_record(bench):
+    for name, r in bench["results"].items():
+        f = r["cop"]["finding"]
+        ref = ((f["cop_specific"].get("questions") or {}).get("WL-3", {}).get("basis") or {}).get(
+            "task_class_reference") or {}
+        if f["label"] == "EFFICIENT":
+            assert ref.get("status") == "VALID", name
+            assert f["cop_specific"]["efficient_scope"]["all_opportunities_ruled_out"] is False, name

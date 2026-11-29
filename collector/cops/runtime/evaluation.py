@@ -1081,6 +1081,8 @@ def e2e_full(ctx):
         "recovery_records": [S.recovery_record("ckpt-1", {"files": {"app.py": "v41"}, "db_schema": 12}, 3, 3)],
         "quotas": {S.OPS: {"token_budget": 10_000_000, "synthetic": True}},
         "task_classes": {x: "deploy" for x in peers},
+        # purvi, 2026-11-29 (U-WL7): task classes are supplied with their versioned reference
+        "task_classes_reference": S.task_class_reference({x: "deploy" for x in peers}),
     }
     # Context & Memory uses its own investigation script: the generic reply can cite only
     # scalar tool fields, and the snapshot tools return lists (first run of this scenario).

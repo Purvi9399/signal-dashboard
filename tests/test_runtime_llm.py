@@ -58,8 +58,9 @@ WL_CLASSES = {r["session_id"]: "feature" for r in WL_ROWS if r.get("session_id")
 def one(cop, provider, budget=None):
     rt = rt_with(provider, budget)
     if cop == "workload_optimization":
-        rt = E.make_runtime("llm-case", "llm1", WL_ROWS, {"task_classes": WL_CLASSES}, provider=provider,
-                            budget=budget)
+        rt = E.make_runtime("llm-case", "llm1", WL_ROWS, {"task_classes": WL_CLASSES,
+                                                          "task_classes_reference": S.task_class_reference(WL_CLASSES)},
+                            provider=provider, budget=budget)
     if cop == "incident_response":
         from cops.runtime.graph import run_case
         out = run_case(rt, cops=IR_UPSTREAM + [cop])["results"][cop]

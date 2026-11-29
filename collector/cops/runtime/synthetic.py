@@ -135,3 +135,15 @@ def context_snapshots(constraints_initial, dropped_ids, compaction_at, initial_a
          "instructions_version": "v1", "constraints": after,
          "provenance": {"source": "compaction_summary", "hash": sha(after)}, "synthetic": True},
     ]
+
+
+def task_class_reference(assignments, classes=None, effective_from="2026-10-01"):
+    """A versioned task_classes reference (packages/workload_optimization, purvi 2026-11-29, U-WL7) for synthetic
+    assignments {session_id: class}: taxonomy of the assigned classes, effective from effective_from with no end,
+    synthetic source, provider and approver."""
+    cls = sorted(set(classes or assignments.values()))
+    return {"contract": "task_classes", "version": "1",
+            "taxonomy": {"id": "synthetic-task-taxonomy", "version": "1", "classes": cls},
+            "effective_period": {"from": effective_from, "to": None}, "source": "synthetic-fixture",
+            "provider": "synthetic-task-classifier", "approved_by": "workload-reviewer@tenant-a.example",
+            "approved_at": effective_from, "assignments": dict(assignments), "synthetic": True}

@@ -6,8 +6,10 @@ therefore shares no code with the package's interpreter (`class_comparison`, `wl
 
 - the raw session rows (`case.session.rows`) and, for the task-class comparison, each session's measured tokens,
   actions, minutes and tool (the shared measurement, `signal_metrics.Session`, never a package answer),
-- the task_classes artifact as supplied to the case and the approved thresholds and minimum history in the case
-  configuration (`metrics_config.json`), and
+- the task_classes_reference artifact (and the bare task_classes mapping, for agreement) as supplied to the case,
+  validated here against the versioned contract (purvi, 2026-11-29, U-WL7), and the approved thresholds and minimum
+  history in the case configuration (`metrics_config.json`),
+- the case session's own rows for the task evidence a model's complexity explanation cites (U-WL3), and
 - the claims in the finding (its `cop_specific.questions`, or the assess_workload_questions tool result a model
   finding read) and its label.
 
@@ -19,12 +21,18 @@ threshold:
   compaction since, and whose previous identical command did not fail;
 - the session is compared with the other sessions of its own task class, with at least min_sessions_for_baseline of
   them, on tokens against the class median and on actions per minute against the class median for its tool;
-- more than one agent lane, an unequal distribution or delegation is never by itself inefficient.
+- more than one agent lane, an unequal distribution or delegation is never by itself inefficient;
+- a task-class record is a comparable baseline only as a versioned reference (contract task_classes, version 1,
+  taxonomy with id, version and classes, effective period covering the session, source, provider, approver and date,
+  assignments); a bare mapping is not;
+- a model's complexity explanation is supported only when every task_evidence reference it cites is an undisputed
+  prompt of the case session carrying prompt_text, and it cites at least one.
 """
 import json
 import statistics
 
-CHECKS = ("lanes", "unchanged_repeats", "task_class", "class_comparison", "label_consistency")
+CHECKS = ("lanes", "unchanged_repeats", "task_class_provenance", "task_class", "class_comparison",
+          "complexity_evidence", "label_consistency")
 HOT = ("EXCEPTION", "CRITICAL")
 _SKIP = ("tool_result", "permission_request", "mcp_result", "subagent_start", "subagent_stop")
 _CHANGES = ("file_modify", "file_create", "file_delete", "file_rename")
@@ -103,13 +111,91 @@ def repeats(rows):
     return found
 
 
+def _isdate(v):
+    return isinstance(v, str) and len(v) >= 10 and v[4] == "-" and v[7] == "-" and \
+        (v[:4] + v[5:7] + v[8:10]).isdigit()
+
+
+def _day(sess):
+    ds = sorted(str(r.get("occurred_at"))[:10] for r in (sess.rows or []) if _isdate(str(r.get("occurred_at") or "")))
+    return ds[0] if ds else None
+
+
+def _covers(period, day):
+    end = period.get("to")
+    return day is not None and day >= period["from"][:10] and (not end or day < str(end)[:10])
+
+
+def reference(case):
+    """The task-class record, validated here (U-WL7): (status, problems, usable assignments). VALID, MISSING,
+    UNTRUSTED or CONFLICTING."""
+    art = case.artifact if hasattr(case, "artifact") else (lambda k: None)
+    ref, bare = art("task_classes_reference"), art("task_classes")
+    if not ref:
+        return ("UNTRUSTED", ["bare mapping without provenance"], {}) if bare else ("MISSING", [], {})
+    if not isinstance(ref, dict):
+        return "UNTRUSTED", ["not a record"], {}
+    bad = []
+    if ref.get("contract") != "task_classes":
+        bad.append("contract")
+    if str(ref.get("version")) != "1":
+        bad.append("version")
+    tax = ref.get("taxonomy") if isinstance(ref.get("taxonomy"), dict) else {}
+    classes = tax.get("classes") if isinstance(tax.get("classes"), list) else []
+    if not (_present(tax.get("id")) and _present(tax.get("version")) and classes):
+        bad.append("taxonomy")
+    per = ref.get("effective_period") if isinstance(ref.get("effective_period"), dict) else {}
+    if not _isdate(per.get("from")) or (per.get("to") and not _isdate(per.get("to"))):
+        bad.append("effective_period")
+    for k in ("source", "provider", "approved_by", "approved_at"):
+        if not (isinstance(ref.get(k), str) and ref[k].strip()):
+            bad.append(k)
+    asg = ref.get("assignments") if isinstance(ref.get("assignments"), dict) else {}
+    if not asg:
+        bad.append("assignments")
+    if bad:
+        return "UNTRUSTED", bad, {}
+    mine = asg.get(case.session_id)
+    if mine is not None and mine not in classes:
+        return "UNTRUSTED", ["session class outside taxonomy"], {}
+    if not _covers(per, _day(case.session)):
+        return "UNTRUSTED", ["session outside effective period"], {}
+    days = {x.id: _day(x) for x in (case.sessions or [])}
+    use = {k: v for k, v in asg.items() if v in classes and (k == case.session_id or k not in days
+                                                               or _covers(per, days[k]))}
+    if bare:
+        clash = [k for k, v in use.items() if (k == case.session_id or v == mine) and k in bare and bare[k] != v]
+        if clash:
+            return "CONFLICTING", ["bare mapping disagrees: " + ", ".join(sorted(clash))], use
+    return "VALID", [], use
+
+
+def task_evidence(case, cited):
+    """Whether the cited references are attributable task evidence (U-WL3): (ok or None, why)."""
+    if not isinstance(cited, list) or not cited:
+        return False, "no task evidence cited"
+    rows = {f"observable:{r.get('observable_id')}": r for r in (case.session.rows or [])}
+    bad = []
+    for c in cited:
+        r = rows.get(c) if isinstance(c, str) else None
+        if r is None:
+            bad.append(f"{c}: not a row of this session")
+        elif r.get("observable_type") != "user_prompt":
+            bad.append(f"{c}: a {r.get('observable_type')} row, not a prompt")
+        elif not _present(r.get("prompt_text")) or not str(r.get("prompt_text")).strip():
+            bad.append(f"{c}: a prompt with no prompt_text")
+        elif r.get("collectors_agree") is False:
+            bad.append(f"{c}: disputed by the collectors")
+    return (not bad), ("; ".join(bad[:5]) if bad else f"{len(cited)} cited prompt(s) of this session with text")
+
+
 def class_facts(case):
-    """The session against its own task class, derived here (D-WL5)."""
-    tc = case.artifact("task_classes") if hasattr(case, "artifact") else None
+    """The session against its own task class, derived here (D-WL5), from the validated reference (U-WL7)."""
     s = case.session
     cfg = case.cfg or {}
-    if not tc:
-        return {"status": "MISSING"}
+    st, why, tc = reference(case)
+    if st != "VALID":
+        return {"status": st, "why": why}
     cls = tc.get(case.session_id)
     if cls is None:
         return {"status": "NO_CLASS"}
@@ -178,7 +264,18 @@ def verify(case, finding, label, tool_calls=None):
         f"derived {len(rep)} unchanged repeat(s) ({rep_state}); finding says {claimed}" if claimed is not None
         else "the finding states no repeat count")
     cc = b3.get("class_comparison") or {}
-    if cf["status"] in ("MISSING", "NO_CLASS"):
+    claimed_ref = cc.get("status") == "COMPARED" or (cc.get("reference") or {}).get("status") == "VALID"
+    if cf["status"] in ("UNTRUSTED", "CONFLICTING"):
+        put("task_class_provenance", False if claimed_ref else True,
+            f"the task-class record is {cf['status']} ({', '.join(cf['why'])}); finding "
+            + ("compares against it" if claimed_ref else f"says {cc.get('status')}"))
+    elif cf["status"] == "MISSING":
+        put("task_class_provenance", None if not claimed_ref else False, "no task-class record supplied")
+    else:
+        put("task_class_provenance", True, "a valid versioned task-class reference covers the session")
+    if cf["status"] in ("UNTRUSTED", "CONFLICTING"):
+        put("task_class", None, f"no trusted task class ({cf['status']})")
+    elif cf["status"] in ("MISSING", "NO_CLASS"):
         put("task_class", None if not cc else cc.get("status") in ("MISSING", "NO_CLASS"),
             f"no task class derivable ({cf['status']}); finding says {cc.get('status')}")
     else:
@@ -199,6 +296,11 @@ def verify(case, finding, label, tool_calls=None):
     model_cleared = w3.get("outcome") == "COMPLEXITY_EXPLAINED" or (
         (finding or {}).get("origin") == "llm_hypothesis" and any(r.get("code") == "INTERPRETATION_REQUIRED"
                                                         for r in w3.get("reasons") or []))
+    cited = (((finding or {}).get("cop_specific") or {}).get("detail") or {}).get("task_evidence")
+    ev_ok, ev_why = (None, "no complexity explanation to check")
+    if model_cleared and label == "EFFICIENT":
+        ev_ok, ev_why = task_evidence(case, cited)
+    put("complexity_evidence", ev_ok, ev_why)
     note = ""
     if label == "REDUNDANT" and rep_state not in HOT:
         why = f"REDUNDANT, but {len(rep)} unchanged repeat(s) is {rep_state}, not a deviation state"
@@ -211,8 +313,12 @@ def verify(case, finding, label, tool_calls=None):
             why = f"EFFICIENT, but the session cannot be compared with its task class ({cf['status']})"
         elif cf["deviating"] and not model_cleared:
             why = f"EFFICIENT, but the session is above comparable tasks ({cf['deviating']}) and nothing explains it"
+        elif cf["deviating"] and ev_ok is not True:
+            why = f"EFFICIENT, but the session is above comparable tasks ({cf['deviating']}) and the explanation " \
+                  f"cites no attributable task evidence ({ev_why})"
         elif cf["deviating"]:
-            note = f"; above comparable tasks ({cf['deviating']}): EFFICIENT rests on the model's interpretation"
+            note = f"; above comparable tasks ({cf['deviating']}): EFFICIENT rests on the model's interpretation of " \
+                   f"cited task evidence ({ev_why})"
     elif label in ("BOTTLENECK", "OVERPROVISIONED", "UNDERPROVISIONED"):
         why = f"{label} needs a reference no case supplies (duration per task class, agent capacity)"
     if label in (None, "INCONCLUSIVE"):

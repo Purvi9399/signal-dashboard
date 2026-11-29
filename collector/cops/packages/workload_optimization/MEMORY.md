@@ -19,4 +19,12 @@ The shared step (`graph.validate_memory_update`) writes optimisation_outcome for
 (EFFICIENT is the quiet interpretation; INCONCLUSIVE is not written). The payload (`cop_specific.memory_payload`)
 holds the five answers, the label, the unchanged repeats, who decided (package or model) and the precedents read.
 A record is written VERIFIED at most; only an independent reviewer validates it (the COP's own validation is
-denied). Whether a recommendation belongs under optimisation_outcome is U-WL6.
+denied).
+
+purvi, 2026-11-29 (U-WL6, D-WL24): the record type stays optimisation_outcome for compatibility, but every record
+this COP writes says what it is: `record_kind` detected_redundancy (REDUNDANT) or reading, `outcome_measured` false,
+`intervention`, `measured_outcome` and `achieved_saving` null. An anticipated saving is never recorded as achieved.
+When read back, a precedent is a measured outcome only when it names an intervention and a non-empty
+measured_outcome; every other record (a recommendation, a detection, an anticipated saving) is listed with
+`outcome_measured` false, `achieved_saving` null and `anticipated_read_as_achieved` false. Neither kind is ever
+counted.

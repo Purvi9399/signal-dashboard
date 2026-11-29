@@ -12,9 +12,9 @@ Events: one row per tool_use_id (else observable_id), in time order (`_ba_events
 
 | Question | Answer when |
 |---|---|
-| WL-1 | one agent lane SINGLE_LANE; with subagent lanes the distribution is reported and the answer is INCONCLUSIVE (MISSING_REFERENCE agent_capacity) |
-| WL-2 | one agent lane SINGLE_LANE; otherwise the load per lane is reported and the answer is INCONCLUSIVE (MISSING_REFERENCE agent_capacity). A stall is observed, never relabelled |
-| WL-3 | a blocking check (CONFLICTING_SOURCES) INCONCLUSIVE; no task class for the session INCONCLUSIVE (MISSING_REFERENCE task_classes); a class measure that cannot be measured INCONCLUSIVE (MISSING_DATA); fewer same-class peers than min_sessions_for_baseline INCONCLUSIVE (INSUFFICIENT_HISTORY); a class measure in EXCEPTION or CRITICAL INCONCLUSIVE with INTERPRETATION_REQUIRED; otherwise ABOVE_ESTATE_ONLY when the estate reading deviates, else WITHIN_COMPARABLE |
+| WL-1 | one agent lane SINGLE_LANE; with subagent lanes the distribution is reported and the answer is INCONCLUSIVE: MISSING_REFERENCE agent_capacity (none supplied), UNTRUSTED_REFERENCE (the reference fails its contract) or CLASSIFICATION_NOT_APPROVED (valid, but no allocation rule is approved; nothing is compared) |
+| WL-2 | one agent lane SINGLE_LANE; otherwise the load per lane is reported and the answer is INCONCLUSIVE, as WL-1 (overload and underutilization are never classified). A stall is observed, never relabelled |
+| WL-3 | a blocking check (CONFLICTING_SOURCES) INCONCLUSIVE; a task-class record without trustworthy provenance (a bare mapping, or a reference not approved, incomplete, of another version, not covering the session, or giving the session a class outside its taxonomy) INCONCLUSIVE (UNTRUSTED_REFERENCE task_classes); a bare mapping that disagrees with the reference INCONCLUSIVE (CONFLICTING_SOURCES); no task class for the session INCONCLUSIVE (MISSING_REFERENCE task_classes); a class measure that cannot be measured INCONCLUSIVE (MISSING_DATA); fewer same-class peers than min_sessions_for_baseline INCONCLUSIVE (INSUFFICIENT_HISTORY); a class measure in EXCEPTION or CRITICAL INCONCLUSIVE with INTERPRETATION_REQUIRED; otherwise ABOVE_ESTATE_ONLY when the estate reading deviates, else WITHIN_COMPARABLE |
 | WL-4 | no subagent lane NO_DELEGATION; otherwise INCONCLUSIVE (MISSING_REFERENCE sequential_baseline) with the delegation metrics reported |
 | WL-5 | unchanged repeats per lane in EXCEPTION or CRITICAL on insights.repetition's thresholds REDUNDANT_WORK; repeats only when disputed rows are included INCONCLUSIVE (CONFLICTING_SOURCES); recounted insights.retry in a deviation state INCONCLUSIVE (ITERATION_NOT_ASSESSED); otherwise NO_OPPORTUNITY_SHOWN |
 
@@ -45,13 +45,22 @@ reason is `decided_by_package_without_model`. The tool result names the pending 
 accepts. Offline, or without COPS_LLM_LIVE=1 and COPS_LLM_DATA_APPROVED=1, no provider is called and the finding
 stays INCONCLUSIVE.
 
-Read-back: WL-3 accepts EFFICIENT (COMPLEXITY_EXPLAINED) only. Any other label makes the finding INCONCLUSIVE with
-the label kept as `rejected_candidate`.
+Read-back: WL-3 accepts EFFICIENT (COMPLEXITY_EXPLAINED) only, and only when the reply cites attributable task
+evidence (purvi, 2026-11-29, U-WL3; D-WL20): `detail.task_evidence` lists at least one reference, and every reference
+is one of WL-3's `basis.task_evidence`, the session's undisputed prompts carrying prompt_text
+(`cop_package.wl_task_evidence`, listed to the model by assess_workload_questions, prompt_text cut to 400
+characters). A plausible explanation alone never establishes EFFICIENT: without valid citations WL-3 stays
+INCONCLUSIVE (UNSUPPORTED_EXPLANATION, `wl_cited_task_evidence`) with EFFICIENT kept as `rejected_candidate`. Any
+other label makes the finding INCONCLUSIVE with the label kept as `rejected_candidate`. No new label (COSTLY) exists:
+unexplained consumption above comparable tasks is INCONCLUSIVE.
 
 ## Verification
 
 The independent verifier (`runtime/wl_verifier.py`) shares no code with this interpreter. It re-derives the lanes,
 the distinct undisputed events, the unchanged repeats, the retries and the task-class peers from the raw rows and the
-task_classes artifact. It compares them with the finding's claims and checks the label against them. VS-01 grades
+task_classes_reference artifact, which it validates against the contract itself (`task_class_provenance`). For a
+model's EFFICIENT above comparable tasks it resolves every cited task_evidence reference against the session's own
+rows (`complexity_evidence`): a reference that is not a row of this session, not a prompt, a prompt with no text or a
+disputed row fails, as does no citation. It compares them with the finding's claims and checks the label against them. VS-01 grades
 the finding on that check (`workload_independent_check`, required) with the task class record, the usage metrics,
 the rule baseline and memory (`support._workload`). A failed check opposes the reading.

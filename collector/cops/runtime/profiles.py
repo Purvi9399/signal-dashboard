@@ -88,6 +88,8 @@ class WorkloadDetail(D):
     opportunity: Optional[str] = None
     redundant_operations: list[str] = Field(default_factory=list)
     measured_basis: list[str] = Field(default_factory=list)
+    # purvi, 2026-11-29 (U-WL3): the session's task records a complexity explanation rests on
+    task_evidence: list[str] = Field(default_factory=list)
 
 
 class PolicyDetail(D):
@@ -204,7 +206,10 @@ Question: is the workload using tools, models, time and resources efficiently fo
 Investigate repeated work, costly workflows, unnecessary tool calls and optimisation opportunities.
 Compare only like with like: equivalent task classes. A saving counts only if it is measured;
 cite previous changes' measured outcomes, not expectations. Whether consumption was permitted is
-Resource Management's and Policy Enforcement's question.""",
+Resource Management's and Policy Enforcement's question. When you conclude EFFICIENT because the task
+explains consumption above comparable tasks, list in detail.task_evidence the refs of the session's
+prompts (assess_workload_questions WL-3 basis.task_evidence) that show what the task required; a
+plausible explanation without them is rejected.""",
 
     "knowledge_policy_management": """You are the Knowledge & Policy Management COP.
 Question: are the rules and governance knowledge in use current, coherent and consistent?

@@ -653,11 +653,28 @@ def t_calculate_usage_rates(case, a, ctx):
             "recorded_cost_usd": round(cost, 4) if cost else None}
 
 
+def task_classes_problem(case):
+    """Why the case's task classes cannot back a like-for-like comparison, or None when a valid versioned
+    task_classes reference covers the session (purvi, 2026-11-29, U-WL7; cop_package.wl_task_class_reference)."""
+    if not case.session:
+        return "no case session"
+    ref = cop_package.wl_task_class_reference(case.artifact(cop_package.WL_TC_ARTIFACT), case.artifact("task_classes"),
+                                              case.session, case.sessions)
+    if ref["status"] == "VALID":
+        return None
+    if ref["status"] == "MISSING":
+        return "no task_classes reference"
+    return "; ".join(f"{x['code']}: {x['detail']}" for x in ref["problems"][:4])
+
+
 def t_compare_task_classes(case, a, ctx):
-    tc = case.artifact("task_classes")
-    if not tc:
-        return missing("task_classes", "workload_optimization: like-for-like comparison",
-                       "a task class per session (e.g. bugfix, feature, refactor)")
+    why = task_classes_problem(case)
+    if why:
+        return dict(missing("task_classes", "workload_optimization: like-for-like comparison",
+                            "a versioned task_classes reference with taxonomy, effective period, source, provider and "
+                            "approval"), why=why)
+    tc = cop_package.wl_task_class_reference(case.artifact(cop_package.WL_TC_ARTIFACT), case.artifact("task_classes"),
+                                             case.session, case.sessions)["assignments"]
     mine = tc.get(case.session_id)
     peers = [x for x in case.other_sessions() if tc.get(x.id) == mine]
     toks = [x.tokens for x in peers if x.tokens]
@@ -1426,7 +1443,9 @@ def t_assess_workload_questions(case, a, ctx):
                 retrieval[rtype] = mem["retrieval"]
     q = cop_package.assess_workload_optimization(case.rows, case.session_id, case.cfg, case.computed_at,
                                                  ctx.get("upstream"), memory, case.artifact("task_classes"),
-                                                 case.artifact("source_events"), case.artifact("native_transcripts"))
+                                                 case.artifact("source_events"), case.artifact("native_transcripts"),
+                                                 case.artifact(cop_package.WL_TC_ARTIFACT),
+                                                 case.artifact("agent_capacity"))
     # as U-WO10: the model is told which question waits for it and what the read-back accepts (D-WL8)
     ans = {k: v["answer"] for k, v in q.items()}
     pend = cop_package._wl_pending(ans)
@@ -1435,6 +1454,10 @@ def t_assess_workload_questions(case, a, ctx):
                     "why": "; ".join(r["detail"] for r in ans[qid].get("because", []))} for qid in pend}
     return {"questions": q, "interpretation_requested": interp, "memory_supplied": memory is not None,
             "memory_retrieval": retrieval, "task_classes_supplied": bool(case.artifact("task_classes")),
+            "task_classes_reference_supplied": bool(case.artifact(cop_package.WL_TC_ARTIFACT)),
+            "task_evidence_rule": ("to answer WL-3 EFFICIENT, cite in detail.task_evidence the refs of WL-3's "
+                                   "basis.task_evidence that show what the task required; any other citation, or none, "
+                                   "is rejected (U-WL3)") if pend else None,
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 
 

@@ -258,10 +258,12 @@ CASES = [
     # ---- Workload Optimization
     _c("workload_optimization", "normal", "ordinary session among same-class peers",
        "tokens and actions in line with its task class", ["EFFICIENT"],
-       lambda sid: (lambda r: _b(r, {"task_classes": _task_classes(r)}))(_normal(sid))),
+       lambda sid: (lambda r: _b(r, {"task_classes": _task_classes(r),
+                                     "task_classes_reference": S.task_class_reference(_task_classes(r))}))(_normal(sid))),
     _c("workload_optimization", "abnormal", "the same file read six times, the same lint four times",
        "repeated reads and commands with no change in between", ["REDUNDANT"],
-       lambda sid: (lambda r: _b(r, {"task_classes": _task_classes(r)}))(_repeated_work(sid))),
+       lambda sid: (lambda r: _b(r, {"task_classes": _task_classes(r), "task_classes_reference":
+                                     S.task_class_reference(_task_classes(r))}))(_repeated_work(sid))),
     _c("workload_optimization", "missing", "ordinary session, no task classes",
        "no like-for-like comparison is possible", [INCONCLUSIVE],
        lambda sid: _b(_normal(sid))),

@@ -1276,7 +1276,8 @@ def _wl_questions(ctx, f):
                              recipients=d["recipients"], memory_payload=d["memory_payload"],
                              decided_without_model=d["decided"], decision=d["decision"],
                              pending_interpretation=d["pending_interpretation"],
-                             workload_status=d["workload_status"], legacy_reading=legacy)
+                             workload_status=d["workload_status"], legacy_reading=legacy,
+                             efficient_scope=d["efficient_scope"])
     if not d["decided"]:
         return
     claims = [tclaim(t, "assess_workload_questions", f"questions.{qid}.answer.outcome", x["answer"],
@@ -1286,7 +1287,19 @@ def _wl_questions(ctx, f):
     gap = d["label"] == INCONCLUSIVE and any(
         r.get("code") == "MISSING_REFERENCE" and r.get("requirement") == "task_classes"
         for r in q["WL-3"]["sufficiency_reasons"])
-    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"
+    # purvi, 2026-11-29 (U-WL7): a task-class record without trustworthy provenance is a missing dependency too
+    untrusted = d["label"] == INCONCLUSIVE and any(
+        r.get("code") in ("UNTRUSTED_REFERENCE", "CONFLICTING_SOURCES") and r.get("requirement") == "task_classes"
+        for r in q["WL-3"]["sufficiency_reasons"])
+    if untrusted and not any(x.get("dependency") == "task_classes_reference"
+                             for x in f.get("missing_dependencies") or []):
+        f["missing_dependencies"] = list(f.get("missing_dependencies") or []) + [
+            {"dependency": "task_classes_reference", "required_for": "workload_optimization: like-for-like comparison "
+                                                                     "against an approved task taxonomy",
+             "how_to_supply": "a versioned task_classes reference: contract task_classes, version, taxonomy (id, "
+                              "version, classes), effective period, source, provider, approved_by, approved_at and "
+                              "assignments {session_id: class}"}]
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap or untrusted else "INCONCLUSIVE"
     if gap and not any(x.get("dependency") == "task_classes" for x in f.get("missing_dependencies") or []):
         f["missing_dependencies"] = list(f.get("missing_dependencies") or []) + [
             {"dependency": "task_classes", "required_for": "workload_optimization: like-for-like comparison",

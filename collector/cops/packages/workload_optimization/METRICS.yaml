@@ -223,10 +223,30 @@ not_calculated:
 # Reference data. task_classes is the case artifact requirements.py already names ({session_id: class}); the
 # others have no supplied record. A question that needs a missing one is INCONCLUSIVE with MISSING_REFERENCE.
 references:
-  task_classes: {question: WL-3, contract: "{session_id: task class}", supplied_as: case artifact task_classes}
-  agent_capacity: {questions: [WL-1, WL-2], contract: "metric_registry.json reference_data_contracts agent_capacity",
-                   supplied_as: none}
-  sequential_baseline: {question: WL-4, contract: none approved, supplied_as: none}
+  # purvi, 2026-11-29 (U-WL7): a versioned reference; a bare {session_id: class} mapping is not sufficient
+  task_classes:
+    question: WL-3
+    supplied_as: case artifact task_classes_reference (the bare task_classes mapping, if also supplied, must agree)
+    contract: task_classes
+    versions: ["1"]
+    fields: [contract, version, "taxonomy (id, version, classes)", "effective_period (from, to)", source, provider,
+             approved_by, approved_at, "assignments (session_id: class)"]
+    authorized: a named approver with a date (as the policy store and approved workflow changes); no list of
+      authorized providers is approved
+    code: collector/cops/runtime/cop_package.py:wl_task_class_reference
+  # purvi, 2026-11-29 (U-WL1): validated when supplied; no capacity is compared until a classification rule is approved
+  agent_capacity:
+    questions: [WL-1, WL-2]
+    supplied_as: case artifact agent_capacity
+    contract: agent_capacity
+    versions: ["1"]
+    fields: [contract, version, "effective_period (from, to)", source, provider, approved_by, approved_at,
+             "entries (agent_or_lane, capacity_measure, unit, limit, scheduling_priority optional)"]
+    registry: metric_registry.json reference_data_contracts agent_capacity
+    classification: none approved
+    code: collector/cops/runtime/cop_package.py:wl_capacity_reference
+  # purvi, 2026-11-29 (U-WL2): deferred until comparable execution baselines exist
+  sequential_baseline: {question: WL-4, contract: none approved, supplied_as: none, status: deferred}
   model_registry: {question: WL-5, contract: none approved, supplied_as: none}
 
 # Consumed COPs (specs.SPEC_CONSUMES, unchanged). Runtime Monitoring is evidence quality: its verified level scales
@@ -394,6 +414,9 @@ operations:
   observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_workload_optimization}
   decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_workload_optimization}
   interpret_task_complexity: {by: llm, code: collector/cops/runtime/graph.py:llm_plan_investigation}
+  check_task_evidence: {by: deterministic, code: collector/cops/runtime/cop_package.py:wl_cited_task_evidence}
+  validate_task_class_reference: {by: deterministic, code: collector/cops/runtime/cop_package.py:wl_task_class_reference}
+  validate_agent_capacity: {by: deterministic, code: collector/cops/runtime/cop_package.py:wl_capacity_reference}
   read_back_interpretation: {by: deterministic, code: collector/cops/runtime/cop_package.py:interpreted_workload_optimization}
   verify_finding: {by: deterministic, code: collector/cops/runtime/wl_verifier.py:verify}
   select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
