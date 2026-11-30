@@ -85,7 +85,9 @@ GI-4 (blind spots): a blind spot is
   sessions;
 - evidence_quality: Runtime Monitoring verified INSUFFICIENT in two or more sessions;
 - policy_coverage: Policy Enforcement with no applicable policy in two or more sessions (missing policy_store or
-  entitlements, or a PE answer POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED or NEW_ROUTES_UNDECIDED).
+  entitlements, or a PE answer POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED or NEW_ROUTES_UNDECIDED). Read by PE's
+  contract: a missing entitlement record counts only where it applies; where PE-1's basis states no MCP server was
+  used, the `entitlements` entry the legacy tool always lists is not a gap (D-GI21).
 BLIND_SPOT or COVERED; INCONCLUSIVE as GI-1 for a missing store or history. One undecided session is not a blind spot.
 
 GI-5 (improvements): one candidate per supported finding (METRICS.yaml `improvements`): COVERAGE_REVIEW to Governance

@@ -1490,6 +1490,30 @@ def t_assess_lifecycle_questions(case, a, ctx):
             "upstream_supplied": sorted((ctx.get("upstream") or {})), "evaluated_at": case.computed_at}
 
 
+def t_assess_governance_questions(case, a, ctx):
+    """The five Governance Intelligence questions (cop_package), read from the decision store (this tenant's rows and
+    unscoped rows, which are excluded and counted; another tenant's rows are never selected), the consumed findings
+    for the case session (Classification & Tagging, Recovery & Resilience, Incident Response) and validated
+    governance_review, incident_outcome and classification_example memory, context only, through Context & Memory's
+    retrieval contract (packages/governance_intelligence/MEMORY.md)."""
+    st = case.decision_store
+    rows = st.select("cop_decisions", "tenant_id = ? OR tenant_id IS NULL", (case.tenant_id,)) \
+        if st is not None else None
+    memory, retrieval = None, {}
+    if ctx.get("memory"):
+        memory = {}
+        for rtype in ("governance_review", "incident_outcome", "classification_example"):
+            mem = _memory_lookup(ctx, rtype)
+            if mem and "missing_dependency" not in mem:
+                memory[rtype] = mem["established"]
+                retrieval[rtype] = mem["retrieval"]
+    q = cop_package.assess_governance_intelligence(case.rows, case.session_id, case.cfg, case.computed_at, rows,
+                                                   case.tenant_id, ctx.get("upstream"), memory,
+                                                   case.artifact("source_events"), case.artifact("native_transcripts"))
+    return {"questions": q, "decision_store_supplied": st is not None, "memory_supplied": memory is not None,
+            "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
+            "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}
+
 TOOLS = {
     # name: (fn, schema {arg: spec})
     "get_metric_rows": (t_get_metric_rows, {"metric_ids": _arr("metric_ids", 25)}),
@@ -1558,6 +1582,7 @@ TOOLS = {
     "get_agent_registry": (t_get_agent_registry, {}),
     "detect_configuration_changes": (t_detect_configuration_changes, {}),
     "assess_lifecycle_questions": (t_assess_lifecycle_questions, {}),
+    "assess_governance_questions": (t_assess_governance_questions, {}),
     "compute_consumption": (t_compute_consumption, {}),
     "get_quota": (t_get_quota, {}),
     "assess_resource_questions": (t_assess_resource_questions, {}),

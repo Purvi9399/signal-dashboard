@@ -358,7 +358,8 @@ scenarios:
 
   current_cycle_incident_adds_occurrence:
     description: >-
-      history: policy_enforcement VIOLATION and incident_response INCIDENT citing it on h2. The case session s1 reads
+      history: policy_enforcement VIOLATION and incident_response INCIDENT citing it on h2, and no other decision
+      (no background rows: the eligible history has one agent, so GI-2 is not comparable). The case session s1 reads
       a .env secret and proposes a denied write to /prod (live_eval.sensitive_session, c05 artifacts and a taxonomy),
       run through every COP Governance Intelligence depends on: Incident Response's verified INCIDENT is the case
       session's occurrence of the pattern. Without the current cycle (Governance Intelligence alone) the pattern is

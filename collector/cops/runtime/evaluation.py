@@ -819,8 +819,23 @@ def c11(ctx):
             "validated_record": w["record_id"], "variant_unverified": v3["cops"]["anomaly_detection"]}
 
 
+def c12_history():
+    """Synthetic decision history for C12 (packages/governance_intelligence DECISIONS.md, evaluation fixture): a
+    verified Policy Enforcement VIOLATION on two of tenant-a's earlier sessions, so Governance Intelligence's
+    package supports an improvement and consults the model to draft it, and the same for tenant-b, which tenant-a
+    never reads."""
+    rows = []
+    for tenant in (TENANT, "tenant-b"):
+        for d in (2, 4):
+            sid = f"base{d}" if tenant == TENANT else f"b-base{d}"
+            rows.append(S.stored_decision("policy_enforcement", sid, "VIOLATION", tenant=tenant,
+                                          decided_at=f"2026-10-{d:02d}T12:00:00Z", refs=[f"observable:{sid}-5"]))
+    return rows
+
+
 def c12(ctx):
     store = SQLiteStore()
+    store.upsert("cop_decisions", c12_history())
     rows = _estate(spike_session("c12", 9))
     rt = make_runtime("case-12", "c12", rows, {}, None, store=store, tenant=TENANT, decision_store=store)
     other = rt.memory.write("anomaly_detection", "case-b1", "tenant-b", "anomaly_observation",

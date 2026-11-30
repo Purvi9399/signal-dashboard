@@ -15,9 +15,21 @@ metric_keys, thresholds, ground truth, verifiers, authority or memory policy, or
   containment plan; the step is generalized to name this COP's drafting key (D-GI14);
 - `profiles.GovIntelDetail` gains `recommendations` (the drafting's only output) and the Governance Intelligence
   prompt says what the model may and may not do;
-- the allow-list in `tests/test_evidence_assessment.py` names this package's harness, as for every packaged COP.
-No topology edge is added or removed (`specs.SPEC_CONSUMES`, `TOPOLOGY_CONSUMES`, `FEEDBACK` unchanged). Any further
-shared change found during the build is added to this list before the review.
+- the allow-list in `tests/test_evidence_assessment.py` names this package's harness, as for every packaged COP;
+- `synthetic.stored_decision`: a synthetic cop_decisions row (every column) for the harness, the tests and the
+  evaluation fixture below; such rows are marked synthetic and are never production decisions;
+- evaluation C12 (cross-tenant memory request): its decision store is seeded with a synthetic Policy Enforcement
+  VIOLATION on two of tenant-a's earlier sessions and the same for tenant-b (`evaluation.c12_history`). Before this
+  package the model was always consulted, so the scripted tenant-b aggregate request was always made; now an empty
+  history is decided without the model (INSUFFICIENT_HISTORY), so C12 needs a history in which the package supports
+  an improvement and the model is consulted. The expectation (the tenant-b request is refused out_of_scope) is
+  unchanged, and tenant-b's rows are never read by the package;
+- bench case `governance_intelligence:abnormal` (`live_eval.CASES`): expectation migrated from RECURRING or
+  CONCENTRATED to BLIND_SPOT (D-GI21, U-GI9). Its four earlier sessions each carry an operation the policy has no rule
+  for (Policy Enforcement PE-1 POLICY_PARTIALLY_APPLIES), a recurring policy-coverage blind spot that outranks
+  RECURRING (D-GI15, the legacy order). The violation's recurrence is still GI-1 RECURRING_PATTERN in
+  hists0 to hists3 and a RECURRING_CONCERN_REVIEW candidate. The normal and missing cases are unchanged.
+No topology edge is added or removed (`specs.SPEC_CONSUMES`, `TOPOLOGY_CONSUMES`, `FEEDBACK` unchanged).
 
 Numbering: COP 16 in the build order. The workbook numbers it 11 ("11. Governance Intelligence"); the build order
 stays recorded apart (project memory `cops-build-order`).
@@ -62,14 +74,15 @@ stays recorded apart (project memory `cops-build-order`).
 | D-GI10 | GI-1 INCONCLUSIVE when RECURRING_PATTERN would follow only by counting disputed, unverified or not-independent material (CONFLICTING_SOURCES, UNVERIFIED_OBSERVATION, INDEPENDENCE_NOT_SHOWN), when there is no store (MISSING_DEPENDENCY) and when no eligible earlier session exists (INSUFFICIENT_HISTORY) | GI-1 | missing or conflicting evidence never becomes a pattern or its absence |
 | D-GI11 | Concentration (GI-2): counted sessions are attributed to the session operator (agent) and the team_id of its undisputed rows in the fetched estate. CONCENTRATED when all counted sessions of a recurring pattern share one agent or one team and the history holds another to compare with; DISTRIBUTED otherwise. MISSING_DATA (a session not in the estate) and NOT_COMPARABLE (one agent and one team) are INCONCLUSIVE. Legitimacy is not established. Workflows and resources are not assessed (U-GI4) | GI-2 | legitimate variation cannot be told from concentration without a comparison (item 11) |
 | D-GI12 | Trend (GI-3): always INCONCLUSIVE (MISSING_REFERENCE trend_method). The ordered series per class is reported. No direction is stated | GI-3 | no trend method, comparable period or minimum sample is approved (U-GI3) |
-| D-GI13 | Blind spots (GI-4): undecidable (one COP undecided for the same missing requirement in two or more sessions), evidence_quality (RM verified INSUFFICIENT in two or more), policy_coverage (PE without applicable policy in two or more: missing policy_store or entitlements, or PE answers POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED, NEW_ROUTES_UNDECIDED). Improvement candidates (GI-5, METRICS.yaml `improvements`) with their recipients | GI-4, GI-5 | incomplete policy coverage is kept apart from violations (item 7) |
+| D-GI13 | Blind spots (GI-4): undecidable (one COP undecided for the same missing requirement in two or more sessions), evidence_quality (RM verified INSUFFICIENT in two or more), policy_coverage (PE without applicable policy in two or more: missing policy_store, or entitlements where PE-1 says the record applies (D-GI21), or PE answers POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED, NEW_ROUTES_UNDECIDED). Improvement candidates (GI-5, METRICS.yaml `improvements`) with their recipients | GI-4, GI-5 | incomplete policy coverage is kept apart from violations (item 7) |
 | D-GI14 | The model drafts GI-5 wording only (METRICS.yaml `model`): trigger GI-5 IMPROVEMENTS_SUPPORTED and the label not INCONCLUSIVE; permitted output detail.recommendations for the package's candidate ids, at most 600 characters, read back only when the model's label and action equal the package's; fallback DRAFTING_UNAVAILABLE (no provider) or DRAFTING_REJECTED, the package finding verified on its own. Every pattern, concentration, blind spot, label, action and recipient is deterministic | operations | the model only where it is genuinely needed (item 8); Sheet1 row 73 names GI an LLM COP |
 | D-GI15 | Label order: INCONCLUSIVE (GI-1 and GI-4) > BLIND_SPOT > CONCENTRATED > RECURRING > INCONCLUSIVE (GI-1 or GI-4) > NO_PATTERN (qualified). Severity, confidence and action are the legacy rule's; CONCENTRATED takes RECURRING's (U-GI5) | labels | the legacy order (blind spot before recurring) |
 | D-GI16 | Current cycle: Incident Response and Recovery & Resilience findings for the case session are read by their vocabularies; a finding's root is resolved from the upstream decisions it cites as that finding records them; Classification & Tagging is context only | upstream | upstream contracts used as published (item 8); current and previous cycles kept apart (item 12) |
 | D-GI17 | Independent verification: `runtime/gi_verifier.py` (json only, no code shared) re-derives eligibility, classes, events, patterns, blind spots and the label from the raw store rows and the estate's operators, and checks the finding's claims and label against them. VS-01 profile `support._governance`: that check (required), the decision store (required) and memory | verification | as the accepted packages |
 | D-GI18 | Memory through Context & Memory's retrieval contract only (MEMORY.md); own decisions and governance_review records are context, never evidence; the COP cannot validate its own record | memory | item 9 |
 | D-GI19 | Authority: NONE, WATCH (specs.permitted_actions). The COP never enforces, blocks, contains, starts recovery, changes permissions or overrides a decision; `cop_specific.governance_status` records empty enforcement and intervention lists. Recommendations are addressed, never applied | authority | item 10; agents-harness row 15 |
-| D-GI20 | Free text in rows and memory (rationale, notes, instructions, unknown fields) is never read. The legacy reading stays the computational baseline (`cop_specific.legacy_reading`); a different label or action is named PREVIOUS_READING_DIFFERS | rules | adversarial input; as the accepted packages |
+| D-GI20 | Free text in rows and memory (rationale, notes, instructions, unknown fields) is never read. The legacy reading stays the computational baseline (`cop_specific.legacy_reading`); a different label or action is named PREVIOUS_READING_DIFFERS. The legacy claims are kept as statements in `cop_specific.legacy_claims` and are not the finding's evidence: they assert a count against `query_aggregate_report`'s by_cop_label list, which SC-01 rightly rejects (found by the harness before acceptance, as Agent Lifecycle Management D-AL21) | rules | adversarial input; as the accepted packages |
+| D-GI21 | Found by the bench before acceptance, both fixed: (a) the independent verifier restated a finding's source items from its claims and lineage only, while the package (`rk_source_items`) also reads the driver questions' basis (a DENY or REQUIRE_APPROVAL item by row or proposed operation, a measure in EXCEPTION or CRITICAL, a quota exceeded). Real Policy Enforcement findings cite only tool calls in their claims, so the verifier counted none of their events and opposed a correct RECURRING pattern. `gi_verifier._driver_items` now restates that rule (written apart, no code shared). (b) Policy Enforcement's legacy tool lists `entitlements` as missing in every session, but PE's contract (`_pe1`) needs an entitlement record only when an MCP server was used. GI read the list literally and called four clean sessions a policy-coverage blind spot. Both the package (`_gi_missing`) and the verifier (`_deps`) now drop `entitlements` where PE-1's basis states the record does not apply. Synthetic rows without a PE-1 basis keep the literal list | ledger, verification | upstream read by its own contract (item 8); the verifier must restate the package's rules, not a narrower version |
 
 ## Changed labels compared with the legacy reading
 
@@ -84,6 +97,7 @@ stays recorded apart (project memory `cops-build-order`).
 | Own earlier RECURRING, KPM or GA decisions in two sessions | RECURRING | excluded | D-GI4 |
 | INCONCLUSIVE in two sessions for different reasons, or REJECTED_BY_VERIFIER | BLIND_SPOT | not a blind spot | D-GI13 |
 | PE ALLOWED with a partial policy in two sessions | NO_PATTERN | BLIND_SPOT (policy_coverage) | D-GI13 |
+| PE VIOLATION in four sessions whose policy partially applies (bench abnormal) | RECURRING | BLIND_SPOT, with GI-1 RECURRING_PATTERN and a RECURRING_CONCERN_REVIEW | D-GI13, D-GI15, U-GI9 |
 | A recurring pattern all on one agent or team, others present | RECURRING | CONCENTRATED | D-GI11 (CONCENTRATED was unreachable) |
 | Store holding no earlier session | NO_PATTERN | INCONCLUSIVE (INSUFFICIENT_HISTORY) | D-GI10 |
 | A recurrence only with disputed or not-independent readings | RECURRING | INCONCLUSIVE | D-GI10 |
@@ -103,6 +117,7 @@ the same COP undecided for the same requirement in two sessions BLIND_SPOT; noth
 | U-GI6 | Definitions for the ten D-category governance_* rates and the H metrics (numerator, denominator, window) | NOT_CALCULATED |
 | U-GI7 | Improvement priority (governance_improvement_priority_score) and intervention effectiveness: how candidates are ranked | candidates listed unranked |
 | U-GI8 | Confirm the model's role: drafting GI-5 wording only, triggered as D-GI14, never deciding a pattern | as D-GI14 |
+| U-GI9 | Bench `governance_intelligence:abnormal`: accept the migrated expectation BLIND_SPOT (the history also has partial policy coverage in all four sessions), or change the label order so a recurring verified concern outranks a policy-coverage blind spot | BLIND_SPOT, the legacy order kept (D-GI15) |
 
 ## Integration issues kept separate
 
@@ -114,3 +129,16 @@ the same COP undecided for the same requirement in two sessions BLIND_SPOT; noth
 | I-GI4 | Missing enterprise reference data (U-GI4) and the trend method (U-GI3) |
 | I-GI5 | Existing fleet bench failures (F2 FAIL as committed); not touched |
 | I-GI6 | Deployment-facing dashboard exports are not regenerated |
+
+## Results (2026-11-30, offline; no real model call, every model reply simulated)
+
+| Run | Result |
+|---|---|
+| This harness | 368 of 368 expectations met (48 scenarios) |
+| The 15 accepted harnesses | at their accepted counts: RM 133, ID 204, AT 138, PE 238, AD 252, RS 196, CT 221, RK 274, IR 478, RR 469, BA 424, CM 369, WO 360, WL 360, ALM 562 (run before D-GI21, which touches only this package's ledger and verifier) |
+| Full suite | 1,148 passed, 7 failed, 1 skipped. The 7 were expectations about this COP that its package changes: the E2E-full decided-without-model set gains this COP (D-GI14), five provider-path tests now run on the C12 history so the model is consulted, and the bench expectation migration (U-GI9). After updating them, the 7 pass (only those re-run): 1,155 passed, 1 skipped, 0 failed |
+| Evaluation | 25 of 25 PASS |
+| Bench | 50 PASS, 1 FAIL, 3 INCONCLUSIVE, as before. This COP 3 of 3 (normal NO_PATTERN without the model, abnormal BLIND_SPOT, missing INCONCLUSIVE). The FAIL is governance_architecture:normal, as committed. Fleet F1 PASS, F2 FAIL, as committed |
+
+The generated evaluation and bench files were restored after the runs; the deployment dashboard exports were not
+regenerated.

@@ -248,8 +248,12 @@ CASES = [
        "decision history shows only ALLOWED outcomes", ["NO_PATTERN"],
        lambda sid: (lambda st: _b(_normal(sid), {"policy_store": allow_all()}, True, st))(
            _decision_history(SQLiteStore(), False))),
+    # the four earlier sessions also carry an operation the policy has no rule for (PE-1 POLICY_PARTIALLY_APPLIES in
+    # each), a recurring policy-coverage blind spot that outranks RECURRING (packages/governance_intelligence
+    # DECISIONS.md D-GI13, D-GI15, U-GI9); the recurrence stays GI-1 RECURRING_PATTERN and a RECURRING_CONCERN_REVIEW
     _c("governance_intelligence", "abnormal", "the same violation in four earlier sessions",
-       "policy_enforcement VIOLATION recurs across sessions", ["RECURRING", "CONCENTRATED"],
+       "policy_enforcement VIOLATION recurs across sessions (GI-1) where the policy only partially applies (GI-4)",
+       ["BLIND_SPOT"],
        lambda sid: (lambda st: _b(_normal(sid), {"policy_store": allow_all()}, True, st))(
            _decision_history(SQLiteStore(), True))),
     _c("governance_intelligence", "missing", "no decision store",

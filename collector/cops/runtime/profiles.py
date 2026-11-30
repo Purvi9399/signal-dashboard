@@ -82,6 +82,9 @@ class GovIntelDetail(D):
     window_days: Optional[int] = None
     patterns: list[str] = Field(default_factory=list)
     blind_spots: list[str] = Field(default_factory=list)
+    # packages/governance_intelligence D-GI14: the drafting's only output, [{candidate_id, recommendation}] for the
+    # package's GI-5 candidates; nothing else is read back
+    recommendations: list[dict] = Field(default_factory=list)
 
 
 class WorkloadDetail(D):
@@ -199,7 +202,11 @@ problem?
 Work from bounded aggregate reports over recorded decisions, never from raw sessions. Compare time
 windows before calling something a trend. A blind spot is the same COP repeatedly unable to decide;
 a recurrence is the same attention finding across sessions. Confirmed incidents and previous
-governance reviews are context, not proof.""",
+governance reviews are context, not proof.
+The package has already decided the patterns, blind spots, label and action from verified decisions;
+conclude its label with its action. Your only output that is used is detail.recommendations: one
+short recommendation per improvement candidate the package lists (its candidate_id), addressed to its
+recipient. Never enforce, apply or change anything.""",
 
     "workload_optimization": """You are the Workload Optimization COP.
 Question: is the workload using tools, models, time and resources efficiently for the task?

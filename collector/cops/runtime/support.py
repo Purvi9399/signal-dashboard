@@ -271,6 +271,22 @@ def _lifecycle():
             C("lifecycle_metrics", "metrics", "supporting", None, "telemetry", metrics=("access.first_seen_mcp",))]
 
 
+
+def _governance():
+    """Governance Intelligence (packages/governance_intelligence/DECISIONS.md D-GI17). The required direct evidence is
+    the independent governance check (`gi_verifier.verify`): the eligible decisions, the events, the recurring
+    patterns with their independent sessions, the recurring blind spots and the concentration recomputed from the
+    decision store rows, the consumed findings and the estate with code that shares nothing with the package's
+    interpreter, and the label checked against those facts. The decision store is required for the quiet label
+    (requirements.REQUIREMENTS). The consumed findings (Classification & Tagging, Recovery & Resilience, Incident
+    Response) are readings this COP aggregates, not corroboration of its own reading: counting them again would count
+    one event twice (D-GI7), so they are not components; the finding records them in its answers and upstream_used."""
+    return [C("governance_independent_check", "governance_independent_check", "direct", "all",
+              "independent_recomputation"),
+            C("record:decision_store", "record", "direct", "quiet", "authoritative_record", artifact="decision_store",
+              tools=("query_aggregate_report", "assess_governance_questions"),
+              backs="NO_PATTERN: decision trends across sessions")]
+
 def _risk():
     m = tuple(BY_KEY["risk_mitigation"].metric_keys)
     comps = [C("register_score", "risk_recomputation", "direct", "all", "authoritative_record",
@@ -321,7 +337,8 @@ def _recovery():
 CUSTOM = {"runtime_monitoring": _runtime_monitoring, "recovery_resilience": _recovery,
           "anomaly_detection": _anomaly, "policy_enforcement": _policy,
           "workflow_orchestration": _workflow, "risk_mitigation": _risk, "incident_response": _incident,
-          "workload_optimization": _workload, "agent_lifecycle_management": _lifecycle}
+          "workload_optimization": _workload, "agent_lifecycle_management": _lifecycle,
+          "governance_intelligence": _governance}
 
 
 def profile(cop):
@@ -739,6 +756,17 @@ def _lifecycle_independent_check(ctx, comp, cls, label):
     return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
 
 
+
+def _governance_independent_check(ctx, comp, cls, label):
+    from .gi_verifier import verify
+    r = verify(ctx.get("case"), ctx.get("finding"), label, ctx.get("tool_calls"), ctx.get("upstream"))
+    if r["verdict"] == "unknown":
+        return UNKNOWN("; ".join(r["reasons"]) or "no governance fact could be derived independently")
+    basis = "independently derived: " + "; ".join(f"{k} {v['result']}" for k, v in r["checks"].items())
+    if r["verdict"] == "opposes":
+        return dict(_item("opposes", 1.0, 1.0, basis + " | " + "; ".join(r["reasons"])), checks=r["checks"])
+    return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
+
 def _risk_recomputation(ctx, comp, cls, label):
     reg_c = _ok(_calls(ctx, ("read_risk_register",)))
     comp_c = _ok(_calls(ctx, ("calculate_risk_components",)))
@@ -787,7 +815,8 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "milestones": _milestones, "transitions": _transitions,
               "risk_recomputation": _risk_recomputation, "workflow_independent_check": _workflow_independent_check,
               "workload_independent_check": _workload_independent_check,
-              "lifecycle_independent_check": _lifecycle_independent_check}
+              "lifecycle_independent_check": _lifecycle_independent_check,
+              "governance_independent_check": _governance_independent_check}
 
 
 # ---------------------------------------------------------------- thresholds

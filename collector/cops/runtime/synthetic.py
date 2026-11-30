@@ -230,3 +230,34 @@ def lifecycle_transition_policy(effective_from="2026-10-01", **over):
         else:
             pol[k] = v
     return pol
+
+
+def stored_decision(cop, session_id, label, *, tenant="tenant-a", run_id=None, decided_at=None, verified=True,
+                    status="SUBSTANTIVE", refs=(), cites=(), upstream=(), missing=(), answers=None, finding_id=None,
+                    rationale="synthetic", extra=None):
+    """One synthetic cop_decisions row (every column), as the runtime would have persisted it for an earlier session.
+    refs: evidence references the finding's claim cites (observable:<id>, metric:<id>, or tool-call ids); cites:
+    [(cop, label, finding_id)] upstream findings its claims cite; upstream: decision ids it consumed; missing: missing
+    dependency names; answers: {question: answer}. Used by the Governance Intelligence harness, tests and
+    evaluation; the rows are synthetic and never production decisions."""
+    from .persistence import TABLES, decision_id
+    run_id = run_id or f"run-{session_id}"
+    fid = finding_id or f"f-{cop}-{session_id}-{run_id}"
+    claims = [{"statement": f"{cop} read {label}", "kind": "tool_observation", "evidence_refs": list(refs),
+               "origin": "rules"}]
+    for c, l, f in cites:
+        claims.append({"statement": f"{c} concluded {l}", "kind": "upstream_finding", "upstream_cop": c,
+                       "upstream_label": l, "evidence_refs": [f"finding:{f}"], "origin": "rules"})
+    finding = {"finding_id": fid, "label": label, "status": status, "verified": verified, "claims": claims,
+               "rationale": rationale, "synthetic": True,
+               "missing_dependencies": [{"dependency": m} for m in missing],
+               "cop_specific": {"questions": {q: {"answer": a} for q, a in (answers or {}).items()}}}
+    row = {c: None for c, _ in TABLES["cop_decisions"]["columns"]}
+    row.update(decision_id=decision_id(run_id, session_id, cop), run_id=run_id, cop=cop, session_id=session_id,
+               interpretation=label, rationale=rationale, confidence=0.8, severity="NONE", action="NONE",
+               decided_at=decided_at, tenant_id=tenant, decision_status=status, verified=verified, finding=finding,
+               evidence_refs=sorted(r for r in refs if str(r).startswith("observable:")),
+               upstream_decisions=list(upstream), case_id=f"case-{session_id}", mode="dry_run",
+               interpreter="rules", contract_version="synthetic")
+    row.update(extra or {})
+    return row

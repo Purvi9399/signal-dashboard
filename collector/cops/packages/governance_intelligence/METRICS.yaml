@@ -192,7 +192,7 @@ mapping:
     used_by: [GI-4]
     note: >-
       NOT_CALCULATED. Registry category H: needs collector_capability and metric_events history as inputs.
-      Coverage of the estate is Governance Architecture's question (D-GI10).
+      Coverage of the estate is Governance Architecture's question (D-GI13).
   insights.no_oversight:
     used_by: [GI-4]
     note_observed: many-to-many row 16 names it. Policy Enforcement's and Behavior Analytics' reading; observed, never counted.
@@ -225,7 +225,7 @@ mapping:
 not_calculated: {}
 
 # Reference data. A question that needs a missing one is INCONCLUSIVE (MISSING_REFERENCE) or reports the dimension
-# as not assessed. None of these exists in this repository; none is invented (D-GI6).
+# as not assessed. None of these exists in this repository; none is invented (D-GI3; U-GI2 to U-GI4).
 references:
   decision_store:
     questions: [GI-1, GI-2, GI-3, GI-4, GI-5]
@@ -248,12 +248,12 @@ references:
     questions: [GI-2]
     note: no workflow identifier or resource ownership record exists; workflows and resources are not assessed (U-GI4)
 
-# How each producer's decisions are read (D-GI4): concern (a governance concern when verified), quiet, undecided
+# How each producer's decisions are read (D-GI5): concern (a governance concern when verified), quiet, undecided
 # (blind-spot candidate), evidence_quality (Runtime Monitoring), change (a recorded approved change), context (a
 # category or a retrieval, never a concern). Classes come from each producer's own package (its quiet label, its
 # undecided labels); Governance Intelligence never relabels a reading. class: the GI-3 series a concern belongs to.
-# Not read at all: this COP's own decisions (D-GI8) and its downstream consumers' (Knowledge & Policy Management,
-# Governance Architecture: a cycle, D-GI11).
+# Not read at all: this COP's own decisions (D-GI4) and its downstream consumers' (Knowledge & Policy Management,
+# Governance Architecture: a cycle, D-GI4).
 vocabulary:
   runtime_monitoring: {quiet: [SUFFICIENT], evidence_quality: [DEGRADED, INSUFFICIENT], class: evidence_quality}
   interaction_discovery: {quiet: [CONTAINED], concern: [NEW_ROUTE, PROPAGATING, PATH_PARTIAL], class: governance}
@@ -278,12 +278,12 @@ vocabulary:
   context_memory: {context: [NO_RELEVANT_MEMORY, MEMORY_RETURNED, MEMORY_PARTIAL, MEMORY_UNAVAILABLE]}
 not_read: [governance_intelligence, knowledge_policy_management, governance_architecture]
 # Policy Enforcement answers that say the policy store does not cover the operation (cop_package.PE_PARTIAL), and the
-# missing dependencies that leave a COP without its policy: both are incomplete policy coverage (D-GI9).
+# missing dependencies that leave a COP without its policy: both are incomplete policy coverage (D-GI13).
 policy_coverage:
   answers: [POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED, NEW_ROUTES_UNDECIDED]
   missing: [policy_store, entitlements]
 
-# Consumed COPs (specs.SPEC_CONSUMES, unchanged): read in the current cycle for the case session only (D-GI5).
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged): read in the current cycle for the case session only (D-GI16).
 # Classification & Tagging is a category, never a concern or a confirmation (its CONNECTIONS.md: "kind only").
 upstream:
   classification_tagging: {context_only: true}
@@ -392,7 +392,7 @@ labels:
   CONCENTRATED: CONCENTRATED
   RECURRING_PATTERN: RECURRING
   INCONCLUSIVE: INCONCLUSIVE
-# Recurrence (D-GI7): a pattern recurs when it has independent occurrences in more than one session. "More than one"
+# Recurrence (D-GI8): a pattern recurs when it has independent occurrences in more than one session. "More than one"
 # is the legacy rule's (sessions > 1) and the meaning of recurrence; no larger count or window is approved (U-GI1).
 recurrence:
   min_independent_sessions: 2

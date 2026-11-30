@@ -8771,3 +8771,872 @@ def decide_agent_lifecycle_management(questions, evidence_scale=1.0):
             "rationale_head": head, "recipients": [], "drivers": drivers, "contrary": contrary, "questions": trace,
             "limitations": _al_limitations(ans), "decided": True, "memory_payload": pay, "decision": label,
             "lifecycle_status": _al_status(outcomes, label, configuration)}
+
+
+# ---------------------------------------------------------------- Governance Intelligence
+# packages/governance_intelligence: the answers and the label are deterministic; the model only drafts the wording of
+# GI-5 recommendations for candidates the package supports (D-GI14). The legacy rule (rules._governance_intelligence_legacy)
+# stays the computational baseline. Evidence: the decision store (earlier cycles) and, for the case session, the
+# consumed findings (current cycle).
+
+GI = "governance_intelligence"
+GI_QUESTIONS = ("GI-1", "GI-2", "GI-3", "GI-4", "GI-5")
+GI_AUTHORITY = ("Governance Intelligence analyses, reports and recommends (NONE, WATCH); it never enforces, blocks, "
+                "contains, starts recovery, changes permissions or overrides another COP's decision (D-GI19)")
+GI_NO_PATTERN_QUALIFIER = ("NO_PATTERN on the decisions read: no verified concern recurs or concentrates and no COP "
+                           "stays undecided across the eligible sessions; it does not establish that governance is "
+                           "sound")
+# eligibility (D-GI4): the reasons a stored decision is not read as evidence
+UNSCOPED, UNORDERED, AFTER_EVALUATION = "UNSCOPED", "UNORDERED", "AFTER_EVALUATION"
+CURRENT_SESSION, OWN_DECISION, DOWNSTREAM_CYCLE = "CURRENT_SESSION", "OWN_DECISION", "DOWNSTREAM_CYCLE"
+INCONSISTENT_ROW, UNKNOWN_PRODUCER, UNKNOWN_LABEL = "INCONSISTENT_ROW", "UNKNOWN_PRODUCER", "UNKNOWN_LABEL"
+# reading and event states (D-GI5 to D-GI7)
+GI_VERIFIED, GI_UNVERIFIED, GI_REJECTED, GI_DISPUTED, GI_UNDECIDED = (
+    "VERIFIED", "UNVERIFIED", "REJECTED", "DISPUTED", "UNDECIDED")
+REPEATED_REPRESENTATION, REPLAYED_EVENT = "REPEATED_REPRESENTATION", "REPLAYED_EVENT"
+INDEPENDENCE_NOT_SHOWN, DISPUTED_EVIDENCE, CORRELATED = "INDEPENDENCE_NOT_SHOWN", "DISPUTED_EVIDENCE", "CORRELATED"
+INSUFFICIENT_HISTORY, UNVERIFIED_OBSERVATION = "INSUFFICIENT_HISTORY", "UNVERIFIED_OBSERVATION"
+DRAFTING_VERIFIED, DRAFTING_REJECTED, DRAFTING_UNAVAILABLE = "VERIFIED", "REJECTED", "UNAVAILABLE"
+GI_SERIES = ("incident", "risk", "policy", "evidence_quality", "governance")
+
+
+def _gi_pkg():
+    return EA.load_package(GI)
+
+
+def _gi_reason(code, requirement, detail):
+    return {"code": code, "requirement": requirement, "check": None, "detail": detail}
+
+
+def _gi_time(v):
+    from datetime import datetime, timezone
+    if not v:
+        return None
+    try:
+        t = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _gi_class(vocab, cop, label, status):
+    """A stored label's class by its producer's own vocabulary (METRICS.yaml vocabulary, D-GI5)."""
+    from .contracts import REJECTED
+    if status == REJECTED:
+        return "rejected"
+    v = vocab.get(cop) or {}
+    for cls in ("concern", "quiet", "evidence_quality", "change", "context", "undecided"):
+        if label in (v.get(cls) or []):
+            return cls
+    if label == INCONCLUSIVE:
+        return "undecided"
+    return None
+
+
+def _gi_cites(f):
+    """What a finding cites: finding ids, and the consumed decisions (cop, label) its upstream claims record."""
+    ids, pairs = set(), set()
+    for c in (f or {}).get("claims") or []:
+        for r in c.get("evidence_refs") or []:
+            if str(r).startswith("finding:"):
+                ids.add(str(r)[8:])
+        if c.get("kind") == "upstream_finding" and c.get("upstream_cop") and c.get("upstream_label"):
+            pairs.add((c["upstream_cop"], c["upstream_label"]))
+    return ids, pairs
+
+
+def _gi_answers(f):
+    q = ((f or {}).get("cop_specific") or {}).get("questions") or {}
+    return {k: (v or {}).get("answer") for k, v in q.items() if isinstance(v, dict)}
+
+
+def _gi_missing(f):
+    """The dependencies a finding reports missing, read by its producer's contract: Policy Enforcement needs an
+    entitlement record only when an MCP server was used (`_pe1`, PE INTERPRETATION), so an `entitlements` entry is
+    dropped where its PE-1 basis states the record does not apply (D-GI13)."""
+    out = {str(x.get("dependency")) for x in (f or {}).get("missing_dependencies") or []
+           if isinstance(x, dict) and x.get("dependency")}
+    ent = ((((f or {}).get("cop_specific") or {}).get("questions") or {}).get("PE-1") or {})
+    ent = ((ent.get("basis") or {}) if isinstance(ent, dict) else {}).get("entitlements")
+    if isinstance(ent, dict) and ent.get("applies") is False:
+        out.discard("entitlements")
+    return sorted(out)
+
+
+def _gi_row(r, vocab, origin="store"):
+    """The fields of one decision row that are read (D-GI20: free text, rationale and notes never are)."""
+    f = r.get("finding") or {}
+    if isinstance(f, str):
+        try:
+            f = json.loads(f)
+        except ValueError:
+            f = {}
+    ids, pairs = _gi_cites(f)
+    status = r.get("decision_status") or f.get("status")
+    return {"decision_id": r.get("decision_id"), "run_id": r.get("run_id"), "cop": r.get("cop"),
+            "session_id": r.get("session_id"), "label": r.get("interpretation"), "status": status,
+            "verified": bool(r.get("verified")), "decided_at": r.get("decided_at"), "origin": origin,
+            "class": _gi_class(vocab, r.get("cop"), r.get("interpretation"), status),
+            "finding_id": f.get("finding_id"), "sources": sorted(rk_source_items(f)),
+            "cites_findings": sorted(ids), "cites_decisions": sorted(set(r.get("upstream_decisions") or [])),
+            "cited_concerns": sorted({p for p in pairs if p[1] in ((vocab.get(p[0]) or {}).get("concern") or [])}),
+            "missing": _gi_missing(f), "answers": _gi_answers(f)}
+
+
+def _gi_exclusion(r, session_id, tenant_id, at, pkg):
+    from .contracts import SUBSTANTIVE
+    if r.get("tenant_id") is None:
+        return UNSCOPED
+    if r.get("tenant_id") != tenant_id:
+        return None                                  # never read (the store query asks for this tenant only)
+    cop = r.get("cop")
+    if cop == GI:
+        return OWN_DECISION
+    if cop in pkg["not_read"]:
+        return DOWNSTREAM_CYCLE
+    if cop not in pkg["vocabulary"]:
+        return UNKNOWN_PRODUCER
+    t = _gi_time(r.get("decided_at"))
+    if t is None:
+        return UNORDERED
+    if at is not None and t > at:
+        return AFTER_EVALUATION
+    if r.get("session_id") == session_id:
+        return CURRENT_SESSION
+    cls = _gi_class(pkg["vocabulary"], cop, r.get("interpretation"), r.get("decision_status"))
+    if cls is None:
+        return UNKNOWN_LABEL
+    if cls == "concern" and r.get("decision_status") != SUBSTANTIVE:
+        return INCONSISTENT_ROW
+    return None
+
+
+def _gi_current(upstream, session_id, at, pkg):
+    """The consumed findings for the case session (current cycle, D-GI16), as rows."""
+    out, context = [], []
+    for cop in CONSUMES_GI():
+        f = (upstream or {}).get(cop)
+        if not f:
+            continue
+        spec = pkg["upstream"].get(cop) or {}
+        if spec.get("context_only"):
+            context.append({"cop": cop, "label": f.get("label"), "verified": bool(f.get("verified")),
+                            "finding_id": f.get("finding_id"), "use": "context only, never a concern (D-GI16)"})
+            continue
+        r = {"decision_id": None, "run_id": None, "cop": cop, "session_id": session_id, "interpretation": f.get("label"),
+             "decision_status": f.get("status"), "verified": f.get("verified"), "decided_at": at, "finding": f}
+        out.append(_gi_row(r, pkg["vocabulary"], "current_cycle"))
+    return out, context
+
+
+def CONSUMES_GI():
+    from ..specs import CONSUMES
+    return CONSUMES[GI]
+
+
+def gi_ledger(rows, session_id, tenant_id, evaluated_at, upstream=None):
+    """The eligible decisions, classed, collapsed to one reading per COP and session (INTERPRETATION.md section 1)."""
+    from .contracts import SUBSTANTIVE
+    pkg = _gi_pkg()
+    at = _gi_time(evaluated_at)
+    excluded, eligible = [], []
+    for r in rows or []:
+        why = _gi_exclusion(r, session_id, tenant_id, at, pkg)
+        if why:
+            excluded.append({"decision_id": r.get("decision_id"), "cop": r.get("cop"), "session_id": r.get("session_id"),
+                             "reason": why})
+        elif r.get("tenant_id") == tenant_id:
+            eligible.append(_gi_row(r, pkg["vocabulary"]))
+    current, context = _gi_current(upstream, session_id, evaluated_at, pkg)
+    groups = {}
+    for x in eligible + current:
+        groups.setdefault((x["cop"], x["session_id"]), []).append(x)
+    readings = []
+    for (cop, sid), xs in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        xs = sorted(xs, key=lambda x: str(x["decided_at"]))
+        vs = [x for x in xs if x["verified"] and x["status"] == SUBSTANTIVE]
+        labels = sorted({x["label"] for x in vs})
+        if len(labels) > 1:
+            state, base = GI_DISPUTED, vs
+            cls = "concern" if any(_gi_class(pkg["vocabulary"], cop, l, SUBSTANTIVE) == "concern" for l in labels) \
+                else vs[0]["class"]
+        elif vs:
+            state, base, cls = GI_VERIFIED, vs, vs[0]["class"]
+        else:
+            unv = [x for x in xs if x["class"] == "concern"]
+            und = [x for x in xs if x["class"] == "undecided"]
+            rej = [x for x in xs if x["class"] == "rejected"]
+            if unv:
+                state, base, cls = GI_UNVERIFIED, unv, "concern"
+            elif und:
+                state, base, cls = GI_UNDECIDED, und, "undecided"
+            elif rej:
+                state, base, cls = GI_REJECTED, rej, "rejected"
+            else:
+                state, base, cls = GI_UNVERIFIED, xs, xs[0]["class"]
+            labels = sorted({x["label"] for x in base})
+        readings.append({
+            "reading_id": f"{cop}@{sid}", "cop": cop, "session_id": sid, "label": labels[0] if len(labels) == 1 else None,
+            "labels": labels, "class": cls, "state": state, "origin": base[0]["origin"],
+            "decided_at": min(str(x["decided_at"]) for x in base), "representations": len(base),
+            "repeated_representation": len(base) > 1 and len(labels) == 1,
+            "decision_ids": [x["decision_id"] for x in base if x["decision_id"]],
+            "run_ids": sorted({x["run_id"] for x in base if x["run_id"]}),
+            "finding_ids": sorted({x["finding_id"] for x in base if x["finding_id"]}),
+            "sources": sorted({s for x in base for s in x["sources"]}),
+            "cites_findings": sorted({s for x in base for s in x["cites_findings"]}),
+            "cites_decisions": sorted({s for x in base for s in x["cites_decisions"]}),
+            "cited_concerns": sorted({tuple(p) for x in base for p in x["cited_concerns"]}),
+            "missing": sorted({m for x in base for m in x["missing"]}),
+            "answers": {k: v for x in base for k, v in x["answers"].items()},
+            "status": base[0]["status"], "verified": bool(vs) and state == GI_VERIFIED})
+    history = sorted({x["session_id"] for x in eligible})
+    times = sorted(str(x["decided_at"]) for x in eligible)
+    counts = {}
+    for e in excluded:
+        counts[e["reason"]] = counts.get(e["reason"], 0) + 1
+    return {"readings": readings, "excluded": excluded, "excluded_by_reason": counts, "context": context,
+            "history_sessions": history, "eligible_rows": len(eligible), "current_cycle_rows": len(current),
+            "span": {"earliest": times[0] if times else None, "latest": times[-1] if times else None},
+            "tenant_id": tenant_id, "evaluated_at": evaluated_at}
+
+
+def _gi_estate(estate_rows):
+    """observable id -> row, and per session: operator and the teams of its undisputed rows (the fetched estate)."""
+    obs, sess = {}, {}
+    for r in estate_rows or []:
+        if r.get("observable_id"):
+            obs[r["observable_id"]] = r
+        s = sess.setdefault(r.get("session_id"), {"operator": None, "teams": set()})
+        op = r.get("operator_email") or r.get("operator_username")
+        if op and not s["operator"]:
+            s["operator"] = op
+        if r.get("team_id") and r.get("collectors_agree") is not False:
+            s["teams"].add(r["team_id"])
+    return obs, sess
+
+
+def gi_events(ledger, estate_rows=None):
+    """Verified concern readings of one session linked by a shared source item or a finding citation are one event
+    (INTERPRETATION.md section 2). Root: the earliest producer (specs.topological_order), including a consumed
+    decision a reading cites. Returns the events with their counted state."""
+    from ..specs import topological_order
+    order = {c: i for i, c in enumerate(topological_order())}
+    pkg = _gi_pkg()
+    obs, _ = _gi_estate(estate_rows)
+    conc = [x for x in ledger["readings"] if x["class"] == "concern" and x["state"] == GI_VERIFIED]
+    by_session = {}
+    for x in conc:
+        by_session.setdefault(x["session_id"], []).append(x)
+    events = []
+    for sid, xs in sorted(by_session.items()):
+        parent = list(range(len(xs)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for i, a in enumerate(xs):
+            for j in range(i + 1, len(xs)):
+                b = xs[j]
+                link = (set(a["sources"]) & set(b["sources"])
+                        or set(a["cites_findings"]) & set(b["finding_ids"])
+                        or set(b["cites_findings"]) & set(a["finding_ids"])
+                        or set(a["cites_decisions"]) & set(b["decision_ids"])
+                        or set(b["cites_decisions"]) & set(a["decision_ids"]))
+                if link:
+                    parent[find(i)] = find(j)
+        groups = {}
+        for i, x in enumerate(xs):
+            groups.setdefault(find(i), []).append(x)
+        for n, members in enumerate(sorted(groups.values(), key=lambda m: min(r["decided_at"] for r in m))):
+            cand = [(order.get(r["cop"], 99), r["cop"], r["label"], 0, r["reading_id"]) for r in members]
+            cand += [(order.get(c, 99), c, l, 1, None) for r in members for c, l in r["cited_concerns"]]
+            root = min(cand, key=lambda x: x[:4])
+            root = root[:3] + (root[4],)
+            sources = sorted({s for r in members for s in r["sources"]})
+            observables = [s[11:] for s in sources if s.startswith("observable:")]
+            events.append({
+                "event_id": f"E-{sid}-{n + 1}", "session_id": sid, "root": {"cop": root[1], "label": root[2]},
+                "pattern": f"{root[1]}:{root[2]}", "origin": "current_cycle" if any(
+                    r["origin"] == "current_cycle" for r in members) else "store",
+                "readings": [{"reading_id": r["reading_id"], "cop": r["cop"], "label": r["label"],
+                              "counted": r["reading_id"] == root[3] or (root[3] is None and r is members[0]),
+                              "role": "root" if r["reading_id"] == root[3] else CORRELATED}
+                             for r in members],
+                "root_cited_only": root[3] is None, "sources": sources, "observables": observables,
+                "decided_at": min(r["decided_at"] for r in members), "counted": True, "reason": None})
+    # replayed: an event sharing an observable with an event of another session; the session that owns the row keeps it
+    owner = lambda e: all((obs.get(o) or {}).get("session_id") == e["session_id"] for o in e["observables"])  # noqa
+    claimed = {}
+    for e in sorted(events, key=lambda e: (not owner(e), e["decided_at"], e["event_id"])):
+        prior = [claimed[o] for o in e["observables"] if o in claimed and claimed[o]["session_id"] != e["session_id"]]
+        if prior:
+            e.update(counted=False, reason=REPLAYED_EVENT, replay_of=prior[0]["event_id"])
+            continue
+        for o in e["observables"]:
+            claimed.setdefault(o, e)
+    for e in events:
+        if not e["counted"]:
+            continue
+        if not e["sources"]:
+            e.update(counted=False, reason=INDEPENDENCE_NOT_SHOWN)
+        elif e["observables"] and all((obs.get(o) or {}).get("collectors_agree") is False for o in e["observables"]):
+            e.update(counted=False, reason=DISPUTED_EVIDENCE,
+                     disputed_rows=[f"observable:{o}" for o in e["observables"]])
+    return events
+
+
+def gi_patterns(events, ledger):
+    """Patterns by root (cop, label): their counted sessions and the material that is listed but never counted."""
+    pkg = _gi_pkg()
+    pats = {}
+    for e in events:
+        p = pats.setdefault(e["pattern"], {"pattern": e["pattern"], "root": e["root"], "occurrences": [],
+                                           "counted_sessions": [], "uncounted": []})
+        p["occurrences"].append({"session_id": e["session_id"], "event_id": e["event_id"], "counted": e["counted"],
+                                 "reason": e["reason"], "origin": e["origin"]})
+        if e["counted"] and e["session_id"] not in p["counted_sessions"]:
+            p["counted_sessions"].append(e["session_id"])
+        elif not e["counted"] and e["reason"] != REPLAYED_EVENT:
+            p["uncounted"].append({"session_id": e["session_id"], "reason": e["reason"], "event_id": e["event_id"]})
+    for x in ledger["readings"]:
+        if x["class"] != "concern":
+            continue
+        if x["state"] == GI_UNVERIFIED:
+            for l in x["labels"]:
+                k = f"{x['cop']}:{l}"
+                pats.setdefault(k, {"pattern": k, "root": {"cop": x["cop"], "label": l}, "occurrences": [],
+                                    "counted_sessions": [], "uncounted": []})["uncounted"].append(
+                    {"session_id": x["session_id"], "reason": UNVERIFIED_OBSERVATION, "reading_id": x["reading_id"]})
+        elif x["state"] == GI_DISPUTED:
+            for l in x["labels"]:
+                if l not in ((pkg["vocabulary"].get(x["cop"]) or {}).get("concern") or []):
+                    continue
+                k = f"{x['cop']}:{l}"
+                pats.setdefault(k, {"pattern": k, "root": {"cop": x["cop"], "label": l}, "occurrences": [],
+                                    "counted_sessions": [], "uncounted": []})["uncounted"].append(
+                    {"session_id": x["session_id"], "reason": EA.CONFLICTING_SOURCES, "reading_id": x["reading_id"],
+                     "labels": x["labels"]})
+    need = int(pkg["recurrence"]["min_independent_sessions"])
+    for p in pats.values():
+        p["counted_sessions"] = sorted(p["counted_sessions"])
+        p["recurring"] = len(p["counted_sessions"]) >= need
+        extra = {u["session_id"] for u in p["uncounted"]} - set(p["counted_sessions"])
+        p["would_recur_if_counted"] = not p["recurring"] and len(p["counted_sessions"]) + len(extra) >= need
+    return [pats[k] for k in sorted(pats)]
+
+
+GI_UNCOUNTED_CODE = {DISPUTED_EVIDENCE: EA.CONFLICTING_SOURCES, EA.CONFLICTING_SOURCES: EA.CONFLICTING_SOURCES,
+                     UNVERIFIED_OBSERVATION: UNVERIFIED_OBSERVATION, INDEPENDENCE_NOT_SHOWN: INDEPENDENCE_NOT_SHOWN}
+
+
+def _gi1(ledger, events, patterns, store_present, memory):
+    pkg = _gi_pkg()
+    need = int(pkg["recurrence"]["min_independent_sessions"])
+    basis = {"history_sessions": ledger["history_sessions"], "eligible_rows": ledger["eligible_rows"],
+             "excluded_by_reason": ledger["excluded_by_reason"], "span": ledger["span"],
+             "window": "none approved: every eligible decision up to the evaluation time is read (U-GI2)",
+             "min_independent_sessions": need, "patterns": patterns, "events": events,
+             "readings": ledger["readings"], "precedents": _gi_precedents(memory), "interpretation_reasons": []}
+    if not store_present:
+        basis["interpretation_reasons"] = [_gi_reason("MISSING_DEPENDENCY", "decision_store",
+                                                      "no decision store: no earlier decision can be read")]
+        return INCONCLUSIVE, basis
+    if not ledger["history_sessions"]:
+        basis["interpretation_reasons"] = [_gi_reason(INSUFFICIENT_HISTORY, "decision_store",
+                                                      "the store holds no eligible decision of another session")]
+        return INCONCLUSIVE, basis
+    rec = [p for p in patterns if p["recurring"]]
+    basis["recurring"] = [p["pattern"] for p in rec]
+    if rec:
+        return "RECURRING_PATTERN", basis
+    held = [p for p in patterns if p["would_recur_if_counted"]]
+    if held:
+        codes = []
+        for p in held:
+            for u in p["uncounted"]:
+                c = GI_UNCOUNTED_CODE.get(u["reason"])
+                if c and c not in codes:
+                    codes.append(c)
+        basis["interpretation_reasons"] = [_gi_reason(c, "decision_store", f"{', '.join(p['pattern'] for p in held)} "
+                                                      f"would recur only if {c} material were counted; it is listed, "
+                                                      f"never counted (D-GI10)") for c in codes]
+        return INCONCLUSIVE, basis
+    counted = [p for p in patterns if p["counted_sessions"]]
+    basis["isolated"] = [p["pattern"] for p in counted]
+    return ("ISOLATED_FINDINGS" if counted else "NO_VERIFIED_CONCERN"), basis
+
+
+def _gi_precedents(memory):
+    out = []
+    for rtype, recs in sorted((memory or {}).items()):
+        for r in recs or []:
+            out.append({"record_type": rtype, "record_id": r.get("record_id"), "status": r.get("status"),
+                        "label": (r.get("payload") or {}).get("label") if isinstance(r.get("payload"), dict) else None,
+                        "counted": False, "use": "historical context with provenance; never an occurrence, never a "
+                                                 "validation of a new conclusion (D-GI18)"})
+    return out
+
+
+def _gi2(o1, patterns, ledger, estate_rows):
+    """Concentration of recurring patterns on an agent or a team (D-GI11)."""
+    _, sess = _gi_estate(estate_rows)
+    basis = {"interpretation_reasons": [], "workflows": "not assessed: no workflow identifier (U-GI4)",
+             "resources": "not assessed: no resource ownership record (U-GI4)",
+             "team_source": "team_id of the session's undisputed rows; no approved agent-to-team mapping (U-GI4)",
+             "legitimacy": "NOT_ESTABLISHED"}
+    if o1 == INCONCLUSIVE:
+        basis["interpretation_reasons"] = [_gi_reason("DEPENDS_ON_INCONCLUSIVE", "GI-1", "GI-1 is not answered")]
+        return INCONCLUSIVE, basis
+    if o1 != "RECURRING_PATTERN":
+        return "NO_RECURRING_CONCERN", basis
+    hist = set(ledger["history_sessions"]) | {x["session_id"] for x in ledger["readings"]}
+    agents = sorted({sess[s]["operator"] for s in hist if s in sess and sess[s]["operator"]})
+    teams = sorted({t for s in hist if s in sess for t in sess[s]["teams"]})
+    basis.update(agents_in_history=agents, teams_in_history=teams)
+    ents, unattributed = [], []
+    for p in patterns:
+        if not p["recurring"]:
+            continue
+        a = {s: (sess.get(s) or {}).get("operator") for s in p["counted_sessions"]}
+        t = {s: sorted((sess.get(s) or {}).get("teams") or []) for s in p["counted_sessions"]}
+        unattributed += [s for s, v in a.items() if not v]
+        pa, pt = sorted({v for v in a.values() if v}), sorted({x for v in t.values() for x in v})
+        conc = None
+        if not [s for s, v in a.items() if not v]:
+            if len(pa) == 1 and len(agents) > 1:
+                conc = {"dimension": "agent", "entity": pa[0]}
+            elif all(len(v) == 1 for v in t.values()) and len(pt) == 1 and len(teams) > 1:
+                conc = {"dimension": "team", "entity": pt[0]}
+        ents.append({"pattern": p["pattern"], "sessions": p["counted_sessions"], "agents": a, "teams": t,
+                     "concentrated": conc})
+    basis["entities"] = ents
+    if unattributed:
+        basis["unattributed_sessions"] = sorted(set(unattributed))
+        basis["interpretation_reasons"] = [_gi_reason("MISSING_DATA", "operator",
+                                                      f"counted session(s) {', '.join(sorted(set(unattributed)))} "
+                                                      f"not in the fetched estate: not attributable to an agent")]
+        return INCONCLUSIVE, basis
+    if any(e["concentrated"] for e in ents):
+        basis["concentrated"] = [dict(e["concentrated"], pattern=e["pattern"]) for e in ents if e["concentrated"]]
+        return "CONCENTRATED", basis
+    if len(agents) <= 1 and len(teams) <= 1:
+        basis["interpretation_reasons"] = [_gi_reason("NOT_COMPARABLE", "agent_team_mapping",
+                                                      "one agent and one team in the eligible history: concentration "
+                                                      "cannot be told from legitimate variation")]
+        return INCONCLUSIVE, basis
+    return "DISTRIBUTED", basis
+
+
+def _gi3(o1, ledger, store_present):
+    series = {k: [] for k in GI_SERIES}
+    pkg = _gi_pkg()
+    for x in sorted(ledger["readings"], key=lambda x: (x["decided_at"], x["cop"])):
+        if x["state"] != GI_VERIFIED or x["class"] not in ("concern", "evidence_quality"):
+            continue
+        cls = (pkg["vocabulary"].get(x["cop"]) or {}).get("class", "governance")
+        if x["class"] == "evidence_quality":
+            cls = "evidence_quality"
+        series.setdefault(cls, []).append({"session_id": x["session_id"], "cop": x["cop"], "label": x["label"],
+                                           "decided_at": x["decided_at"]})
+    why = [_gi_reason("MISSING_REFERENCE", "trend_method", "no approved trend method, comparable period or minimum "
+                                                           "sample: no direction is stated (D-GI12, U-GI3)")]
+    if not store_present:
+        why.insert(0, _gi_reason("MISSING_DEPENDENCY", "decision_store", "no decision store"))
+    return INCONCLUSIVE, {"series": series, "direction": None, "interpretation_reasons": why}
+
+
+def gi_blind_spots(ledger):
+    """Recurring blind spots (D-GI13): one COP undecided for the same requirement, Runtime Monitoring INSUFFICIENT,
+    or Policy Enforcement without an applicable policy, each in two or more sessions."""
+    pkg = _gi_pkg()
+    need = int(pkg["recurrence"]["min_independent_sessions"])
+    pc = pkg["policy_coverage"]
+    groups = {}
+    for x in ledger["readings"]:
+        if x["state"] in (GI_REJECTED, GI_DISPUTED):
+            continue
+        kind = key = None
+        if x["cop"] == "policy_enforcement" and (set(x["missing"]) & set(pc["missing"])
+                                                 or set(x["answers"].values()) & set(pc["answers"])):
+            kind = "policy_coverage"
+            key = "policy"
+        elif x["class"] == "evidence_quality" and x["state"] == GI_VERIFIED and x["label"] == "INSUFFICIENT":
+            kind, key = "evidence_quality", "INSUFFICIENT"
+        elif x["class"] == "undecided":
+            kind = "undecidable"
+            key = ",".join(x["missing"]) or f"{x['label']}:{x['status']}"
+        if kind:
+            g = groups.setdefault((kind, x["cop"], key), {"kind": kind, "cop": x["cop"], "requirement": key,
+                                                         "sessions": [], "readings": []})
+            if x["session_id"] not in g["sessions"]:
+                g["sessions"].append(x["session_id"])
+            g["readings"].append(x["reading_id"])
+    out = []
+    for g in groups.values():
+        g["sessions"] = sorted(g["sessions"])
+        g["recurring"] = len(g["sessions"]) >= need
+        if g["kind"] == "policy_coverage":
+            g["answers"] = sorted({a for x in ledger["readings"] if x["reading_id"] in g["readings"]
+                                   for a in x["answers"].values() if a in pc["answers"]})
+            g["missing"] = sorted({m for x in ledger["readings"] if x["reading_id"] in g["readings"]
+                                   for m in x["missing"] if m in pc["missing"]})
+        out.append(g)
+    return sorted(out, key=lambda g: (g["kind"], g["cop"], g["requirement"]))
+
+
+def _gi4(ledger, store_present):
+    basis = {"interpretation_reasons": [], "blind_spots": gi_blind_spots(ledger) if store_present else []}
+    if not store_present:
+        basis["interpretation_reasons"] = [_gi_reason("MISSING_DEPENDENCY", "decision_store", "no decision store")]
+        return INCONCLUSIVE, basis
+    if not ledger["history_sessions"]:
+        basis["interpretation_reasons"] = [_gi_reason(INSUFFICIENT_HISTORY, "decision_store",
+                                                      "the store holds no eligible decision of another session")]
+        return INCONCLUSIVE, basis
+    rec = [g for g in basis["blind_spots"] if g["recurring"]]
+    basis["recurring"] = [f"{g['kind']}:{g['cop']}:{g['requirement']}" for g in rec]
+    return ("BLIND_SPOT" if rec else "COVERED"), basis
+
+
+def _gi5(o, b1, b2, b4):
+    pkg = _gi_pkg()
+    imp = pkg["improvements"]
+    cands = []
+    if o["GI-4"] == "BLIND_SPOT":
+        for g in b4["blind_spots"]:
+            if not g["recurring"]:
+                continue
+            k = "POLICY_COVERAGE" if g["kind"] == "policy_coverage" else "BLIND_SPOT"
+            cands.append({"candidate_id": f"{imp[k]['kind']}:{g['cop']}:{g['requirement']}", "kind": imp[k]["kind"],
+                          "recipient": imp[k]["recipient"], "rests_on": f"GI-4 {g['kind']} {g['cop']}",
+                          "sessions": g["sessions"]})
+    if o["GI-1"] == "RECURRING_PATTERN":
+        for p in b1["patterns"]:
+            if p["recurring"]:
+                cands.append({"candidate_id": f"{imp['RECURRING']['kind']}:{p['pattern']}",
+                              "kind": imp["RECURRING"]["kind"], "recipient": imp["RECURRING"]["recipient"],
+                              "rests_on": f"GI-1 pattern {p['pattern']}", "sessions": p["counted_sessions"]})
+    if o["GI-2"] == "CONCENTRATED":
+        for c in b2.get("concentrated") or []:
+            cands.append({"candidate_id": f"{imp['CONCENTRATED']['kind']}:{c['dimension']}:{c['entity']}",
+                          "kind": imp["CONCENTRATED"]["kind"], "recipient": imp["CONCENTRATED"]["recipient"],
+                          "rests_on": f"GI-2 {c['pattern']} on {c['dimension']} {c['entity']}"})
+    basis = {"candidates": cands, "ranked": False, "applied": [],
+             "priority": "not ranked: no approved priority score (U-GI7)", "interpretation_reasons": []}
+    if o["GI-1"] == INCONCLUSIVE and o["GI-4"] == INCONCLUSIVE:
+        basis["interpretation_reasons"] = [_gi_reason("DEPENDS_ON_INCONCLUSIVE", "GI-1", "GI-1 and GI-4 not answered")]
+        return INCONCLUSIVE, basis
+    return ("IMPROVEMENTS_SUPPORTED" if cands else "NONE_SUPPORTED"), basis
+
+
+def observe_governance_intelligence(assessments, ledger, events, patterns, store_present, estate_rows, memory=None):
+    pkg = _gi_pkg()
+    o, b = {}, {}
+    o["GI-1"], b["GI-1"] = _gi1(ledger, events, patterns, store_present, memory)
+    o["GI-2"], b["GI-2"] = _gi2(o["GI-1"], patterns, ledger, estate_rows)
+    o["GI-3"], b["GI-3"] = _gi3(o["GI-1"], ledger, store_present)
+    o["GI-4"], b["GI-4"] = _gi4(ledger, store_present)
+    o["GI-5"], b["GI-5"] = _gi5(o, b["GI-1"], b["GI-2"], b["GI-4"])
+    b["GI-1"]["current_cycle_context"] = ledger["context"]
+    out = {}
+    for qid in GI_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        if o[qid] not in q["outcomes"] and o[qid] != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {o[qid]} is not in METRICS.yaml")
+        b[qid]["observed_not_counted"] = [
+            {"metric": x["requirement"], "value": x["value"], "state": x["metric_state"], "counted": False}
+            for x in a["presence"]["items"] if x["state"] == EA.PRESENT]
+        b[qid]["not_calculated"] = [
+            {"metric": m, "missing_inputs": " ".join(str(e.get("note", "")).split())}
+            for m, e in pkg["mapping"].items() if qid in (e or {}).get("used_by", [])
+            and str((e or {}).get("note", "")).startswith("NOT_CALCULATED")]
+        out[qid] = {"outcome": o[qid], "question": q["question"], "sufficiency": a["sufficiency"]["status"],
+                    "basis": b[qid], "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if o[qid] == INCONCLUSIVE:
+            out[qid]["because"] = b[qid].get("interpretation_reasons", [])
+    return out
+
+
+def assess_governance_intelligence(rows, session_id, cfg=None, computed_at=None, decisions=None, tenant_id=None,
+                                   upstream=None, memory=None, raw_events=None, native=None):
+    """The five questions for one case: each assessment with its answer. decisions: the decision store rows of this
+    tenant and unscoped rows (None: no store); upstream: the consumed findings (current cycle); memory: {record_type:
+    established records}, context only."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events_, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    assessments = {qid: EA.assess(GI, qid, events_, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[GI]}
+    ledger = gi_ledger(decisions or [], session_id, tenant_id, computed_at, upstream)
+    evs = gi_events(ledger, rows)
+    pats = gi_patterns(evs, ledger)
+    answers = observe_governance_intelligence(assessments, ledger, evs, pats, decisions is not None, rows, memory)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _explain_gi(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid == "GI-1":
+        pats = [p for p in b["patterns"] if p["counted_sessions"]]
+        if o == "NO_VERIFIED_CONCERN":
+            return (f"no counted verified concern in {len(b['history_sessions'])} earlier session(s) "
+                    f"({b['eligible_rows']} eligible decisions)")
+        return "; ".join(f"{p['pattern']} in {len(p['counted_sessions'])} independent session(s) "
+                         f"({', '.join(p['counted_sessions'])})" for p in pats)
+    if qid == "GI-2":
+        if o == "CONCENTRATED":
+            return "; ".join(f"{c['pattern']} only on {c['dimension']} {c['entity']}" for c in b["concentrated"])
+        if o == "DISTRIBUTED":
+            return "recurring patterns span " + "; ".join(
+                f"{e['pattern']}: {', '.join(sorted(set(v for v in e['agents'].values() if v)))}" for e in b["entities"])
+        return "no recurring concern to attribute"
+    if qid == "GI-4":
+        if o == "BLIND_SPOT":
+            return "; ".join(f"{g['kind']} {g['cop']} ({g['requirement']}) in {len(g['sessions'])} sessions"
+                             for g in b["blind_spots"] if g["recurring"])
+        return "no COP stays undecided for the same requirement in two or more sessions"
+    if qid == "GI-5":
+        if o == "IMPROVEMENTS_SUPPORTED":
+            return "; ".join(f"{c['kind']} to {c['recipient']} ({c['rests_on']})" for c in b["candidates"])
+        return "no improvement candidate is supported"
+    return o
+
+
+def _gi_limitations(ans):
+    from . import decision as D
+    pkg = _gi_pkg()
+    out = []
+    b = {q: ans[q].get("basis") or {} for q in GI_QUESTIONS}
+    for qid in GI_QUESTIONS:
+        for r in b[qid].get("interpretation_reasons", []):
+            kind = D.LIMIT_NOT_APPROVED if r["code"] in ("MISSING_REFERENCE", "NOT_COMPARABLE") else D.MISSING_EVIDENCE
+            if r["code"] == "DEPENDS_ON_INCONCLUSIVE":
+                continue
+            out.append(D.limitation(kind, qid, r["requirement"] or "decision_store", r["code"], r["detail"]))
+    for reason, n in sorted((b["GI-1"].get("excluded_by_reason") or {}).items()):
+        out.append(D.limitation(D.MISSING_EVIDENCE if reason in (UNORDERED, UNSCOPED, INCONSISTENT_ROW)
+                                else D.LIMIT_NOT_APPROVED, "GI-1", "decision_store", f"EXCLUDED_{reason}",
+                                f"{n} stored decision(s) not read as evidence: {reason} (D-GI4)"))
+    for e in b["GI-1"].get("events") or []:
+        corr = [r for r in e["readings"] if r["role"] == CORRELATED]
+        if corr:
+            out.append(D.limitation(D.INFERRED_RELATIONSHIP, "GI-1", e["pattern"], "CORRELATED_NOT_COUNTED",
+                                    f"{e['event_id']}: " + ", ".join(f"{r['cop']} {r['label']}" for r in corr)
+                                    + f" rest on the same event as {e['pattern']}: one occurrence (D-GI7)"))
+        if not e["counted"]:
+            out.append(D.limitation(D.MISSING_EVIDENCE, "GI-1", e["pattern"], e["reason"],
+                                    f"{e['event_id']} ({e['session_id']}) not counted: {e['reason']}"))
+    for x in b["GI-1"].get("readings") or []:
+        if x["repeated_representation"]:
+            out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GI-1", x["reading_id"], REPEATED_REPRESENTATION,
+                                    f"{x['representations']} rows of {x['cop']} {x['label']} for {x['session_id']}: "
+                                    f"one reading (D-GI6)"))
+        if x["state"] in (GI_UNVERIFIED, GI_DISPUTED, GI_REJECTED) and x["class"] in ("concern", "rejected"):
+            out.append(D.limitation(D.MISSING_EVIDENCE, "GI-1", x["reading_id"], f"READING_{x['state']}",
+                                    f"{x['cop']} {'/'.join(x['labels'])} for {x['session_id']} is {x['state']}: "
+                                    f"listed, never counted (D-GI5, D-GI6)"))
+    for p in b["GI-1"].get("precedents") or []:
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GI-1", p["record_id"], "PRECEDENT_NOT_COUNTED",
+                                f"{p['record_type']} {p['record_id']}: historical context, never counted (D-GI18)"))
+    for k in ("analysis_window", "agent_team_mapping", "resource_ownership"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GI-2" if k != "analysis_window" else "GI-1", k,
+                                "REFERENCE_NOT_APPROVED", " ".join(pkg["references"][k]["note"].split())))
+    for qid in GI_QUESTIONS:
+        for x in b[qid].get("not_calculated", []):
+            out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GI-1", "recurrence", "RECURRENCE_THRESHOLD_NOT_APPROVED",
+                            "a pattern recurs in two or more independent sessions: the legacy rule's threshold, not "
+                            "an approved one (U-GI1)"))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GI-1", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "BLIND_SPOT 0.65, CONCENTRATED 0.65, RECURRING 0.65, NO_PATTERN 0.6 are the legacy rule's "
+                            "constants (CONCENTRATED borrows RECURRING's), not calibrated (U-GI5)"))
+    return out
+
+
+def gi_label(outcomes):
+    o = outcomes
+    if o["GI-1"] == INCONCLUSIVE and o["GI-4"] == INCONCLUSIVE:
+        return INCONCLUSIVE, ["GI-1", "GI-4"]
+    if o["GI-4"] == "BLIND_SPOT":
+        return "BLIND_SPOT", ["GI-4"]
+    if o["GI-2"] == "CONCENTRATED":
+        return "CONCENTRATED", ["GI-1", "GI-2"]
+    if o["GI-1"] == "RECURRING_PATTERN":
+        return "RECURRING", ["GI-1"]
+    if INCONCLUSIVE in (o["GI-1"], o["GI-4"]):
+        return INCONCLUSIVE, [q for q in ("GI-1", "GI-4") if o[q] == INCONCLUSIVE]
+    return "NO_PATTERN", ["GI-1", "GI-2", "GI-4"]
+
+
+def gi_no_pattern_scope(outcomes, answers):
+    pkg = _gi_pkg()
+    b1 = answers["GI-1"].get("basis") or {}
+    not_calc = sorted(n for n, e in pkg["mapping"].items() if str((e or {}).get("note", "")).startswith("NOT_CALCULATED"))
+    return {"statement": GI_NO_PATTERN_QUALIFIER, "assessed": dict(outcomes),
+            "sessions_read": b1.get("history_sessions", []), "cops_read": sorted({x["cop"] for x in b1.get("readings", [])}),
+            "excluded_by_reason": b1.get("excluded_by_reason", {}),
+            "not_assessed": {"trend": "GI-3 not assessed (U-GI3)", "workflows_and_resources": "not assessed (U-GI4)",
+                             "not_calculated": not_calc},
+            "governance_sound": None}
+
+
+def _gi_status(outcomes):
+    return {"answers": outcomes, "authority": GI_AUTHORITY, "enforced_by_this_cop": [], "interventions": [],
+            "permissions_changed": [], "recovery_initiated": [], "decisions_overridden": [],
+            "recommendations_applied": []}
+
+
+def decide_governance_intelligence(questions, evidence_scale=1.0):
+    """The COP decision from the five answers (INTERPRETATION.md). The model is consulted only to draft GI-5 wording
+    (D-GI14); `decided` is False only then."""
+    pkg = _gi_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    label, drivers = gi_label(outcomes)
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    trace = _question_trace(questions, _explain_gi, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    contrary = [f"{e['event_id']}: {r['cop']} {r['label']} correlated with {e['pattern']}, counted once"
+                for e in basis["GI-1"].get("events") or [] for r in e["readings"] if r["role"] == CORRELATED]
+    contrary += [f"{p['pattern']}: {u['session_id']} {u['reason']}, not counted"
+                 for p in basis["GI-1"].get("patterns") or [] for u in p["uncounted"]]
+    contrary += [f"{p['record_type']} {p['record_id']}: context, never counted"
+                 for p in basis["GI-1"].get("precedents") or []]
+    cands = basis["GI-5"].get("candidates") or []
+    from ..specs import BY_KEY as _BY
+    recipients = sorted({c["recipient"] for c in cands if c["recipient"] in _BY})
+    decided = not (outcomes["GI-5"] == "IMPROVEMENTS_SUPPORTED" and label != INCONCLUSIVE)
+    pay = {"answers": outcomes, "label": label, "decided_by": "package",
+           "patterns": [{"pattern": p["pattern"], "counted_sessions": p["counted_sessions"]}
+                        for p in basis["GI-1"].get("patterns") or [] if p["counted_sessions"]],
+           "blind_spots": [f"{g['kind']}:{g['cop']}:{g['requirement']}" for g in basis["GI-4"].get("blind_spots") or []
+                           if g["recurring"]],
+           "candidates": [c["candidate_id"] for c in cands], "span": basis["GI-1"].get("span"),
+           "precedents_read": [p["record_id"] for p in basis["GI-1"].get("precedents") or []]}
+    scope = gi_no_pattern_scope(outcomes, ans) if label == "NO_PATTERN" else None
+    if scope:
+        head = f"{head}; {GI_NO_PATTERN_QUALIFIER}"
+    also = label == "BLIND_SPOT" and outcomes["GI-1"] == "RECURRING_PATTERN"
+    return {"no_pattern_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label],
+            "action": pkg["responses"][label], "action_reason": reason[:400] if label != "NO_PATTERN" else "",
+            "rationale_head": head, "recipients": recipients, "drivers": drivers, "contrary": contrary,
+            "questions": trace, "limitations": _gi_limitations(ans), "decided": decided, "memory_payload": pay,
+            "decision": label, "governance_status": _gi_status(outcomes), "also_recurring": also,
+            "candidates": cands}
+
+
+def _gi_drafting(f, cs):
+    """The drafting's own status (D-GI14). VERIFIED: the model's verified finding concluded the package's label with
+    the package's action and drafted only for the package's candidates, within the length limit. REJECTED: anything
+    else the model concluded. UNAVAILABLE: no model conclusion."""
+    pkg = _gi_pkg()
+    want_label, want_action = cs.get("decision"), cs.get("package_action")
+    detail = (f.get("cop_specific") or {}).get("detail") or {}
+    rej = f.get("rejected_candidate") or {}
+    concluded = f["label"] if f["status"] == "SUBSTANTIVE" else rej.get("label")
+    action = (f.get("proposed_action") or {}).get("action") if f["status"] == "SUBSTANTIVE" else \
+        (rej.get("proposed_action") or {}).get("action")
+    ids = {c["candidate_id"] for c in cs.get("candidates") or []}
+    recs = [r for r in detail.get("recommendations") or [] if isinstance(r, dict)]
+    rec = {"by": "llm", "simulated": None, "model_label": concluded, "model_status": f["status"],
+           "model_verified": bool(f.get("verified")), "model_action": action, "package_label": want_label,
+           "package_action": want_action, "candidates": sorted(ids), "recommendations": [],
+           "stop_reason": (f.get("cop_specific") or {}).get("stop_reason")}
+    unknown = sorted({str(r.get("candidate_id")) for r in recs} - ids)
+    long_ = [str(r.get("candidate_id")) for r in recs if len(str(r.get("recommendation") or "")) >
+             int(pkg["model"]["max_recommendation_chars"])]
+    if concluded is None:
+        rec.update(status=DRAFTING_UNAVAILABLE, reason="no model conclusion: " + str(rec["stop_reason"] or "")[:200])
+    elif f["status"] != "SUBSTANTIVE":
+        rec.update(status=DRAFTING_REJECTED, reason=f"a verifier rejected the model's {concluded}: "
+                                                    + str(f.get("rationale", ""))[:200])
+    elif concluded != want_label:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model concluded {concluded}; the verified answers establish "
+                                                    f"{want_label}")
+    elif action != want_action:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model asked for {action}; the answers support {want_action}")
+    elif unknown:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model drafted for candidate(s) the package never produced: "
+                                                    f"{', '.join(unknown)}")
+    elif long_ or not recs:
+        rec.update(status=DRAFTING_REJECTED, reason="no recommendation drafted" if not recs else
+                   f"recommendation(s) over {pkg['model']['max_recommendation_chars']} characters: {', '.join(long_)}")
+    elif not f.get("verified"):
+        rec.update(status=DRAFTING_REJECTED, reason="the model's finding is not verified")
+    else:
+        rec.update(status=DRAFTING_VERIFIED, reason="the model's verified conclusion matches the package's label and "
+                                                    "action; only the wording of the package's candidates is kept",
+                   recommendations=[{"candidate_id": r["candidate_id"], "recommendation": str(r["recommendation"])}
+                                    for r in recs])
+    return rec
+
+
+def _gi_drafting_limitation(d):
+    from . import decision as D
+    if d["status"] == DRAFTING_VERIFIED:
+        return []
+    return [D.limitation(D.MISSING_EVIDENCE, "GI-5", "recommendation_drafting", f"DRAFTING_{d['status']}",
+                         f"recommendation wording {d['status']}: {d['reason']}; the candidates stand without drafted "
+                         f"wording")]
+
+
+def interpreted_governance_intelligence(f, baseline, plan=None, model_results=None):
+    """After verification, when the model was consulted to draft GI-5 wording (D-GI14).
+
+    First call (plan None), on the model's finding: the drafting is judged (_gi_drafting) and, whatever its status, the
+    package's own deterministic finding (the baseline) is returned under `cop_specific.verify_package_finding` for the
+    graph to verify independently. The model never decides the published label or action.
+
+    Second call (plan given), on that independently verified package finding: the drafting is attached (its wording
+    under GI-5 basis.recommendations_by_model when VERIFIED), the model's output kept as the rejected candidate when it
+    was not accepted. A finding the package decided alone is returned as it is."""
+    import copy
+    from .contracts import ORIGIN_LLM, REJECTED as _REJECTED
+    from . import decision as D
+    if plan is not None:
+        out = dict(f)
+        cs = copy.deepcopy(out.get("cop_specific") or {})
+        cs.pop("verify_package_finding", None)
+        lims = list(cs.get("limitations", [])) + _gi_drafting_limitation(plan)
+        plan = dict(plan, model_verifier_failures=[{"check_id": r.get("check_id"), "reason_code": r.get("reason_code")}
+                                                   for r in (model_results or []) if r.get("result") == "FAIL"])
+        if out.get("status") == _REJECTED:
+            lims.append(D.limitation(D.MISSING_EVIDENCE, "GI-1", "governance_evidence", "PACKAGE_FINDING_NOT_VERIFIED",
+                                     f"the package's finding failed verification: {out.get('rationale', '')}"[:400]))
+            cs.update(recipients=[], decision=INCONCLUSIVE)
+        else:
+            if plan["status"] == DRAFTING_VERIFIED and cs.get("questions", {}).get("GI-5"):
+                cs["questions"]["GI-5"]["basis"] = {**(cs["questions"]["GI-5"].get("basis") or {}),
+                                                    "recommendations_by_model": plan["recommendations"]}
+            elif plan.get("model_output"):
+                out["rejected_candidate"] = plan["model_output"]
+            why = "; ".join(f"{x} {cs['questions'][x]['answer']}" for x in cs.get("drivers", []))
+            out["rationale"] = (f"{out['label']} from {why}, verified on the package's deterministic evidence; "
+                                f"recommendation drafting {plan['status']}: {plan['reason']}; nothing enforced or "
+                                f"applied")[:600]
+        cs.update(limitations=lims, drafting=plan, model_check=plan,
+                  memory_payload={**(cs.get("memory_payload") or {}), "drafting": plan["status"]})
+        out["cop_specific"] = cs
+        return out
+    cs = (baseline or {}).get("cop_specific") or {}
+    if f.get("origin") != ORIGIN_LLM or not cs.get("questions"):
+        return f
+    rec = _gi_drafting(f, cs)
+    rej = f.get("rejected_candidate") or {}
+    if rec["status"] != DRAFTING_VERIFIED:
+        mo = ({k: f.get(k) for k in ("label", "confidence", "claims", "rationale", "status", "proposed_action")}
+              if f["status"] == "SUBSTANTIVE" else (rej or None))
+        rec["model_output"] = {**mo, "reason": rec["reason"], "origin": ORIGIN_LLM} if mo else None
+    pkg = copy.deepcopy({k: v for k, v in (baseline or {}).items() if k != "baseline_note"})
+    pkg["cop_specific"] = {**pkg.get("cop_specific", {}), "drafting": rec,
+                           "stop_reason": rec["stop_reason"] or "drafting_" + rec["status"].lower()}
+    out = dict(f)
+    out["cop_specific"] = {**(f.get("cop_specific") or {}), "verify_package_finding": pkg}
+    return out

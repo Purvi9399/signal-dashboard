@@ -521,6 +521,12 @@ def test_expectations_are_unchanged_and_independent_of_outputs(bench):
     migrated = {"context_memory:normal": ["CONTEXT_OK"], "context_memory:abnormal": ["CONTEXT_LOSS"],
                 "context_memory:missing": ["INCONCLUSIVE"]}
     assert {k: list(exp[k]) for k in migrated} == migrated
+    # Governance Intelligence's abnormal case was migrated with its package (COP 16, 2026-11-30,
+    # packages/governance_intelligence/DECISIONS.md D-GI21, U-GI9): its history also has partial policy coverage in all
+    # four sessions, a policy-coverage blind spot that outranks RECURRING (D-GI15); the previous expectation is kept here
+    assert list(exp["governance_intelligence:abnormal"]) == ["RECURRING", "CONCENTRATED"]
+    migrated = dict(migrated, **{"governance_intelligence:abnormal": ["BLIND_SPOT"]})
+    assert next(c for c in cases if c["id"] == "governance_intelligence:abnormal")["expected"] == ["BLIND_SPOT"]
     assert all(exp[c["id"]] == c["expected"] for c in cases if c["id"] not in migrated)
 
 

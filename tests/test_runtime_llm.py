@@ -55,8 +55,19 @@ WL_ROWS = E._estate(S.normal_session("llm1", 9, tokens=10000))
 WL_CLASSES = {r["session_id"]: "feature" for r in WL_ROWS if r.get("session_id")}
 
 
+# COP 16 (2026-11-30): Governance Intelligence's package decides every answer and consults the model only to draft
+# GI-5 wording for an improvement the decision history supports (packages/governance_intelligence/DECISIONS.md
+# D-GI14). Without a decision store it decides INCONCLUSIVE alone, so its model tests read the synthetic history of
+# evaluation C12 (a verified Policy Enforcement VIOLATION on two earlier sessions of tenant-a).
+def gi_runtime(provider, budget=None):
+    from cops.runtime.persistence import SQLiteStore
+    st = SQLiteStore()
+    st.upsert("cop_decisions", E.c12_history())
+    return E.make_runtime("llm-case", "llm1", ROWS, {}, provider=provider, budget=budget, store=st, decision_store=st)
+
+
 def one(cop, provider, budget=None):
-    rt = rt_with(provider, budget)
+    rt = gi_runtime(provider, budget) if cop == "governance_intelligence" else rt_with(provider, budget)
     if cop == "workload_optimization":
         rt = E.make_runtime("llm-case", "llm1", WL_ROWS, {"task_classes": WL_CLASSES,
                                                           "task_classes_reference": S.task_class_reference(WL_CLASSES)},
@@ -75,6 +86,10 @@ def no_model_conclusion(cop, f):
     if cop == "incident_response":
         return (f["label"] == "INCIDENT" and f["verified"] and f["origin"] == "computational"
                 and f["cop_specific"]["containment_plan"]["status"] == "UNAVAILABLE")
+    if cop == "governance_intelligence":
+        # D-GI14: the package's verified finding is published and the drafting recorded UNAVAILABLE
+        return (f["label"] == "RECURRING" and f["verified"] and f["origin"] == "computational"
+                and f["cop_specific"]["drafting"]["status"] == "UNAVAILABLE")
     return f["label"] == "INCONCLUSIVE" and f["status"] == "INCONCLUSIVE" and not f["verified"]
 
 
@@ -122,6 +137,10 @@ def test_unavailable_provider_is_recorded_not_fabricated(cop):
     assert no_model_conclusion(cop, f)
     assert f["cop_specific"]["stop_reason"] == "llm_unavailable"
     assert r["llm_invocations"][0]["error"].startswith("unavailable")
+    if cop == "governance_intelligence":
+        # D-GI14: the package's own finding (origin computational) is published; WATCH is recorded, never executed
+        assert r["proposed_action"]["execution_status"].startswith("NOT_EXECUTED")
+        return
     if cop == "incident_response":
         # A-IR1: the published finding is the package's own verified incident (origin computational); its
         # REQUEST_APPROVAL is recorded, never executed, in dry run

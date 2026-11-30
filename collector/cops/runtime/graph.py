@@ -58,7 +58,7 @@ from .cop_package import retrieve_memory as retrieve_memory_bundle, runtime_requ
     ACCESS_DENIED, STORAGE_UNAVAILABLE, INVALID_REQUEST
 from .cop_package import DECIDED_WITHOUT_MODEL, interpreted_anomaly_detection, ad_case_events, LEAVE_ONE_OUT_COPS, \
     interpreted_classification_tagging, interpreted_incident_response, interpreted_workflow_orchestration, \
-    interpreted_workload_optimization
+    interpreted_workload_optimization, interpreted_governance_intelligence
 from . import decision
 from .tools import TOOLS, scan
 from .verifiers import (R, au01, verify_finding, verify_action, verify_memory_update, blocking,
@@ -77,7 +77,8 @@ INTERPRETED = {"anomaly_detection": interpreted_anomaly_detection,
                "classification_tagging": interpreted_classification_tagging,
                "incident_response": interpreted_incident_response,
                "workflow_orchestration": interpreted_workflow_orchestration,
-               "workload_optimization": interpreted_workload_optimization}
+               "workload_optimization": interpreted_workload_optimization,
+               "governance_intelligence": interpreted_governance_intelligence}
 
 MODES = ("dry_run", "supervised")
 SECURITY_CODES = ("unknown_tool", "not_in_allowlist", "out_of_scope")
@@ -811,11 +812,14 @@ def independent_verify(state):
         if pkg is not None:
             # Incident Response (U-IR1, A-IR1): the model's containment plan was not confirmed, so the package's own
             # deterministic incident is verified independently, by the same checks, and published if it passes; the
-            # model's output stays in cop_specific.containment_plan and rejected_candidate
+            # model's output stays in cop_specific.containment_plan and rejected_candidate. Governance Intelligence
+            # (D-GI14): the package's finding is always the one verified and published; the model's drafting is
+            # recorded in cop_specific.drafting
             model_results = results
             f, results, blocked = _verify_candidate(state, pkg, rerun, None)
-            f = INTERPRETED[cop](f, None, plan=pkg["cop_specific"]["containment_plan"],
-                                 model_results=model_results)
+            cs_pkg = pkg["cop_specific"]
+            f = INTERPRETED[cop](f, None, plan=cs_pkg["containment_plan"] if "containment_plan" in cs_pkg
+                                 else cs_pkg["drafting"], model_results=model_results)
     out = {"finding": f, "verifier_results": results}
     rec = state.get("recovery")
     if rec:

@@ -36,7 +36,8 @@ from .contracts import (Claim, CLAIM_METRIC_STATE, CLAIM_METRIC_VALUE, CLAIM_TOO
 from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
-    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, decide_agent_lifecycle_management, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, decide_agent_lifecycle_management, \
+    decide_governance_intelligence, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -61,7 +62,7 @@ DETERMINISTIC_TOOLS = {
     "incident_response": ("check_exposure", "assess_incident_questions"),
     "classification_tagging": ("query_taxonomy", "inspect_event_metadata", "assess_classification_questions"),
     "risk_mitigation": ("read_risk_register", "calculate_risk_components", "assess_risk_questions"),
-    "governance_intelligence": ("query_aggregate_report",),
+    "governance_intelligence": ("query_aggregate_report", "assess_governance_questions"),
     "workload_optimization": ("calculate_usage_rates", "inspect_repeated_operations", "assess_workload_questions"),
     "knowledge_policy_management": ("get_policy_versions", "compare_policy_documents",
                                     "inspect_rule_dependencies", "check_authorisation_records"),
@@ -1265,6 +1266,65 @@ def _rk_questions(ctx, f):
 
 
 def governance_intelligence(ctx):
+    f = _governance_intelligence_legacy(ctx)
+    _gi_questions(ctx, f)
+    return f
+
+
+def _gi_questions(ctx, f):
+    """Governance Intelligence's five answers (cop_package.decide_governance_intelligence). The legacy reading stays
+    the computational baseline (cop_specific.legacy_reading). Decided without a model unless GI-5 supports an
+    improvement and the label is not INCONCLUSIVE: then the model drafts the wording of the package's candidates
+    only, and interpreted_governance_intelligence reads it back (packages/governance_intelligence/INTERPRETATION.md,
+    D-GI14)."""
+    t = ctx["tools"]
+    res = result(t, "assess_governance_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_governance_questions") or {}).get("status")
+        f.setdefault("cop_specific", {})["question_assessment"] = f"unavailable: {why}"
+        return
+    d = decide_governance_intelligence(res["questions"])
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status")}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "GI-1", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']} (DECISIONS.md)"))
+    f.setdefault("cop_specific", {})
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             governance_status=d["governance_status"], legacy_reading=legacy,
+                             no_pattern_scope=d["no_pattern_scope"], also_recurring=d["also_recurring"],
+                             candidates=d["candidates"], unreachable={}, package_action=d["action"])
+    claims = [tclaim(t, "assess_governance_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    gap = d["label"] == INCONCLUSIVE and any(r.get("code") == "MISSING_DEPENDENCY"
+                                             for r in q["GI-1"]["sufficiency_reasons"])
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"
+    # the legacy claims state a count against query_aggregate_report's by_cop_label list (a 30-day count per COP and
+    # label, D-GI9); they are the legacy reading's statements, kept in cop_specific.legacy_claims, not this finding's
+    # evidence (D-GI20)
+    f["cop_specific"]["legacy_claims"] = [c.get("statement") for c in f["claims"]]
+    upd = dict(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+               action_reason=d["action_reason"], claims=claims, status=status)
+    if not gap:
+        f["missing_dependencies"] = [x for x in f.get("missing_dependencies") or []
+                                     if x.get("dependency") != "decision_store"]
+    if not d["decided"]:
+        # the model drafts wording for the package's candidates; the package's label and action are what it is held to
+        f.update(**upd)
+        return
+    f.update(**upd, rationale=(f"{d['label']} from {d['rationale_head']}; correlated readings counted once; nothing "
+                               f"enforced or applied; legacy reading: {legacy['label']} ({f['rationale']})")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def _governance_intelligence_legacy(ctx):
+    """The legacy governance reading. It stays the computational baseline (packages/governance_intelligence)."""
     t = ctx["tools"]
     rep = result(t, "query_aggregate_report")
     if "missing_dependency" in rep:
