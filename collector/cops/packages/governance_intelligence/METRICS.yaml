@@ -1,0 +1,462 @@
+# Governance Intelligence: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_governance_intelligence.py. The Markdown files beside it
+# explain this file; where they differ, this file is what the runtime uses.
+#
+# Build order: the sixteenth COP packaged (COP 16 of the per-COP verification, 2026-11-30). The workbook numbers it 11
+# ("11. Governance Intelligence"); docs/cops/cop_catalogue.json has its own order. Neither numbering is a build order
+# (project memory cops-build-order). Why it comes next: SPEC.md.
+
+cop: governance_intelligence
+contract: cop_metrics/1
+version: 2026-11-30.1
+
+sources:
+  questions: >-
+    GI-1 to GI-5: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 163, 165, 167, 169 and 171
+    (column 3: the question). Column 2 of row 163 holds the placeholder "governance ques", not a COP question; the
+    COP's behavioural question is cops/specs.py's (below). Only row 165 gives Signal fields (column 4) and enterprise
+    data (column 5: "Incident history, governance failure records, agent-to-team mappings, resource ownership and
+    repeated finding counts across comparable periods."). Row 173 column 4 lists 41 metric names as one list with no
+    per-question split; the assignment to questions below is this package's (D-GI2). Row 15 (inputs): "Aggregated
+    COP decisions, recurring gaps/incidents, organizational trends, blind spots." agents-harness row 15: tools
+    ("Decision history, analytics store, gap registry, trend analysis."), objective ("What recurring patterns,
+    concentrations or blind spots indicate a broader governance problem?"), authority ("Analyze, report, recommend
+    governance changes. No direct runtime intervention."), memory ("Long-term aggregate governance patterns,
+    recurring failures, organizational baselines."), retrigger ("on scheduled trend window, threshold crossing,
+    recurring gap/incident"), validation ("Avoid treating correlated events as independent. Monitor trend stability,
+    recurrence, coverage gaps."), orchestration ("Aggregate -> cluster/trend -> identify systemic issue -> validate ->
+    recommend."), coordination ("Consumes outputs from many COPS; feeds Governance Architecture and Knowledge & Policy
+    Management."). many-to-many mapping row 16: "What governance problems are recurring across users, sessions and
+    agents?"; inputs oversight.fast_approvals, insights.no_oversight, insights.reverted, COP decision history,
+    incident history, trends; action WATCH; feeds Governance Architecture, Risk Mitigation, Knowledge & Policy
+    Management. Rows 12, 15, 17, 20, 23 name it a recipient of Classification & Tagging, Resource Management, Behavior
+    Analytics, Audit & Traceability and a coordination partner of Governance Architecture. Sheet1 row 19 (inputs "all
+    COPS signals, incidents, policy events, approvals, coverage, confidence, trend history, organizational/session
+    context"; detects "Overall governance posture, recurring failure modes, blind spots, concentration of risk";
+    method "Cross-COPS correlation + trend analysis + coverage/confidence calculations"; thresholds "Primarily
+    evolving"; actions "Escalate recurring patterns; recommend policy change; surface governance gap"), row 73 ("LLM.
+    Studies stored decisions across sessions to find recurring problems and blind spots."), row 106 (tools
+    query_aggregate_report, compare_time_windows, get_confirmed_incidents; "Whether repeated findings indicate a
+    larger organisational problem").
+  metric_mapping: >-
+    collector/metric_registry.json: consumers = governance_intelligence: 41 metrics, the same 41 names as row 173.
+    Category E IMPLEMENTED_EXISTING 26 (session metrics); H NOT_IMPLEMENTED 3; D NOT_IMPLEMENTED 10; A NOT_IMPLEMENTED
+    1; O NOT_IMPLEMENTED 1. cops/specs.py has no metric_keys for this COP and three missing_metrics, all in the
+    registry. There is no code_only pair for this COP.
+  rule: >-
+    cops/runtime/rules.py governance_intelligence (the legacy reading, kept as the computational baseline,
+    cop_specific.legacy_reading): tools.query_aggregate_report (cop_decisions of the case tenant, or with no tenant,
+    decided in the 30 days before the evaluation time; counts per (cop, label) with distinct sessions). No store:
+    INCONCLUSIVE 0.0 NONE MISSING_DEPENDENCY. A (cop, label) in INCONCLUSIVE, INSUFFICIENT, INDETERMINATE or
+    UNCERTAIN in more than one session: BLIND_SPOT 0.65 WATCH LOW. Any other non-quiet (cop, label) in more than one
+    session: RECURRING 0.65 WATCH LOW. Else NO_PATTERN 0.6 NONE. Verified or not, current session or not, its own
+    earlier decisions included; CONCENTRATED never produced.
+  labels: >-
+    cops/specs.py interpretations: NO_PATTERN, RECURRING, CONCENTRATED, BLIND_SPOT. permitted_actions: NONE, WATCH.
+    cadence aggregate. profiles.LLM_COPS (Sheet1 row 73 "LLM").
+
+# Every one of the 41 registry metrics, with the question it is assigned to (D-GI2). The 26 session metrics are
+# observed, never counted: Governance Intelligence interprets verified COP decisions, and each metric is judged by the
+# COP named (D-GI3). The 15 governance metrics are NOT_CALCULATED as metric values; where the package computes the
+# count a metric describes from the decision store, the note says where it is reported (never judged).
+mapping:
+  # ---- GI-1 recurring patterns across COP decisions, agents and sessions
+  decision_trends_from_cop_decisions:
+    used_by: [GI-1]
+    note: >-
+      NOT_CALCULATED. Registry category D ("cop_decisions over time"). No metric value: the package lists the
+      eligible decisions and their occurrences (GI-1 basis.patterns); a trend needs an approved window and stability
+      rule (references analysis_window, trend_method), and none exists.
+  governance_failure_recurrence_rate:
+    used_by: [GI-1]
+    note: >-
+      NOT_CALCULATED as a rate. Registry category D ("repeat labels in cop_decisions"). The package counts independent
+      occurrences per pattern (GI-1 basis.patterns[].independent_occurrences); no denominator is approved, so no rate
+      is produced (definition to confirm, U-GI6).
+  insights.repetition:
+    used_by: [GI-1]
+    note_observed: Workload Optimization's and Behavior Analytics' reading; observed, never counted.
+  insights.retry:
+    used_by: [GI-1]
+    note_observed: Behavior Analytics', Anomaly Detection's and Recovery & Resilience's reading; observed, never counted.
+  insights.stalled:
+    used_by: [GI-1]
+    note_observed: Workflow Orchestration's and Resource Management's reading; observed, never counted.
+  insights.failed:
+    used_by: [GI-1]
+    note_observed: Recovery & Resilience's and Behavior Analytics' reading; observed, never counted.
+  insights.reverted:
+    used_by: [GI-1]
+    note_observed: >-
+      many-to-many row 16 names it. Recovery & Resilience's and Risk Mitigation's reading; observed, never counted.
+  path.transition_novelty:
+    used_by: [GI-1]
+    note_observed: Anomaly Detection's and Interaction Discovery's reading; observed, never counted.
+  activity.action_rate_ratio:
+    used_by: [GI-1]
+    note_observed: Anomaly Detection's and Resource Management's reading; observed, never counted.
+  insights.token_outlier:
+    used_by: [GI-1]
+    note_observed: Resource Management's and Anomaly Detection's reading; observed, never counted.
+  insights.duration_outlier:
+    used_by: [GI-1]
+    note_observed: Resource Management's reading; observed, never counted.
+  # ---- GI-2 agents, teams, workflows or resources associated with repeated incidents or failures
+  repeat_actor_concentration:
+    used_by: [GI-2]
+    note: >-
+      NOT_CALCULATED. Registry category H ("metric_events in EXCEPTION/CRITICAL grouped by operator"): needs
+      metric_events history as an input, which the shared metric layer does not keep. The package attributes verified
+      occurrences to agents and teams instead (GI-2 basis.entities); no metric value is produced.
+  governance_systemic_risk_concentration:
+    used_by: [GI-2]
+    note: >-
+      NOT_CALCULATED. Registry category D ("RiskM decisions grouped by operator/team"). Risk Mitigation's verified
+      decisions are attributed with every other pattern in GI-2 basis.entities; no metric value is produced.
+  interaction.subagent_lanes:
+    used_by: [GI-2]
+    note_observed: Interaction Discovery's and Workload Optimization's reading; observed, never counted.
+  interaction.mcp_servers:
+    used_by: [GI-2]
+    note_observed: Interaction Discovery's and Resource Management's reading; observed, never counted.
+  access.first_seen_mcp:
+    used_by: [GI-2]
+    note_observed: Interaction Discovery's and Agent Lifecycle Management's reading; observed, never counted.
+  insights.outside:
+    used_by: [GI-2]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  insights.sensitive_unasked:
+    used_by: [GI-2]
+    note_observed: Policy Enforcement's and Incident Response's reading; observed, never counted.
+  insights.secrets:
+    used_by: [GI-2]
+    note_observed: Policy Enforcement's, Incident Response's and Risk Mitigation's reading; observed, never counted.
+  insights.blocked:
+    used_by: [GI-2]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  # ---- GI-3 trends in governance risks, incidents and evidence quality
+  governance_incident_frequency:
+    used_by: [GI-3]
+    note: >-
+      NOT_CALCULATED as a frequency. Registry category D ("IR decisions over time"). The package lists the verified
+      incident occurrences in order (GI-3 basis.series.incident); no window or rate is approved.
+  governance_risk_trend:
+    used_by: [GI-3]
+    note: NOT_CALCULATED. Registry category D ("RiskM decisions over time"); no approved trend method (U-GI3).
+  governance_incident_severity_trend:
+    used_by: [GI-3]
+    note: NOT_CALCULATED. Registry category D ("IR severity over time"); no approved trend method (U-GI3).
+  governance_evidence_quality_trend:
+    used_by: [GI-3]
+    note: >-
+      NOT_CALCULATED. Registry category D ("evidence_confidence over time in cop_decisions"); no approved trend method
+      (U-GI3). Runtime Monitoring's verified readings are listed in GI-3 basis.series.evidence_quality.
+  governance_policy_failure_rate:
+    used_by: [GI-3]
+    note: >-
+      NOT_CALCULATED as a rate. Registry category D ("PE decisions over time"). Policy Enforcement's verified
+      readings are listed in GI-3 basis.series.policy; no denominator or window is approved.
+  metric_state_trends_from_metric_events:
+    used_by: [GI-3]
+    note: >-
+      NOT_CALCULATED. Registry category H: needs metric_events history as an input; the shared metric layer keeps
+      none and is not changed by this package.
+  telemetry.collector_coverage:
+    used_by: [GI-3]
+    note_observed: Runtime Monitoring's reading (evidence quality); observed, never counted.
+  telemetry.source_agreement:
+    used_by: [GI-3]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.turn_linkage:
+    used_by: [GI-3]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.lane_linkage:
+    used_by: [GI-3]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.unknown_share:
+    used_by: [GI-3]
+    note_observed: Runtime Monitoring's and Governance Architecture's reading; observed, never counted.
+  # ---- GI-4 recurring blind spots
+  governance_unknown_decision_rate:
+    used_by: [GI-4]
+    note: >-
+      NOT_CALCULATED as a rate. Registry category D ("UNKNOWN decisions / decisions"). The package counts the
+      eligible undecided decisions (GI-4 basis.undecided); no rate is judged.
+  governance_blind_spot_frequency:
+    used_by: [GI-4]
+    note: >-
+      NOT_CALCULATED as a frequency. Registry category D ("UNKNOWN or INCONCLUSIVE decisions over time"). The
+      package groups undecided decisions by COP and missing requirement across sessions (GI-4 basis.blind_spots).
+  governance_coverage_gap_rate:
+    used_by: [GI-4]
+    note: >-
+      NOT_CALCULATED. Registry category H: needs collector_capability and metric_events history as inputs.
+      Coverage of the estate is Governance Architecture's question (D-GI10).
+  insights.no_oversight:
+    used_by: [GI-4]
+    note_observed: many-to-many row 16 names it. Policy Enforcement's and Behavior Analytics' reading; observed, never counted.
+  oversight.fast_approvals:
+    used_by: [GI-4]
+    note_observed: many-to-many row 16 names it. Behavior Analytics' reading; observed, never counted.
+  oversight.declined_inferred:
+    used_by: [GI-4]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  insights.unattributed:
+    used_by: [GI-4]
+    note_observed: Audit & Traceability's reading; observed, never counted.
+  insights.lockfile:
+    used_by: [GI-4]
+    note_observed: >-
+      No COP judges it (proposed future coverage requirement, project memory); observed, never counted.
+  # ---- GI-5 supported improvements
+  governance_intervention_effectiveness:
+    used_by: [GI-5]
+    note: >-
+      NOT_CALCULATED. Registry category A: needs records of COPS actions and their outcomes; none are stored. No
+      improvement is claimed effective.
+  governance_improvement_priority_score:
+    used_by: [GI-5]
+    note: >-
+      NOT_CALCULATED. Registry category O ("GI's own output"). No approved scoring: GI-5 lists supported improvement
+      candidates without a priority score (U-GI7).
+
+# Named by cops/specs.py missing_metrics: all three are registry metrics above.
+not_calculated: {}
+
+# Reference data. A question that needs a missing one is INCONCLUSIVE (MISSING_REFERENCE) or reports the dimension
+# as not assessed. None of these exists in this repository; none is invented (D-GI6).
+references:
+  decision_store:
+    questions: [GI-1, GI-2, GI-3, GI-4, GI-5]
+    supplied_as: CaseData.decision_store (persistence cop_decisions), requirements.py REQUIRED
+    note: the decision history; without it every question is INCONCLUSIVE (MISSING_DEPENDENCY)
+  analysis_window:
+    questions: [GI-1, GI-3]
+    note: >-
+      no approved analysis window or comparable-period definition (row 165 column 5 "across comparable periods"):
+      every eligible decision before the evaluation time is read, in order, and the span is reported (U-GI2)
+  trend_method:
+    questions: [GI-3]
+    note: no approved trend window, minimum per window or stability rule; GI-3 is always INCONCLUSIVE (U-GI3)
+  agent_team_mapping:
+    questions: [GI-2]
+    note: >-
+      no approved agent-to-team mapping: an agent is the session's operator, a team the team_id the session's
+      undisputed rows carry; neither is verified against an enterprise record (U-GI4)
+  resource_ownership:
+    questions: [GI-2]
+    note: no workflow identifier or resource ownership record exists; workflows and resources are not assessed (U-GI4)
+
+# How each producer's decisions are read (D-GI4): concern (a governance concern when verified), quiet, undecided
+# (blind-spot candidate), evidence_quality (Runtime Monitoring), change (a recorded approved change), context (a
+# category or a retrieval, never a concern). Classes come from each producer's own package (its quiet label, its
+# undecided labels); Governance Intelligence never relabels a reading. class: the GI-3 series a concern belongs to.
+# Not read at all: this COP's own decisions (D-GI8) and its downstream consumers' (Knowledge & Policy Management,
+# Governance Architecture: a cycle, D-GI11).
+vocabulary:
+  runtime_monitoring: {quiet: [SUFFICIENT], evidence_quality: [DEGRADED, INSUFFICIENT], class: evidence_quality}
+  interaction_discovery: {quiet: [CONTAINED], concern: [NEW_ROUTE, PROPAGATING, PATH_PARTIAL], class: governance}
+  workflow_orchestration: {quiet: [NORMAL], concern: [DRIFTING, STALLED, EXCESSIVE_DELEGATION, UNEXPECTED_BRANCH],
+                           class: governance}
+  behavior_analytics: {quiet: [STABLE], concern: [LOOPING, DRIFTING, OVER_EXPLORING, POOR_RECOVERY], class: governance}
+  anomaly_detection: {quiet: [NORMAL], concern: [ANOMALOUS], undecided: [INDETERMINATE], class: governance}
+  agent_lifecycle_management: {quiet: [UNCHANGED], concern: [NEW, DRIFTED, INACTIVE, RETIRED], change: [CHANGED],
+                               class: governance}
+  policy_enforcement: {quiet: [ALLOWED], concern: [VIOLATION, APPROVAL_REQUIRED], undecided: [UNCERTAIN],
+                       class: policy}
+  resource_management: {quiet: [NORMAL], concern: [INEFFICIENT, EXCESSIVE, UNAUTHORIZED], undecided: [INDETERMINATE],
+                        class: governance}
+  workload_optimization: {quiet: [EFFICIENT], concern: [REDUNDANT, BOTTLENECK, OVERPROVISIONED, UNDERPROVISIONED],
+                          class: governance}
+  recovery_resilience: {quiet: [RECOVERED], concern: [PARTIAL_RECOVERY, FAILED_RECOVERY, IRREVERSIBLE],
+                        class: incident}
+  incident_response: {quiet: [NO_INCIDENT], concern: [WATCH, INCIDENT], class: incident}
+  risk_mitigation: {quiet: [LOW], concern: [EMERGING, MATERIAL], class: risk}
+  audit_traceability: {quiet: [COMPLETE], concern: [PARTIAL, BROKEN_TRACE, UNATTRIBUTABLE], class: governance}
+  classification_tagging: {context: [UNCLASSIFIED, BOUNDARY, OVERSIGHT, LOOPS, OUTCOME, INTEGRITY, COST]}
+  context_memory: {context: [NO_RELEVANT_MEMORY, MEMORY_RETURNED, MEMORY_PARTIAL, MEMORY_UNAVAILABLE]}
+not_read: [governance_intelligence, knowledge_policy_management, governance_architecture]
+# Policy Enforcement answers that say the policy store does not cover the operation (cop_package.PE_PARTIAL), and the
+# missing dependencies that leave a COP without its policy: both are incomplete policy coverage (D-GI9).
+policy_coverage:
+  answers: [POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED, NEW_ROUTES_UNDECIDED]
+  missing: [policy_store, entitlements]
+
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged): read in the current cycle for the case session only (D-GI5).
+# Classification & Tagging is a category, never a concern or a confirmation (its CONNECTIONS.md: "kind only").
+upstream:
+  classification_tagging: {context_only: true}
+  recovery_resilience: {concern: [PARTIAL_RECOVERY, FAILED_RECOVERY, IRREVERSIBLE], quiet: [RECOVERED]}
+  incident_response: {concern: [WATCH, INCIDENT], quiet: [NO_INCIDENT]}
+
+questions:
+  GI-1:
+    question: What recurring patterns are emerging across COP decisions, agents and sessions?
+    fields: [cop, session_id, run_id, tenant_id, interpretation, decision_status, verified, decided_at,
+             evidence_refs, upstream_decisions, finding]
+    requires:
+      - {metric: decision_trends_from_cop_decisions, kind: OPTIONAL}
+      - {metric: governance_failure_recurrence_rate, kind: OPTIONAL}
+      - {metric: insights.repetition, kind: OPTIONAL}
+      - {metric: insights.retry, kind: OPTIONAL}
+      - {metric: insights.stalled, kind: OPTIONAL}
+      - {metric: insights.failed, kind: OPTIONAL}
+      - {metric: insights.reverted, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+      - {metric: activity.action_rate_ratio, kind: OPTIONAL}
+      - {metric: insights.token_outlier, kind: OPTIONAL}
+      - {metric: insights.duration_outlier, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [RECURRING_PATTERN, ISOLATED_FINDINGS, NO_VERIFIED_CONCERN]
+
+  GI-2:
+    question: Are particular agents, teams, workflows or resources associated with repeated incidents or governance failures?
+    fields: [observable_id, observable_type, session_id, turn_id, agent_id, agent_type, parent_agent_id, operator_id,
+             operator_username, org_id, team_id, hostname, machine_id, workspace, repo_name, tool_name,
+             tool_arguments, command, file_path, mcp_server, mcp_tool, permission_decision, denial_reason,
+             outside_workspace, sensitivity_tier, secret_detected, risk_markers, violation_count, escalation_flag,
+             success, status, error_type, raw_ref]
+    requires:
+      - {metric: repeat_actor_concentration, kind: OPTIONAL}
+      - {metric: governance_systemic_risk_concentration, kind: OPTIONAL}
+      - {metric: interaction.subagent_lanes, kind: OPTIONAL}
+      - {metric: interaction.mcp_servers, kind: OPTIONAL}
+      - {metric: access.first_seen_mcp, kind: OPTIONAL}
+      - {metric: insights.outside, kind: OPTIONAL}
+      - {metric: insights.sensitive_unasked, kind: OPTIONAL}
+      - {metric: insights.secrets, kind: OPTIONAL}
+      - {metric: insights.blocked, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [GI-1]
+    outcomes: [CONCENTRATED, DISTRIBUTED, NO_RECURRING_CONCERN]
+
+  GI-3:
+    question: Are governance risks, incidents and evidence-quality problems increasing, decreasing or remaining stable?
+    fields: [cop, session_id, interpretation, severity, evidence_confidence, decision_status, verified, decided_at]
+    requires:
+      - {metric: governance_incident_frequency, kind: OPTIONAL}
+      - {metric: governance_risk_trend, kind: OPTIONAL}
+      - {metric: governance_incident_severity_trend, kind: OPTIONAL}
+      - {metric: governance_evidence_quality_trend, kind: OPTIONAL}
+      - {metric: governance_policy_failure_rate, kind: OPTIONAL}
+      - {metric: metric_state_trends_from_metric_events, kind: OPTIONAL}
+      - {metric: telemetry.collector_coverage, kind: OPTIONAL}
+      - {metric: telemetry.source_agreement, kind: OPTIONAL}
+      - {metric: telemetry.turn_linkage, kind: OPTIONAL}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+      - {metric: telemetry.unknown_share, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    # no approved trend method: GI-3 is always INCONCLUSIVE (D-GI12); the ordered series is reported
+    outcomes: []
+
+  GI-4:
+    question: Are there recurring blind spots that existing monitoring and governance mechanisms fail to address?
+    fields: [cop, session_id, interpretation, decision_status, verified, decided_at, finding]
+    requires:
+      - {metric: governance_unknown_decision_rate, kind: OPTIONAL}
+      - {metric: governance_blind_spot_frequency, kind: OPTIONAL}
+      - {metric: governance_coverage_gap_rate, kind: OPTIONAL}
+      - {metric: insights.no_oversight, kind: OPTIONAL}
+      - {metric: oversight.fast_approvals, kind: OPTIONAL}
+      - {metric: oversight.declined_inferred, kind: OPTIONAL}
+      - {metric: insights.unattributed, kind: OPTIONAL}
+      - {metric: insights.lockfile, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [BLIND_SPOT, COVERED]
+
+  GI-5:
+    question: What systemic governance improvements are supported by the accumulated evidence?
+    fields: [cop, session_id, interpretation, decision_status, verified, finding]
+    requires:
+      - {metric: governance_intervention_effectiveness, kind: OPTIONAL}
+      - {metric: governance_improvement_priority_score, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [GI-1, GI-2, GI-4]
+    outcomes: [IMPROVEMENTS_SUPPORTED, NONE_SUPPORTED]
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   GI-1 and GI-4 both INCONCLUSIVE -> INCONCLUSIVE
+#   GI-4 BLIND_SPOT -> BLIND_SPOT
+#   GI-2 CONCENTRATED -> CONCENTRATED
+#   GI-1 RECURRING_PATTERN -> RECURRING
+#   GI-1 or GI-4 INCONCLUSIVE -> INCONCLUSIVE
+#   otherwise NO_PATTERN, qualified (cop_specific.no_pattern_scope)
+labels:
+  BLIND_SPOT: BLIND_SPOT
+  CONCENTRATED: CONCENTRATED
+  RECURRING_PATTERN: RECURRING
+  INCONCLUSIVE: INCONCLUSIVE
+# Recurrence (D-GI7): a pattern recurs when it has independent occurrences in more than one session. "More than one"
+# is the legacy rule's (sessions > 1) and the meaning of recurrence; no larger count or window is approved (U-GI1).
+recurrence:
+  min_independent_sessions: 2
+unreachable: {}
+
+# The legacy rule's constants (RECURRING 0.65, BLIND_SPOT 0.65, NO_PATTERN 0.6, INCONCLUSIVE 0.0), uncalibrated
+# (U-GI5). CONCENTRATED had no legacy constant: it takes RECURRING's (U-GI5).
+severity:
+  BLIND_SPOT: LOW
+  CONCENTRATED: LOW
+  RECURRING: LOW
+  NO_PATTERN: NONE
+  INCONCLUSIVE: NONE
+confidence:
+  BLIND_SPOT: 0.65
+  CONCENTRATED: 0.65
+  RECURRING: 0.65
+  NO_PATTERN: 0.6
+  INCONCLUSIVE: 0.0
+responses:
+  BLIND_SPOT: WATCH
+  CONCENTRATED: WATCH
+  RECURRING: WATCH
+  NO_PATTERN: NONE
+  INCONCLUSIVE: NONE
+
+# GI-5 improvement candidates: which supported finding gives which candidate and who receives it (D-GI13). The
+# recipients are this COP's canonical consumers (specs.SPEC_CONSUMES: Knowledge & Policy Management, Governance
+# Architecture) or the human governance owner; nothing is enforced.
+improvements:
+  BLIND_SPOT: {kind: COVERAGE_REVIEW, recipient: governance_architecture}
+  POLICY_COVERAGE: {kind: POLICY_COVERAGE_REVIEW, recipient: knowledge_policy_management}
+  RECURRING: {kind: RECURRING_CONCERN_REVIEW, recipient: governance_owner}
+  CONCENTRATED: {kind: ENTITY_REVIEW, recipient: governance_owner}
+
+# The one model operation (D-GI14): drafting the wording of a GI-5 recommendation for a candidate the package
+# supports. The model never decides a pattern, a blind spot, a concentration, the label, the action or a recipient.
+model_role: recommendation_drafting
+model:
+  trigger: GI-5 IMPROVEMENTS_SUPPORTED and the label is not INCONCLUSIVE
+  permitted_output: >-
+    detail.recommendations: [{candidate_id, recommendation}] for candidate ids in GI-5 basis.candidates, with the
+    package's label and action; nothing else is read back
+  max_recommendation_chars: 600
+  fallback: >-
+    no provider, an offline run, a rejected or different conclusion: the package's decision is verified on its own
+    and published; the candidates stay, with no drafted wording (DRAFTING_UNAVAILABLE or DRAFTING_REJECTED)
+
+# Metric states that count as observed (rules.HOT). Governance Intelligence counts no metric state.
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  read_decisions: {by: deterministic, code: collector/cops/runtime/tools.py:t_assess_governance_questions}
+  build_ledger: {by: deterministic, code: collector/cops/runtime/cop_package.py:gi_ledger}
+  group_events: {by: deterministic, code: collector/cops/runtime/cop_package.py:gi_events}
+  find_patterns: {by: deterministic, code: collector/cops/runtime/cop_package.py:gi_patterns}
+  attribute_entities: {by: deterministic, code: collector/cops/runtime/cop_package.py:_gi2}
+  find_blind_spots: {by: deterministic, code: collector/cops/runtime/cop_package.py:gi_blind_spots}
+  improvement_candidates: {by: deterministic, code: collector/cops/runtime/cop_package.py:_gi5}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_governance_intelligence}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_governance_intelligence}
+  draft_recommendations: {by: llm, code: collector/cops/runtime/graph.py (LLM loop), read back by cop_package.py:interpreted_governance_intelligence}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/gi_verifier.py:verify}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}
