@@ -1509,7 +1509,8 @@ def t_assess_governance_questions(case, a, ctx):
                 retrieval[rtype] = mem["retrieval"]
     q = cop_package.assess_governance_intelligence(case.rows, case.session_id, case.cfg, case.computed_at, rows,
                                                    case.tenant_id, ctx.get("upstream"), memory,
-                                                   case.artifact("source_events"), case.artifact("native_transcripts"))
+                                                   case.artifact("source_events"), case.artifact("native_transcripts"),
+                                                   case.artifact("agent_team_mapping"), case.artifact("reference_trust"))
     return {"questions": q, "decision_store_supplied": st is not None, "memory_supplied": memory is not None,
             "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
             "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}

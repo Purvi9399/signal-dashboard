@@ -1299,9 +1299,19 @@ def _gi_questions(ctx, f):
                              decided_without_model=d["decided"], decision=d["decision"],
                              governance_status=d["governance_status"], legacy_reading=legacy,
                              no_pattern_scope=d["no_pattern_scope"], also_recurring=d["also_recurring"],
-                             candidates=d["candidates"], unreachable={}, package_action=d["action"])
+                             candidates=d["candidates"], unreachable={}, package_action=d["action"],
+                             package_severity=d["severity"], preserved_concerns=d["preserved_concerns"])
     claims = [tclaim(t, "assess_governance_questions", f"questions.{qid}.answer.outcome", x["answer"],
                      f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    # D-GI24 (U-GI9): a recurring pattern beneath a higher-precedence label keeps its own claim (its counted sessions)
+    pats = res["questions"]["GI-1"]["answer"]["basis"].get("patterns") or []
+    for c in d["preserved_concerns"]:
+        if c["kind"] == "RECURRING":
+            i = next(n for n, p in enumerate(pats) if p["pattern"] == c["pattern"])
+            claims.append(tclaim(t, "assess_governance_questions",
+                                 f"questions.GI-1.answer.basis.patterns.{i}.counted_sessions", c["counted_sessions"],
+                                 f"preserved beneath {d['label']}: {c['pattern']} recurs in "
+                                 f"{', '.join(c['counted_sessions'])}"[:240]).to_dict())
     gap = d["label"] == INCONCLUSIVE and any(r.get("code") == "MISSING_DEPENDENCY"
                                              for r in q["GI-1"]["sufficiency_reasons"])
     status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"

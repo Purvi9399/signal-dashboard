@@ -242,8 +242,10 @@ references:
   agent_team_mapping:
     questions: [GI-2]
     note: >-
-      no approved agent-to-team mapping: an agent is the session's operator, a team the team_id the session's
-      undisputed rows carry; neither is verified against an enterprise record (U-GI4)
+      revision 2 (purvi U-GI4, D-GI22, D-GI23): a team only from an agent_team_mapping/1 verified against
+      reference_trust/1 (none is shipped; without one the team dimension is not assessed and the rows' team_id is
+      never used); an agent is the single identity on the session's undisputed rows, not contradicted by a verified
+      agent_lifecycle_management AL-1
   resource_ownership:
     questions: [GI-2]
     note: no workflow identifier or resource ownership record exists; workflows and resources are not assessed (U-GI4)

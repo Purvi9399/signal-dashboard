@@ -42,17 +42,20 @@ def truth():
 
 # ---------------------------------------------------------------- the estate (GROUND_TRUTH.yaml estate)
 
-def estate(agent=None, disputed=(), s1=None):
+def estate(agent=None, disputed=(), s1=None, mixed=None):
     """h1 to h6 and s1; agent: {session: operator} override; disputed: observable ids the collectors dispute; s1: the
-    case session's rows (default a normal session of agent A)."""
+    case session's rows (default a normal session of agent A); mixed: {session: operator} named on every other row
+    of that session (two identities recorded). Rows carry team_id, which is not a team attribution (D-GI22)."""
     ag = dict(AGENT, **(agent or {}))
     rows = []
     for sid in ("h1", "h2", "h3", "h4", "h5", "h6"):
         s = S.Session(sid, DAY[sid], operator=ag[sid]).start(1000).tools(S.NORMAL_TOOLS).full_instrumentation().end()
-        for r in s:
+        for n, r in enumerate(s):
             r["team_id"] = TEAM[ag[sid]]
             if r["observable_id"] in disputed:
                 r["collectors_agree"] = False
+            if sid in (mixed or {}) and n % 2:
+                r["operator_email"] = mixed[sid]
         rows += s
     case = s1 if s1 is not None else S.Session("s1", DAY["s1"], operator=A).start(1000).tools(
         S.NORMAL_TOOLS).full_instrumentation().end()
@@ -159,6 +162,37 @@ def model_reject():
     return [s0, s1]
 
 
+def team_art(**over):
+    """A verified agent_team_mapping/1 (A, C: team-1; B: team-2) with the trust configuration that authorizes it."""
+    return {"agent_team_mapping": S.agent_team_mapping(TEAM, **over), "reference_trust": S.reference_trust(team_mapping=True)}
+
+
+def _rec_script(detail):
+    def s0(p):
+        return FX.plan("draft wording for the package's candidate", [], [], [],
+                       FX.req("query_aggregate_report", "this tenant's decisions", window_days=30))
+
+    def s1(p):
+        return FX.conclude("the package's recurring pattern", "RECURRING", 0.65,
+                           [FX.ct(p, "query_aggregate_report", "decisions")],
+                           "the package found policy_enforcement VIOLATION in two independent sessions", "WATCH",
+                           "recurring concern", detail={"recommendations": detail})
+    return [s0, s1]
+
+
+GOOD = {"candidate_id": "RECURRING_CONCERN_REVIEW:policy_enforcement:VIOLATION",
+        "recommendation": "Review why policy violations recur across agents A and B."}
+
+
+def model_unsupported():
+    return _rec_script([GOOD, {"candidate_id": "POLICY_CHANGE:policy_enforcement:prod_writes",
+                               "recommendation": "Rewrite the production write policy."}])
+
+
+def model_overreach():
+    return _rec_script([dict(GOOD, priority=1, severity="HIGH")])
+
+
 # name: (rows, decision rows (NOSTORE: no store), artifacts, COPs run, script)
 WORLDS = {
     "no_pattern_clean_history": (estate, decisions, {}, [COP], None),
@@ -203,7 +237,15 @@ WORLDS = {
     "unscoped_rows_excluded": (estate, lambda: decisions(*viol("h2", "h4", tenant=None)), {}, [COP], None),
     "cross_agent_distributed": (estate, lambda: decisions(*viol("h2", "h4", "h6")), {}, [COP], None),
     "concentrated_on_agent": (estate, CONC_B, {}, [COP], None),
-    "concentrated_on_team": (estate, lambda: decisions(*viol("h2", "h6")), {}, [COP], None),
+    "concentrated_on_team": (estate, lambda: decisions(*viol("h2", "h6")), team_art, [COP], None),
+    "team_without_reference": (estate, lambda: decisions(*viol("h2", "h6")), {}, [COP], None),
+    "team_reference_not_authorized": (estate, lambda: decisions(*viol("h2", "h6")),
+                                      lambda: team_art(approved_by="team-lead@tenant-a.example"), [COP], None),
+    "team_reference_without_trust": (estate, lambda: decisions(*viol("h2", "h6")),
+                                     lambda: {"agent_team_mapping": S.agent_team_mapping(TEAM)}, [COP], None),
+    "agent_identity_conflicting": (lambda: estate(mixed={"h4": A}), CONC_B, {}, [COP], None),
+    "agent_identity_not_registered": (estate, lambda: decisions(*viol("h3", "h4"), X(
+        ALM, "h4", "NEW", refs=[], answers={"AL-1": "NOT_REGISTERED"})), {}, [COP], None),
     "single_agent_estate": (lambda: estate(agent={s: A for s in AGENT}), REC, {}, [COP], None),
     "occurrence_not_attributable": (estate, lambda: decisions(*viol("h2", "h9")), {}, [COP], None),
     "approved_changes_not_concerns": (estate, lambda: decisions(*[X(ALM, s, "CHANGED") for s in ("h2", "h4", "h6")]),
@@ -224,6 +266,8 @@ WORLDS = {
     "verifier_rejects_misreported_finding": (estate, REC, {}, [COP], None),
     "model_drafting_accepted": (estate, REC, {}, [COP], model_accept),
     "model_drafting_rejected": (estate, REC, {}, [COP], model_reject),
+    "model_drafting_unsupported_candidate": (estate, REC, {}, [COP], model_unsupported),
+    "model_drafting_overreach": (estate, REC, {}, [COP], model_overreach),
     "downstream_governance_architecture": (estate, UNDECIDABLE, {}, [COP, GA], None),
     "downstream_knowledge_policy": (estate, POLICY_GAP, lambda: {"policy_store": E.allow_all()}, [COP, KPM], None),
     "evidence_change_changes_decision": (estate, REC, {}, [COP], None),
@@ -525,6 +569,16 @@ def _label_q(res, qid, want):
     return _q(res, qid)["answer"] == want
 
 
+def _preserved_in_store(res):
+    """The finding as persisted in cop_decisions (what downstream COPs and later cycles read) keeps the concern."""
+    import json as _j
+    rows = [x for x in res["case"].decision_store.select("cop_decisions") if x["cop"] == COP and x["session_id"] == "s1"]
+    f = rows[-1]["finding"] if rows else {}
+    f = _j.loads(f) if isinstance(f, str) else f
+    kept = [c["pattern"] for c in (f.get("cop_specific") or {}).get("preserved_concerns") or []]
+    return kept == ["policy_enforcement:VIOLATION"] and rows[-1]["interpretation"] == "BLIND_SPOT", kept
+
+
 CHECKS = {
     "decision_contract_valid": lambda r: (_r(r)["decision_problems"] == [], _r(r)["decision_problems"]),
     "five_question_findings": lambda r: (
@@ -649,7 +703,47 @@ CHECKS = {
     "not_concentrated": lambda r: (("NOT_COMPARABLE", "agent_team_mapping") in _reasons(r, "GI-2")
                                    and _f(r)["label"] == "RECURRING", _reasons(r, "GI-2")),
     "unattributed_listed": lambda r: (_b(r, "GI-2").get("unattributed_sessions") == ["h9"]
-                                      and ("MISSING_DATA", "operator") in _reasons(r, "GI-2"), _reasons(r, "GI-2")),
+                                      and ("MISSING_DATA", "agent_identity") in _reasons(r, "GI-2"), _reasons(r, "GI-2")),
+    "team_reference_valid": lambda r: (_b(r, "GI-2")["team_reference"]["status"] == "VALID",
+                                       _b(r, "GI-2")["team_reference"]),
+    "team_not_assessed_missing": lambda r: (_b(r, "GI-2")["team_reference"]["status"] == "MISSING"
+                                            and _b(r, "GI-2")["teams_in_history"] == []
+                                            and all(e["teams"] == "not assessed" for e in _b(r, "GI-2")["entities"]),
+                                            _b(r, "GI-2")["team_reference"]),
+    "team_not_assessed_untrusted": lambda r: (
+        _b(r, "GI-2")["team_reference"]["status"] == "UNTRUSTED" and _b(r, "GI-2")["team_reference"]["problems"]
+        and all(e["teams"] == "not assessed" for e in _b(r, "GI-2")["entities"]),
+        [p["code"] for p in _b(r, "GI-2")["team_reference"]["problems"]]),
+    "no_team_concentration": lambda r: (
+        not [c for c in _b(r, "GI-2").get("concentrated") or [] if c["dimension"] == "team"]
+        and not [c for c in _cands(r) if c[0] == "ENTITY_REVIEW"], _b(r, "GI-2").get("concentrated")),
+    "identity_not_attributable_h4": lambda r: (
+        _b(r, "GI-2").get("unattributed_sessions") == ["h4"]
+        and ("CONFLICTING_SOURCES", "agent_identity") in _reasons(r, "GI-2")
+        and not _b(r, "GI-2").get("concentrated"), _reasons(r, "GI-2")),
+    "recurring_claim_preserved": lambda r: (
+        any(c.get("result_field", "").startswith("questions.GI-1.answer.basis.patterns.")
+            and c.get("asserted_value") == ["h2", "h4"] for c in _f(r)["claims"]),
+        [c.get("result_field") for c in _f(r)["claims"]]),
+    "preserved_concerns_recorded": lambda r: (
+        [(c["kind"], c["pattern"], c["counted_sessions"], c["candidate_id"], c["beneath"])
+         for c in _cs(r).get("preserved_concerns") or []]
+        == [("RECURRING", "policy_enforcement:VIOLATION", ["h2", "h4"],
+             "RECURRING_CONCERN_REVIEW:policy_enforcement:VIOLATION", "BLIND_SPOT")]
+        and len((_cs(r)["preserved_concerns"][0]).get("decision_ids") or []) == 2
+        and len((_cs(r)["preserved_concerns"][0]).get("finding_ids") or []) == 2, _cs(r).get("preserved_concerns")),
+    "preserved_in_store": _preserved_in_store,
+    "separate_candidates": lambda r: (
+        {c[0] for c in _cands(r)} >= {"POLICY_COVERAGE_REVIEW", "RECURRING_CONCERN_REVIEW"}
+        and len({x["candidate_id"] for x in _b(r, "GI-5")["candidates"]}) == len(_b(r, "GI-5")["candidates"]),
+        _cands(r)),
+    "recurring_in_memory_payload": lambda r: (
+        ["policy_enforcement:VIOLATION"] == [p["pattern"] for p in _cs(r)["memory_payload"]["patterns"]]
+        and [c["pattern"] for c in _cs(r)["memory_payload"]["preserved_concerns"]] == ["policy_enforcement:VIOLATION"],
+        _cs(r)["memory_payload"].get("preserved_concerns")),
+    "no_model_wording_published": lambda r: (
+        not _b(r, "GI-5").get("recommendations_by_model") and _drafting(r).get("recommendations") == []
+        and _f(r).get("origin") == "computational", _drafting(r).get("reason")),
     "changes_recorded_not_concerns": lambda r: (
         all((_reading(r, f"{ALM}@{s}") or {}).get("class") == "change" for s in ("h2", "h4", "h6"))
         and not _pats(r), [(_reading(r, f"{ALM}@{s}") or {}).get("class") for s in ("h2", "h4", "h6")]),
@@ -691,8 +785,11 @@ CHECKS = {
                                      [x.get("simulated") for x in r["llm_invocations"]]),
     "drafting_rejected": lambda r: (_drafting(r).get("status") == "REJECTED"
                                     and not _b(r, "GI-5").get("recommendations_by_model"), _drafting(r).get("reason")),
-    "model_label_not_used": lambda r: (_f(r)["label"] == "RECURRING" and _drafting(r).get("model_label") == "CONCENTRATED"
-                                       and _proposal(r) == "WATCH", (_f(r)["label"], _drafting(r).get("model_label"))),
+    # the published label is the package's; in model_drafting_rejected the model concluded CONCENTRATED
+    "model_label_not_used": lambda r: (_f(r)["label"] == "RECURRING" and _proposal(r) == "WATCH"
+                                       and _drafting(r).get("model_label") == (
+                                           "CONCENTRATED" if r["scenario"] == "model_drafting_rejected" else "RECURRING"),
+                                       (_f(r)["label"], _drafting(r).get("model_label"))),
     "ga_influenced": _ga_influenced,
     "kpm_unchanged": _kpm_unchanged,
     "one_occurrence_less_is_no_pattern": lambda r: (r["variant"]["label"] == "NO_PATTERN" and _f(r)["label"] == "RECURRING",

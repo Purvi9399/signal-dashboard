@@ -126,11 +126,13 @@ def _facts(case, upstream):
     at = _when(case.computed_at)
     rows = _plain([r for r in st.select("cop_decisions") if r.get("tenant_id") == case.tenant_id])
     estate = {r.get("observable_id"): r for r in _plain(case.rows or []) if r.get("observable_id")}
-    operator, sessions = {}, set()
+    ids, sessions = {}, set()
     for r in _plain(case.rows or []):
         o = r.get("operator_email") or r.get("operator_username")
-        if o and r.get("session_id") not in operator:
-            operator[r.get("session_id")] = o
+        if o and r.get("collectors_agree") is not False:
+            ids.setdefault(r.get("session_id"), set()).add(o)
+    # one identity on the undisputed rows, else not attributable
+    operator = {s: next(iter(v)) for s, v in ids.items() if len(v) == 1}
     took = []
     for r in rows:
         f = r.get("finding") or {}
@@ -151,7 +153,53 @@ def _facts(case, upstream):
             f = _plain(f)
             took.append({"cop": cop, "sid": case.session_id, "label": f.get("label"), "status": f.get("status"),
                          "verified": bool(f.get("verified")), "f": f, "did": None, "ups": set()})
+    for x in took:      # an identity a verified Agent Lifecycle Management AL-1 contradicts is not attributable
+        if x["cop"] == "agent_lifecycle_management" and x["verified"] and x["status"] == "SUBSTANTIVE" and str(
+                ((((x["f"].get("cop_specific") or {}).get("questions") or {}).get("AL-1") or {}).get("answer"))) \
+                in ("NOT_REGISTERED", "ORGANIZATION_MISMATCH"):
+            operator.pop(x["sid"], None)
     return {"rows": took, "estate": estate, "operator": operator, "history": sessions}
+
+
+def _holds(period, day):
+    if not isinstance(period, dict) or not period.get("from") or not day:
+        return False
+    to = period.get("to")
+    return str(period["from"])[:10] <= day and (to in (None, "") or day < str(to)[:10])
+
+
+def _team_map(case):
+    """agent -> team from an agent_team_mapping/1 the reference_trust/1 configuration authorizes, restated here: the
+    trust record itself well formed, approved by an independent reviewer and effective; the mapping's source and
+    provider listed; its approver listed with role enterprise_administrator, effective on approved_at and an
+    independent reviewer; the evaluation date in the mapping's period. None when any of it fails."""
+    from .memory import independent_reviewer
+    art = getattr(case, "artifacts", None) or {}
+    ref, trust = art.get("agent_team_mapping"), art.get("reference_trust")
+    day = str(case.computed_at or "")[:10]
+    if not isinstance(ref, dict) or not isinstance(trust, dict):
+        return None
+    if trust.get("contract") != "reference_trust" or str(trust.get("version")) != "1" \
+            or not independent_reviewer(trust.get("approved_by")) or not _holds(trust.get("effective_period"), day):
+        return None
+    t = (trust.get("references") or {}).get("agent_team_mapping")
+    if not isinstance(t, dict) or ref.get("contract") != "agent_team_mapping" or str(ref.get("version")) != "1":
+        return None
+    if not any(isinstance(x, dict) and x.get("source") == ref.get("source") and x.get("provider") == ref.get("provider")
+               for x in t.get("sources") or []):
+        return None
+    at, by = str(ref.get("approved_at") or "")[:10], ref.get("approved_by")
+    if not any(isinstance(a, dict) and a.get("identity") == by and a.get("role") == "enterprise_administrator"
+               and _holds(a.get("effective_period"), at) for a in t.get("approvers") or []):
+        return None
+    if not independent_reviewer(by) or not _holds(ref.get("effective_period"), day):
+        return None
+    out = {}
+    for m in ref.get("mappings") or []:
+        if not isinstance(m, dict) or not m.get("agent") or not m.get("team") or out.get(m["agent"], m["team"]) != m["team"]:
+            return None
+        out[m["agent"]] = m["team"]
+    return out or None
 
 
 def _patterns(facts):
@@ -263,15 +311,28 @@ def verify(case, finding, label, tool_calls=None, upstream=None):
         if not ok:
             reasons.append(f"recurring blind spots recomputed {sorted(blind)}, claimed {sorted(claimed_blind)}")
     agents = {facts["operator"].get(s) for s in facts["history"] | {case.session_id}} - {None}
+    tmap = _team_map(case)
+    teams = {tmap[a] for a in agents if a in tmap} if tmap else set()
     conc = False
     for p, s in rec.items():
         a = {facts["operator"].get(x) for x in s}
         if None not in a and len(a) == 1 and len(agents) > 1:
             conc = True
+        tm = {tmap.get(x) for x in a} if tmap and None not in a else {None}
+        if None not in tm and len(tm) == 1 and len(teams) > 1:
+            conc = True
+    if label in ("BLIND_SPOT", "CONCENTRATED") and rec and gi1 != "INCONCLUSIVE":
+        kept = {c.get("pattern"): set(c.get("counted_sessions") or []) for c in cs.get("preserved_concerns") or []
+                if c.get("kind") == "RECURRING"}
+        cand = {c.get("candidate_id") for c in cs.get("candidates") or []}
+        miss = sorted(p for p in rec if kept.get(p) != rec[p] or f"RECURRING_CONCERN_REVIEW:{p}" not in cand)
+        checks["recurring_preserved"] = {"result": "FAIL" if miss else "PASS", "missing": miss}
+        if miss:
+            reasons.append(f"verified recurring pattern(s) {miss} not preserved beneath {label}")
     if label == "BLIND_SPOT":
         want = {"BLIND_SPOT"} if blind else set()
     elif label in ("CONCENTRATED", "RECURRING"):
-        # a team concentration is the package's reading from team_id; the verifier restates the agent dimension only
+        # agent: one undisputed identity not contradicted by ALM; team: only from a mapping the trust authorizes
         want = ({"CONCENTRATED"} if conc else {"CONCENTRATED", "RECURRING"}) if rec and not blind else set()
     elif label == "NO_PATTERN":
         want = {"NO_PATTERN"} if not rec and not blind else set()

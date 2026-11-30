@@ -57,7 +57,13 @@ from the workbook or `docs/cops/cop_catalogue.json`.
 8. The verifier restates the package's rules in full, not a narrower version: source items include the driver
    questions' basis (as `rk_source_items`), and PE's `entitlements` gap counts only where PE-1 says it applies
    (D-GI21). Test any new rule against a real runtime finding (the bench history), not only synthetic rows.
-9. `signal_metrics` is unchanged; no threshold is added. Never edit GROUND_TRUTH.yaml to match an output.
+9. Team concentration only from an `agent_team_mapping/1` verified against `reference_trust/1` (D-GI22); the rows'
+   team_id is never a team. Agent identity: one identity on the session's undisputed rows, not contradicted by a
+   verified ALM AL-1 (D-GI23). Never ship or invent a mapping; fixtures come from `synthetic.agent_team_mapping`.
+10. Label precedence never hides a verified concern: recurring patterns (and a concentration) beneath BLIND_SPOT stay
+    in the answers, a claim, `cop_specific.preserved_concerns` and their own GI-5 candidate (D-GI24).
+11. A draft is rejected for any recommendation field but candidate_id and recommendation (D-GI25).
+12. `signal_metrics` is unchanged; no threshold is added. Never edit GROUND_TRUTH.yaml to match an output.
 
 ## Checks to run after a change
 

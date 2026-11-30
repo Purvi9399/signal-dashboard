@@ -29,6 +29,9 @@ metric_keys, thresholds, ground truth, verifiers, authority or memory policy, or
   for (Policy Enforcement PE-1 POLICY_PARTIALLY_APPLIES), a recurring policy-coverage blind spot that outranks
   RECURRING (D-GI15, the legacy order). The violation's recurrence is still GI-1 RECURRING_PATTERN in
   hists0 to hists3 and a RECURRING_CONCERN_REVIEW candidate. The normal and missing cases are unchanged.
+- revision 2 (A-GI1): `synthetic.reference_trust(team_mapping=True)` and `synthetic.agent_team_mapping` (synthetic
+  fixtures; the default trust configuration other COPs use is unchanged), and `tools.t_assess_governance_questions`
+  passes the `agent_team_mapping` and `reference_trust` artifacts to the package. No mapping is shipped.
 No topology edge is added or removed (`specs.SPEC_CONSUMES`, `TOPOLOGY_CONSUMES`, `FEEDBACK` unchanged).
 
 Numbering: COP 16 in the build order. The workbook numbers it 11 ("11. Governance Intelligence"); the build order
@@ -87,7 +90,7 @@ stays recorded apart (project memory `cops-build-order`).
 | D-GI22 | Team attribution (U-GI4): only from an `agent_team_mapping/1` reference (contract, version, effective_period, source, provider, approved_by, approved_at, mappings [{agent, team}]) verified against `reference_trust/1` by the rule Agent Lifecycle Management applies to its registry (`cop_package.al_trust`, `al_verify_reference`): the trust configuration's `agent_team_mapping` entry lists the source and provider and the approver with role enterprise_administrator (P-AL1), effective on approved_at; the approver an independent reviewer; the evaluation date inside the mapping's effective period. The rows' team_id is never used. Without a verified mapping the team dimension is not assessed (team_reference MISSING, or UNTRUSTED with its problems) and no team concentration is claimed. No mapping is shipped: the harness supplies a synthetic one | GI-2 | purvi U-GI4: versioned, authorized enterprise reference data |
 | D-GI23 | Agent attribution (U-GI4): the identity the collectors recorded on the session's undisputed rows (operator_email, else operator_username). Usable only when those rows name exactly one identity (else CONFLICTING_SOURCES; none or the session not fetched: MISSING_DATA) and no verified Agent Lifecycle Management decision for that session answers AL-1 NOT_REGISTERED or ORGANIZATION_MISMATCH (else CONFLICTING_SOURCES). A non-attributable counted session makes GI-2 INCONCLUSIVE. With one agent and no verified team mapping, GI-2 is NOT_COMPARABLE | GI-2 | purvi U-GI4: independently verified existing identities; revision 1 took the first operator it met |
 | D-GI24 | Preservation (U-GI9): when BLIND_SPOT or CONCENTRATED takes precedence over a verified recurring pattern, the pattern is kept in the GI-1 answer, as its own claim in the finding (counted sessions, checked by SC-01), in `cop_specific.preserved_concerns` (pattern, counted sessions, decision and finding ids, its candidate id; persisted in cop_decisions for downstream COPs and later cycles), in the memory payload, and as its own RECURRING_CONCERN_REVIEW candidate. A concentration under a BLIND_SPOT is preserved the same way. The independent verifier checks the preservation | finding | purvi U-GI9 |
-| D-GI25 | Drafting (U-GI8): a draft is also REJECTED when the model's severity differs from the package's, or when a recommendation carries any field but candidate_id and recommendation (priority, severity, rank, action, label, evidence). A rejected draft's wording is never published | drafting | purvi U-GI8 |
+| D-GI25 | Drafting (U-GI8): a draft is also REJECTED when a recommendation carries any field but candidate_id and recommendation (priority, severity, rank, action, label, evidence). The model's reply has no severity of its own (the runtime derives it), so a severity can only be attempted inside a recommendation, where it is rejected; the published severity is always the package's. A rejected draft's wording is never published | drafting | purvi U-GI8 |
 
 ## Changed labels compared with the legacy reading
 
@@ -106,6 +109,18 @@ stays recorded apart (project memory `cops-build-order`).
 | A recurring pattern all on one agent or team, others present | RECURRING | CONCENTRATED | D-GI11 (CONCENTRATED was unreachable) |
 | Store holding no earlier session | NO_PATTERN | INCONCLUSIVE (INSUFFICIENT_HISTORY) | D-GI10 |
 | A recurrence only with disputed or not-independent readings | RECURRING | INCONCLUSIVE | D-GI10 |
+
+Revision 2 (A-GI1), compared with revision 1:
+
+| Situation | Revision 1 | Revision 2 | Why |
+|---|---|---|---|
+| A recurring pattern on one team by the rows' team_id, no verified mapping | CONCENTRATED (team) | RECURRING (GI-2 DISTRIBUTED, team not assessed) | D-GI22, U-GI4 |
+| The same with a mapping not authorized by the trust configuration, or with no trust configuration | CONCENTRATED | RECURRING (team_reference UNTRUSTED) | D-GI22 |
+| The same with a verified agent_team_mapping/1 | CONCENTRATED | CONCENTRATED | unchanged |
+| A recurring pattern on one agent where a counted session's rows name two identities | CONCENTRATED (first operator taken) | RECURRING (GI-2 INCONCLUSIVE, CONFLICTING_SOURCES) | D-GI23 |
+| The same where a verified ALM AL-1 says the identity is NOT_REGISTERED | CONCENTRATED | RECURRING (GI-2 INCONCLUSIVE, CONFLICTING_SOURCES) | D-GI23 |
+| BLIND_SPOT with a verified recurring pattern | BLIND_SPOT, also_recurring true | BLIND_SPOT, the pattern preserved (claim, preserved_concerns, candidate, memory) | D-GI24 |
+| A draft for an unknown candidate, or with a priority or severity field | REJECTED only for an unknown candidate | REJECTED for both | D-GI25 |
 
 Unchanged: no store INCONCLUSIVE (MISSING_DEPENDENCY); verified independent concerns in two sessions RECURRING;
 the same COP undecided for the same requirement in two sessions BLIND_SPOT; nothing recurring NO_PATTERN.
@@ -145,6 +160,22 @@ None of U-GI1 to U-GI9 remains open (above). Remaining limitations are listed un
 
 </details>
 
+## Limitations after revision 2
+
+- No agent_team_mapping exists for any real tenant: team concentration is not assessed until the enterprise
+  administrator supplies one and the trust configuration lists it (U-GI4, P-AL1). Workflow and resource
+  concentration stay unassessed.
+- Agent identity rests on the collectors' recorded identity; ALM's AL-1 is used only to contradict it when a verified
+  ALM decision exists for that session. No session has its identity positively verified by ALM unless ALM ran.
+- The mapping's authenticity (who supplied it) cannot be verified inside the runtime, as for ALM's registry
+  (TRUST_ROOT_ASSUMED).
+- Recurrence threshold two (U-GI1), no window (U-GI2), no trend (U-GI3), uncalibrated confidence (U-GI5), governance
+  rates NOT_CALCULATED (U-GI6), candidates unranked and no effectiveness claim (U-GI7), all as decided.
+- Governance Architecture's legacy rule reads only GI's label; reading `preserved_concerns` belongs to its package.
+- The ground truth's drafting clause names severity; the model's reply has no severity field (the runtime derives it),
+  so a severity can only be attempted inside a recommendation, where it is rejected (D-GI25).
+- The bench's Governance Architecture normal-case failure is a separate, pre-existing issue, untouched.
+
 ## Integration issues kept separate
 
 | # | Issue |
@@ -168,3 +199,13 @@ None of U-GI1 to U-GI9 remains open (above). Remaining limitations are listed un
 
 The generated evaluation and bench files were restored after the runs; the deployment dashboard exports were not
 regenerated.
+
+## Results, revision 2 (2026-11-30, offline; every model reply simulated)
+
+| Run | Result |
+|---|---|
+| This harness | 427 of 427 expectations met (55 scenarios) |
+| The 15 accepted harnesses | unchanged: RM 133, ID 204, AT 138, PE 238, AD 252, RS 196, CT 221, RK 274, IR 478, RR 469, BA 424, CM 369, WO 360, WL 360, ALM 562 |
+| Full suite | 1,161 passed, 1 skipped, 0 failed (one full run) |
+| Evaluation | 25 of 25 PASS |
+| Bench | 50 PASS, 1 FAIL, 3 INCONCLUSIVE, unchanged; this COP 3 of 3 (normal NO_PATTERN, abnormal BLIND_SPOT, missing INCONCLUSIVE). The FAIL is governance_architecture:normal, separate and untouched. Fleet F1 PASS, F2 FAIL, as committed |

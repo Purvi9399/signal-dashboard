@@ -68,12 +68,23 @@ GI-1 (patterns):
   independence is not shown were counted (CONFLICTING_SOURCES, UNVERIFIED_OBSERVATION, INDEPENDENCE_NOT_SHOWN). Such
   material is listed, never counted.
 
-GI-2 (concentration), only for recurring patterns: each counted session is attributed to its operator (agent) and to
-the team_id of its undisputed estate rows. CONCENTRATED when every counted session of a recurring pattern belongs to
-one agent, or one team, and the eligible history holds another agent (team) to compare with; DISTRIBUTED otherwise;
-NO_RECURRING_CONCERN when GI-1 is not RECURRING_PATTERN. INCONCLUSIVE: a counted session not in the fetched estate
-(MISSING_DATA) or only one agent and one team in the history (NOT_COMPARABLE: legitimate variation cannot be told
-from concentration). CONCENTRATED does not establish that the variation is illegitimate (`legitimacy: NOT_ESTABLISHED`).
+GI-2 (concentration), only for recurring patterns (revision 2, purvi U-GI4, D-GI22, D-GI23):
+- Agent: the identity the collectors recorded on the session's undisputed rows (operator_email, else
+  operator_username). It is used only when those rows name exactly one identity and no verified Agent Lifecycle
+  Management decision for that session answers AL-1 NOT_REGISTERED or ORGANIZATION_MISMATCH. Two identities, or a
+  contradicting ALM decision, is CONFLICTING_SOURCES; no identity or a session not fetched is MISSING_DATA. A counted
+  session that is not attributable makes GI-2 INCONCLUSIVE.
+- Team: only from an `agent_team_mapping/1` reference verified against `reference_trust/1` (its agent_team_mapping
+  entry lists the mapping's source and provider and its approver with role enterprise_administrator, effective on
+  approved_at; the approver an independent reviewer; the evaluation date inside the mapping's effective period),
+  the rule Agent Lifecycle Management applies to its registry. The rows' team_id is never a team attribution.
+  Without a verified mapping the team dimension is not assessed (`team_reference` MISSING, or UNTRUSTED with its
+  problems) and no team concentration is claimed. No mapping is shipped; none is invented.
+CONCENTRATED when every counted session of a recurring pattern belongs to one attributed agent, or one mapped team,
+and the eligible history holds another agent (mapped team) to compare with; DISTRIBUTED when no assessed dimension
+concentrates; NO_RECURRING_CONCERN when GI-1 is not RECURRING_PATTERN. INCONCLUSIVE also when only one agent is in the
+history and no verified mapping gives another team (NOT_COMPARABLE: legitimate variation cannot be told from
+concentration). CONCENTRATED does not establish that the variation is illegitimate (`legitimacy: NOT_ESTABLISHED`).
 Workflows and resources are not assessed: no workflow identifier or resource ownership record exists (U-GI4).
 
 GI-3 (trend): always INCONCLUSIVE (MISSING_REFERENCE trend_method, U-GI3). The basis lists the verified readings in
@@ -101,6 +112,13 @@ In this order: GI-1 and GI-4 INCONCLUSIVE -> INCONCLUSIVE; GI-4 BLIND_SPOT -> BL
 CONCENTRATED; GI-1 RECURRING_PATTERN -> RECURRING; GI-1 or GI-4 INCONCLUSIVE -> INCONCLUSIVE; otherwise NO_PATTERN.
 The other attention findings stay in the answers (a BLIND_SPOT finding still records a recurring pattern,
 `also_recurring`).
+
+Preservation (purvi U-GI9, D-GI24): the label order is kept (BLIND_SPOT over CONCENTRATED over RECURRING), but a
+verified recurring pattern beneath BLIND_SPOT or CONCENTRATED, and a concentration beneath BLIND_SPOT, is never
+dropped: it stays in its question's answer, in a claim of the finding (its counted sessions), in
+`cop_specific.preserved_concerns` with the decision and finding ids it rests on and its own GI-5 candidate (persisted
+in cop_decisions, so downstream COPs and later cycles read it), and in the memory payload. The independent verifier
+opposes a finding that drops one (check recurring_preserved).
 
 NO_PATTERN is qualified in `cop_specific.no_pattern_scope`: the answers, the sessions, tenants and COPs read, the
 excluded rows by reason, GI-3 not assessed, workflows and resources not assessed and the NOT_CALCULATED metrics. It

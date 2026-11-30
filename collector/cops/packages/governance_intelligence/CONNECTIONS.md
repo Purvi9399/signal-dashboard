@@ -37,6 +37,22 @@ would come back to this COP as if it were independent evidence. It stays a propo
 Unchanged: `specs.SPEC_CONSUMES`, `TOPOLOGY_CONSUMES` and `FEEDBACK` are not edited, the graph stays acyclic
 (harness topology). `docs/cops/cops_topology.json` is the diagram and is unchanged.
 
+## Enterprise reference data (revision 2)
+
+| Artifact | Use |
+|---|---|
+| `agent_team_mapping/1` | team attribution for GI-2, only when verified against `reference_trust/1` (D-GI22) |
+| `reference_trust/1` | the trust configuration Agent Lifecycle Management already reads (P-AL1); its `agent_team_mapping` entry names the trusted source and the enterprise administrator who approves the mapping |
+
+Agent Lifecycle Management's verified AL-1 answer, read from the decision store, can contradict a session's identity
+(D-GI23). That is earlier-cycle evidence read from storage, not a new edge.
+
+## Downstream: preserved concerns
+
+Downstream COPs and later cycles read `cop_specific.preserved_concerns` from the persisted finding: a verified
+recurring pattern beneath a BLIND_SPOT is never lost to label precedence (D-GI24). Governance Architecture's legacy
+rule reads only the label; reading the preserved concerns belongs to its own package.
+
 ## Memory
 
 Through Context & Memory's retrieval contract only (MEMORY.md).

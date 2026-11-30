@@ -77,8 +77,11 @@ rate is computed from them until a definition is approved.
   in INTERPRETATION.md. Without a store the answers are INCONCLUSIVE (MISSING_DEPENDENCY decision_store).
 - The current cycle (`specs.SPEC_CONSUMES`, unchanged): Incident Response (a verified concern counts for the case
   session), Recovery & Resilience (the same), Classification & Tagging (context only, never a concern).
-- The fetched estate (`case.sessions`): the operator and team of each session (GI-2) and whether the collectors agree
-  on a cited row.
+- The fetched estate (`case.sessions`): the identity the collectors recorded for each session (GI-2 agent) and whether
+  the collectors agree on a cited row. The rows' team_id is not used for attribution.
+- Optional enterprise reference data (U-GI4, D-GI22): `agent_team_mapping/1`, verified against `reference_trust/1`
+  (supplied and authorized by the enterprise administrator, P-AL1). Without it no team concentration is claimed. No
+  mapping is shipped.
 - Memory, through Context & Memory's retrieval contract: governance_review, incident_outcome and
   classification_example, context only (MEMORY.md).
 

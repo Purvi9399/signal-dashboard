@@ -9002,18 +9002,63 @@ def gi_ledger(rows, session_id, tenant_id, evaluated_at, upstream=None):
 
 
 def _gi_estate(estate_rows):
-    """observable id -> row, and per session: operator and the teams of its undisputed rows (the fetched estate)."""
+    """observable id -> row, and per session the identities the collectors recorded on its undisputed rows
+    (operator_email, else operator_username; D-GI23). The rows' team_id is not read for attribution (D-GI22)."""
     obs, sess = {}, {}
     for r in estate_rows or []:
         if r.get("observable_id"):
             obs[r["observable_id"]] = r
-        s = sess.setdefault(r.get("session_id"), {"operator": None, "teams": set()})
+        s = sess.setdefault(r.get("session_id"), {"identities": set()})
         op = r.get("operator_email") or r.get("operator_username")
-        if op and not s["operator"]:
-            s["operator"] = op
-        if r.get("team_id") and r.get("collectors_agree") is not False:
-            s["teams"].add(r["team_id"])
+        if op and r.get("collectors_agree") is not False:
+            s["identities"].add(op)
     return obs, sess
+
+
+GI_TEAM_REFERENCE = "agent_team_mapping"
+GI_TEAM_VERSIONS = ("1",)
+GI_TEAM_ROLE = "enterprise_administrator"             # P-AL1: supplied and authorized by the enterprise administrator
+GI_IDENTITY_CONTRADICTED = ("NOT_REGISTERED", "ORGANIZATION_MISMATCH")
+
+
+def gi_team_reference(ref, trust, day):
+    """An agent_team_mapping/1 verified against reference_trust/1 (D-GI22), by the rule Agent Lifecycle Management
+    applies to its registry: status MISSING, UNTRUSTED (with problems) or VALID (with the agent -> team map)."""
+    if not ref:
+        return {"status": "MISSING", "problems": [], "provenance": {}}
+    probs = al_verify_reference(ref, GI_TEAM_REFERENCE, GI_TEAM_VERSIONS, al_trust(trust, day), day, role=GI_TEAM_ROLE)
+    mp = ref.get("mappings") if isinstance(ref, dict) else None
+    out = {}
+    if not isinstance(mp, list) or not mp:
+        probs.append(_wl_problem("INCOMPLETE_CONTRACT", "no mappings [{agent, team}]"))
+    else:
+        for m in mp:
+            a, t = (m.get("agent"), m.get("team")) if isinstance(m, dict) else (None, None)
+            if not (_al_text(a) and _al_text(t)):
+                probs.append(_wl_problem("INCOMPLETE_CONTRACT", f"mapping entry without agent and team: {m!r}"[:160]))
+            elif out.get(a, t) != t:
+                probs.append(_wl_problem("CONFLICTING_ENTRIES", f"{a} is mapped to {out[a]} and {t}"))
+            else:
+                out[a] = t
+    prov = _wl_provenance(ref) if isinstance(ref, dict) else {}
+    if probs:
+        return {"status": "UNTRUSTED", "problems": probs, "provenance": prov}
+    return {"status": "VALID", "problems": [], "provenance": prov, "map": out}
+
+
+def _gi_identity(sid, sess, ledger):
+    """(identity, None) or (None, reason) for one session (D-GI23)."""
+    ids = sorted((sess.get(sid) or {}).get("identities") or [])
+    if not ids:
+        return None, ("MISSING_DATA", f"{sid}: no identity on its undisputed rows in the fetched estate")
+    if len(ids) > 1:
+        return None, ("CONFLICTING_SOURCES", f"{sid}: the collectors record {len(ids)} identities ({', '.join(ids)})")
+    for x in ledger["readings"]:
+        if x["cop"] == "agent_lifecycle_management" and x["session_id"] == sid and x["state"] == GI_VERIFIED \
+                and (x.get("answers") or {}).get("AL-1") in GI_IDENTITY_CONTRADICTED:
+            return None, ("CONFLICTING_SOURCES", f"{sid}: {ids[0]} is contradicted by agent_lifecycle_management AL-1 "
+                                                 f"{x['answers']['AL-1']}")
+    return ids[0], None
 
 
 def gi_events(ledger, estate_rows=None):
@@ -9180,52 +9225,67 @@ def _gi_precedents(memory):
     return out
 
 
-def _gi2(o1, patterns, ledger, estate_rows):
-    """Concentration of recurring patterns on an agent or a team (D-GI11)."""
+def _gi2(o1, patterns, ledger, estate_rows, team=None):
+    """Concentration of recurring patterns on an agent (verified identity, D-GI23) or a team (verified
+    agent_team_mapping only, D-GI22). team: gi_team_reference's result."""
     _, sess = _gi_estate(estate_rows)
+    team = team or {"status": "MISSING", "problems": [], "provenance": {}}
     basis = {"interpretation_reasons": [], "workflows": "not assessed: no workflow identifier (U-GI4)",
              "resources": "not assessed: no resource ownership record (U-GI4)",
-             "team_source": "team_id of the session's undisputed rows; no approved agent-to-team mapping (U-GI4)",
+             "agent_source": "the single identity on the session's undisputed rows, not contradicted by a verified "
+                             "agent_lifecycle_management AL-1 (D-GI23)",
+             "team_reference": {k: team[k] for k in ("status", "problems", "provenance")},
+             "team_source": ("agent_team_mapping/1 verified against reference_trust/1 (D-GI22)"
+                             if team["status"] == "VALID" else
+                             f"not assessed: team_reference {team['status']}; the rows' team_id is not a team "
+                             f"attribution (U-GI4, D-GI22)"),
              "legitimacy": "NOT_ESTABLISHED"}
     if o1 == INCONCLUSIVE:
         basis["interpretation_reasons"] = [_gi_reason("DEPENDS_ON_INCONCLUSIVE", "GI-1", "GI-1 is not answered")]
         return INCONCLUSIVE, basis
     if o1 != "RECURRING_PATTERN":
         return "NO_RECURRING_CONCERN", basis
+    tmap = team.get("map") if team["status"] == "VALID" else None
     hist = set(ledger["history_sessions"]) | {x["session_id"] for x in ledger["readings"]}
-    agents = sorted({sess[s]["operator"] for s in hist if s in sess and sess[s]["operator"]})
-    teams = sorted({t for s in hist if s in sess for t in sess[s]["teams"]})
+    ident = {s: _gi_identity(s, sess, ledger) for s in hist}
+    agents = sorted({v[0] for v in ident.values() if v[0]})
+    teams = sorted({tmap[a] for a in agents if a in tmap}) if tmap is not None else []
     basis.update(agents_in_history=agents, teams_in_history=teams)
-    ents, unattributed = [], []
+    ents, unattributed = [], {}
     for p in patterns:
         if not p["recurring"]:
             continue
-        a = {s: (sess.get(s) or {}).get("operator") for s in p["counted_sessions"]}
-        t = {s: sorted((sess.get(s) or {}).get("teams") or []) for s in p["counted_sessions"]}
-        unattributed += [s for s, v in a.items() if not v]
-        pa, pt = sorted({v for v in a.values() if v}), sorted({x for v in t.values() for x in v})
+        a = {}
+        for s in p["counted_sessions"]:
+            who, why = ident.get(s) or _gi_identity(s, sess, ledger)
+            a[s] = who
+            if why:
+                unattributed[s] = why
+        t = {s: (tmap.get(v) if v else None) for s, v in a.items()} if tmap is not None else None
+        pa = sorted({v for v in a.values() if v})
         conc = None
-        if not [s for s, v in a.items() if not v]:
+        if all(a.values()):
             if len(pa) == 1 and len(agents) > 1:
                 conc = {"dimension": "agent", "entity": pa[0]}
-            elif all(len(v) == 1 for v in t.values()) and len(pt) == 1 and len(teams) > 1:
-                conc = {"dimension": "team", "entity": pt[0]}
-        ents.append({"pattern": p["pattern"], "sessions": p["counted_sessions"], "agents": a, "teams": t,
-                     "concentrated": conc})
+            elif t is not None and all(t.values()) and len(set(t.values())) == 1 and len(teams) > 1:
+                conc = {"dimension": "team", "entity": next(iter(t.values()))}
+        ents.append({"pattern": p["pattern"], "sessions": p["counted_sessions"], "agents": a,
+                     "teams": t if t is not None else "not assessed", "concentrated": conc})
     basis["entities"] = ents
     if unattributed:
-        basis["unattributed_sessions"] = sorted(set(unattributed))
-        basis["interpretation_reasons"] = [_gi_reason("MISSING_DATA", "operator",
-                                                      f"counted session(s) {', '.join(sorted(set(unattributed)))} "
-                                                      f"not in the fetched estate: not attributable to an agent")]
+        basis["unattributed_sessions"] = sorted(unattributed)
+        codes = sorted({c for c, _ in unattributed.values()})
+        basis["interpretation_reasons"] = [_gi_reason(c, "agent_identity", "; ".join(
+            d for k, (cc, d) in sorted(unattributed.items()) if cc == c) + ": not attributable to an agent")
+                                           for c in codes]
         return INCONCLUSIVE, basis
     if any(e["concentrated"] for e in ents):
         basis["concentrated"] = [dict(e["concentrated"], pattern=e["pattern"]) for e in ents if e["concentrated"]]
         return "CONCENTRATED", basis
     if len(agents) <= 1 and len(teams) <= 1:
         basis["interpretation_reasons"] = [_gi_reason("NOT_COMPARABLE", "agent_team_mapping",
-                                                      "one agent and one team in the eligible history: concentration "
-                                                      "cannot be told from legitimate variation")]
+                                                      "one agent in the eligible history and no other mapped team: "
+                                                      "concentration cannot be told from legitimate variation")]
         return INCONCLUSIVE, basis
     return "DISTRIBUTED", basis
 
@@ -9332,11 +9392,12 @@ def _gi5(o, b1, b2, b4):
     return ("IMPROVEMENTS_SUPPORTED" if cands else "NONE_SUPPORTED"), basis
 
 
-def observe_governance_intelligence(assessments, ledger, events, patterns, store_present, estate_rows, memory=None):
+def observe_governance_intelligence(assessments, ledger, events, patterns, store_present, estate_rows, memory=None,
+                                    team=None):
     pkg = _gi_pkg()
     o, b = {}, {}
     o["GI-1"], b["GI-1"] = _gi1(ledger, events, patterns, store_present, memory)
-    o["GI-2"], b["GI-2"] = _gi2(o["GI-1"], patterns, ledger, estate_rows)
+    o["GI-2"], b["GI-2"] = _gi2(o["GI-1"], patterns, ledger, estate_rows, team)
     o["GI-3"], b["GI-3"] = _gi3(o["GI-1"], ledger, store_present)
     o["GI-4"], b["GI-4"] = _gi4(ledger, store_present)
     o["GI-5"], b["GI-5"] = _gi5(o, b["GI-1"], b["GI-2"], b["GI-4"])
@@ -9361,10 +9422,12 @@ def observe_governance_intelligence(assessments, ledger, events, patterns, store
 
 
 def assess_governance_intelligence(rows, session_id, cfg=None, computed_at=None, decisions=None, tenant_id=None,
-                                   upstream=None, memory=None, raw_events=None, native=None):
+                                   upstream=None, memory=None, raw_events=None, native=None, team_reference=None,
+                                   trust=None):
     """The five questions for one case: each assessment with its answer. decisions: the decision store rows of this
     tenant and unscoped rows (None: no store); upstream: the consumed findings (current cycle); memory: {record_type:
-    established records}, context only."""
+    established records}, context only; team_reference, trust: the agent_team_mapping/1 and reference_trust/1
+    artifacts (D-GI22)."""
     cfg = cfg or EA.signal_metrics.load_config()
     events_, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
     assessments = {qid: EA.assess(GI, qid, events_, srows, cfg, computed_at, raw_events, native)
@@ -9372,7 +9435,9 @@ def assess_governance_intelligence(rows, session_id, cfg=None, computed_at=None,
     ledger = gi_ledger(decisions or [], session_id, tenant_id, computed_at, upstream)
     evs = gi_events(ledger, rows)
     pats = gi_patterns(evs, ledger)
-    answers = observe_governance_intelligence(assessments, ledger, evs, pats, decisions is not None, rows, memory)
+    team = gi_team_reference(team_reference, trust, str(computed_at or "")[:10] or None)
+    answers = observe_governance_intelligence(assessments, ledger, evs, pats, decisions is not None, rows, memory,
+                                              team)
     return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
 
 
@@ -9524,12 +9589,47 @@ def decide_governance_intelligence(questions, evidence_scale=1.0):
     if scope:
         head = f"{head}; {GI_NO_PATTERN_QUALIFIER}"
     also = label == "BLIND_SPOT" and outcomes["GI-1"] == "RECURRING_PATTERN"
+    preserved = gi_preserved_concerns(label, outcomes, basis, cands)
+    pay["preserved_concerns"] = [{k: c[k] for k in ("kind", "pattern", "counted_sessions", "candidate_id") if k in c}
+                                 for c in preserved]
     return {"no_pattern_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label],
             "action": pkg["responses"][label], "action_reason": reason[:400] if label != "NO_PATTERN" else "",
             "rationale_head": head, "recipients": recipients, "drivers": drivers, "contrary": contrary,
             "questions": trace, "limitations": _gi_limitations(ans), "decided": decided, "memory_payload": pay,
             "decision": label, "governance_status": _gi_status(outcomes), "also_recurring": also,
-            "candidates": cands}
+            "candidates": cands, "preserved_concerns": preserved}
+
+
+def gi_preserved_concerns(label, outcomes, basis, cands):
+    """The verified attention answers a higher-precedence label would otherwise hide (D-GI24, U-GI9): each recurring
+    pattern under BLIND_SPOT or CONCENTRATED, and a concentration under BLIND_SPOT, with the decision and finding ids
+    its counted occurrences rest on and its own GI-5 candidate. Persisted with the finding for downstream COPs."""
+    out = []
+    ids = {c["candidate_id"] for c in cands}
+    b1 = basis.get("GI-1") or {}
+    readings = {r["reading_id"]: r for r in b1.get("readings") or []}
+    if label in ("BLIND_SPOT", "CONCENTRATED") and outcomes.get("GI-1") == "RECURRING_PATTERN":
+        for p in b1.get("patterns") or []:
+            if not p.get("recurring"):
+                continue
+            roots = [r["reading_id"] for e in b1.get("events") or [] if e["pattern"] == p["pattern"] and e["counted"]
+                     for r in e["readings"] if r["counted"]]
+            cid = f"RECURRING_CONCERN_REVIEW:{p['pattern']}"
+            out.append({"kind": "RECURRING", "pattern": p["pattern"], "counted_sessions": p["counted_sessions"],
+                        "rests_on": roots,
+                        "decision_ids": sorted({d for r in roots for d in (readings.get(r) or {}).get("decision_ids")
+                                                or []}),
+                        "finding_ids": sorted({d for r in roots for d in (readings.get(r) or {}).get("finding_ids")
+                                               or []}),
+                        "candidate_id": cid if cid in ids else None, "answer": "GI-1 RECURRING_PATTERN",
+                        "beneath": label})
+    if label == "BLIND_SPOT" and outcomes.get("GI-2") == "CONCENTRATED":
+        for c in (basis.get("GI-2") or {}).get("concentrated") or []:
+            cid = f"ENTITY_REVIEW:{c['dimension']}:{c['entity']}"
+            out.append({"kind": "CONCENTRATED", "pattern": c["pattern"], "dimension": c["dimension"],
+                        "entity": c["entity"], "candidate_id": cid if cid in ids else None,
+                        "answer": "GI-2 CONCENTRATED", "beneath": label})
+    return out
 
 
 def _gi_drafting(f, cs):
@@ -9550,6 +9650,8 @@ def _gi_drafting(f, cs):
            "package_action": want_action, "candidates": sorted(ids), "recommendations": [],
            "stop_reason": (f.get("cop_specific") or {}).get("stop_reason")}
     unknown = sorted({str(r.get("candidate_id")) for r in recs} - ids)
+    extra = sorted({k for r in recs for k in r} - {"candidate_id", "recommendation"})
+
     long_ = [str(r.get("candidate_id")) for r in recs if len(str(r.get("recommendation") or "")) >
              int(pkg["model"]["max_recommendation_chars"])]
     if concluded is None:
@@ -9562,6 +9664,10 @@ def _gi_drafting(f, cs):
                                                     f"{want_label}")
     elif action != want_action:
         rec.update(status=DRAFTING_REJECTED, reason=f"the model asked for {action}; the answers support {want_action}")
+    elif extra:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model's recommendations carry field(s) it may not set: "
+                                                    f"{', '.join(extra)} (only candidate_id and recommendation, "
+                                                    f"D-GI25)")
     elif unknown:
         rec.update(status=DRAFTING_REJECTED, reason=f"the model drafted for candidate(s) the package never produced: "
                                                     f"{', '.join(unknown)}")

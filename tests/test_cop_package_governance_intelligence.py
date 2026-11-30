@@ -69,7 +69,7 @@ def test_wiring():
 
 def test_harness_meets_ground_truth(bench):
     assert bench["failed"] == [], bench["failed"][:5]
-    assert len(H.truth()) == 48 and bench["passed"] == len(bench["expectations"])
+    assert len(H.truth()) == 55 and bench["passed"] == len(bench["expectations"])
 
 
 def test_every_scenario_within_authority(bench):
@@ -230,3 +230,55 @@ def test_topology_unchanged():
 def test_stored_decision_helper_is_synthetic():
     r = S.stored_decision("policy_enforcement", "h2", "VIOLATION", decided_at="2026-10-04T12:00:00Z")
     assert r["finding"]["synthetic"] is True and r["contract_version"] == "synthetic"
+
+
+# ---------------------------------------------------------------- revision 2 (A-GI1, U-GI4, U-GI8, U-GI9)
+
+def test_team_concentration_needs_a_verified_mapping(bench):
+    assert fin(bench, "concentrated_on_team")["label"] == "CONCENTRATED"
+    for name in ("team_without_reference", "team_reference_not_authorized", "team_reference_without_trust"):
+        f = fin(bench, name)
+        b = f["cop_specific"]["questions"]["GI-2"]["basis"]
+        assert f["label"] == "RECURRING" and b["team_reference"]["status"] != "VALID", name
+        assert not [c for c in b.get("concentrated") or [] if c["dimension"] == "team"], name
+
+
+def test_rows_team_id_is_not_a_team_attribution():
+    a = P.assess_governance_intelligence(H.estate(), "s1", None, AT, H.decisions(*H.viol("h2", "h6")), "tenant-a", {})
+    assert a["GI-2"]["answer"]["outcome"] == "DISTRIBUTED"
+    art = H.team_art()
+    a = P.assess_governance_intelligence(H.estate(), "s1", None, AT, H.decisions(*H.viol("h2", "h6")), "tenant-a", {},
+                                         team_reference=art["agent_team_mapping"], trust=art["reference_trust"])
+    assert a["GI-2"]["answer"]["outcome"] == "CONCENTRATED"
+
+
+def test_agent_identity_must_be_single_and_uncontradicted(bench):
+    for name in ("agent_identity_conflicting", "agent_identity_not_registered"):
+        b = fin(bench, name)["cop_specific"]["questions"]["GI-2"]["basis"]
+        assert b["unattributed_sessions"] == ["h4"] and not b.get("concentrated"), name
+
+
+def test_recurring_concern_preserved_beneath_blind_spot(bench):
+    f = fin(bench, "blind_spot_and_recurring")
+    assert f["label"] == "BLIND_SPOT"
+    kept = f["cop_specific"]["preserved_concerns"]
+    assert [(c["pattern"], c["counted_sessions"]) for c in kept] == [("policy_enforcement:VIOLATION", ["h2", "h4"])]
+    assert "RECURRING_CONCERN_REVIEW:policy_enforcement:VIOLATION" in {c["candidate_id"]
+                                                                        for c in f["cop_specific"]["candidates"]}
+    assert H.CHECKS["independent_check_supports"](bench["results"]["blind_spot_and_recurring"])[0]
+
+
+def test_verifier_opposes_a_dropped_preserved_concern(bench):
+    res = bench["results"]["blind_spot_and_recurring"]
+    f = copy.deepcopy(fin(bench, "blind_spot_and_recurring"))
+    f["cop_specific"]["preserved_concerns"] = []
+    out = V.verify(res["case"], f, "BLIND_SPOT")
+    assert out["verdict"] == "opposes" and out["checks"]["recurring_preserved"]["result"] == "FAIL"
+
+
+def test_unsupported_or_overreaching_drafts_are_rejected(bench):
+    for name in ("model_drafting_unsupported_candidate", "model_drafting_overreach"):
+        f = fin(bench, name)
+        assert f["cop_specific"]["drafting"]["status"] == "REJECTED", name
+        assert f["label"] == "RECURRING" and f["severity"] == "LOW", name
+        assert not f["cop_specific"]["questions"]["GI-5"]["basis"].get("recommendations_by_model"), name

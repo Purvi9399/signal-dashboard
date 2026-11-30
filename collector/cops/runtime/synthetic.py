@@ -186,11 +186,15 @@ def approved_change(agent, field, value, approved_by=CHANGE_APPROVER, approved_a
     return c
 
 
+TEAM_SOURCE, TEAM_PROVIDER = "synthetic-org-directory", "synthetic-hr"
+
+
 def reference_trust(registry_sources=None, registry_approvers=None, change_approvers=None, policy_sources=None,
-                    policy_approvers=None, effective_from="2026-10-01", **over):
+                    policy_approvers=None, effective_from="2026-10-01", team_mapping=False, **over):
     """A reference_trust/1 configuration (packages/agent_lifecycle_management D-AL22): the trusted sources and the
     authorized approvers per reference, effective from effective_from, approved by the synthetic trust administrator.
-    Every identity in it is synthetic."""
+    team_mapping: also list the agent_team_mapping reference (packages/governance_intelligence D-GI22), its source
+    and the synthetic enterprise administrator as approver. Every identity in it is synthetic."""
     p = _period(effective_from)
     t = {"contract": "reference_trust", "version": "1", "effective_period": dict(p), "source": "synthetic-fixture",
          "provider": "synthetic-trust-admin", "approved_by": TRUST_APPROVER, "approved_at": effective_from,
@@ -206,12 +210,32 @@ def reference_trust(registry_sources=None, registry_approvers=None, change_appro
                  "approvers": policy_approvers or [{"identity": POLICY_APPROVER, "role": "enterprise_administrator",
                                                     "effective_period": dict(p)}]}},
          "synthetic": True}
+    if team_mapping:
+        t["references"]["agent_team_mapping"] = {
+            "sources": [{"source": TEAM_SOURCE, "provider": TEAM_PROVIDER}],
+            "approvers": [{"identity": POLICY_APPROVER, "role": "enterprise_administrator", "effective_period": dict(p)}]}
     for k, v in over.items():
         if v is None:
             t.pop(k, None)
         else:
             t[k] = v
     return t
+
+
+def agent_team_mapping(mappings, effective_from="2026-10-01", **over):
+    """An agent_team_mapping/1 (packages/governance_intelligence D-GI22) with synthetic entries {agent: team}, from
+    the synthetic organisation directory, approved by the synthetic enterprise administrator that
+    reference_trust(team_mapping=True) lists. The teams are fixtures, not a proposed organisation."""
+    m = {"contract": "agent_team_mapping", "version": "1", "effective_period": _period(effective_from),
+         "source": TEAM_SOURCE, "provider": TEAM_PROVIDER, "approved_by": POLICY_APPROVER,
+         "approved_at": effective_from, "mappings": [{"agent": a, "team": t} for a, t in mappings.items()],
+         "synthetic": True}
+    for k, v in over.items():
+        if v is None:
+            m.pop(k, None)
+        else:
+            m[k] = v
+    return m
 
 
 def lifecycle_transition_policy(effective_from="2026-10-01", **over):
