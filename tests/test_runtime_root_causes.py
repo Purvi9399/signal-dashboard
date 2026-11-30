@@ -442,18 +442,22 @@ def test_recovery_keeps_the_first_rejection_when_the_reassessment_gives_no_candi
 
 def test_no_recovery_for_an_unrecoverable_failure():
     """A quiet label without its required artifact is missing evidence, not a citation slip."""
-    # COP 14 (2026-11-29): Workload Optimization's package now decides its missing-task-class case INCONCLUSIVE
-    # without the model (packages/workload_optimization/DECISIONS.md D-WL8), so no quiet candidate reaches the
-    # verifier there. The same property is shown on Knowledge & Policy Management's quiet label without its policy
-    # store, an LLM COP whose model is still consulted.
-    def assess(p):
-        return FX.conclude("ok", "CURRENT", 0.6, [FX.cm(p, r["metric"]) for r in p["evidence"]
-                                                   if r["evidence"] == "OBSERVED"][:2], "fine")
-    prov = scripted(lambda p: FX.plan("x", [], [], []), assess)
+    # COP 14 (2026-11-29): Workload Optimization's package decides its missing-task-class case INCONCLUSIVE without
+    # the model (packages/workload_optimization/DECISIONS.md D-WL8). COP 17 (2026-11-30): Knowledge & Policy
+    # Management's package now decides its missing-policy-store case INCONCLUSIVE without the model too
+    # (packages/knowledge_policy_management/DECISIONS.md D-KP16), and no other model-consulted COP has a REQUIRED
+    # artifact behind a quiet label it still asks the model for. The property is therefore shown on the recovery
+    # decision itself: a DS-01 rejection for unavailable required evidence is never retried.
+    from cops.runtime import graph as G
+    from cops.runtime.verifiers import R
+    ds01 = R("DS-01", "FAIL", "state_mismatch",
+             "required evidence unavailable: policy_store (CURRENT: approved policy versions)")
+    fb, recoverable, why_not = G._recovery_feedback([ds01])
+    assert recoverable is False and any("DS-01" in w for w in why_not) and fb[0]["check"] == "DS-01"
+    # and the case that used to carry it now reaches no model at all
+    prov = scripted(lambda p: FX.plan("x", [], [], []), lambda p: FX.inconclusive("x", ["y"]))
     out = run_cop(_rt("knowledge_policy_management:missing", prov, sid="kpRec"), "knowledge_policy_management")
-    assert [i["purpose"] for i in out["llm_invocations"]] == ["plan", "assess"]
-    rec = out["finding"]["recovery"]
-    assert rec["attempted"] is False and rec["recoverable"] is False and "DS-01" in rec["reason"]
+    assert out["llm_invocations"] == [] and out["finding"]["label"] == "INCONCLUSIVE"
 
 
 def test_no_recovery_in_a_replay_of_recorded_replies():
@@ -590,8 +594,12 @@ def test_cases_fixed_without_a_new_call_are_the_ones_the_analysis_predicts(bench
     # workload_optimization:abnormal (COP 14, 2026-11-29): the package reads the six unchanged reads and three
     # unchanged lint runs REDUNDANT without the model (packages/workload_optimization/DECISIONS.md D-WL6), where the
     # recorded reply did not pass. No recorded reply is replayed for it any more.
+    # knowledge_policy_management:abnormal (COP 17, 2026-11-30): the package reads the overlapping rules with
+    # different effects CONFLICT without the model (packages/knowledge_policy_management/DECISIONS.md D-KP8,
+    # D-KP16), where the recorded reply was rejected. The model's reply is still judged on the drafting.
     assert fixed == ["audit_traceability:abnormal", "classification_tagging:normal",
                      "governance_intelligence:abnormal", "governance_intelligence:normal",
+                     "knowledge_policy_management:abnormal",
                      "risk_mitigation:normal", "workload_optimization:abnormal"]
 
 

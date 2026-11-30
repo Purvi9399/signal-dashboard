@@ -195,9 +195,12 @@ def test_a_warning_still_opposes_another_cops_quiet_label():
 
 
 def test_ds03_is_unchanged_for_other_cops(bench):
-    from cops.runtime import live_eval as L
-    r = L.run_one(next(c for c in L.CASES if c["id"] == "knowledge_policy_management:abnormal"), L.offline_provider(), None)
-    assert r["status"] == "REJECTED_BY_VERIFIER" and "DS-03" in r["verifier_fail"]
+    # COP 17: Knowledge & Policy Management publishes its package's CONFLICT; DS-03 still rejects the
+    # model's quiet CURRENT, recorded on the drafting (D-KP16)
+    f = _kpm_abnormal_finding()
+    d = f["cop_specific"]["drafting"]
+    assert f["label"] == "CONFLICT" and d["status"] == "REJECTED" and d["model_label"] == "CURRENT"
+    assert any(x["check_id"] == "DS-03" for x in d["model_verifier_failures"])
 
 
 def test_one_explained_deviation_does_not_conceal_another(bench):
@@ -294,3 +297,18 @@ def test_compute_reads_each_metric_through_metric_event():
     mine = {e["metric_id"]: e for e in events if e["session_id"] == "s1"}
     for entry in SM.METRICS:
         assert SM.metric_event(s, entry, est, cfg, "2026-10-29T00:00:00Z") == mine[entry[0]]
+
+
+def _kpm_abnormal_finding():
+    """COP 17 (D-KP16): Knowledge & Policy Management now publishes its package's finding; the
+    model's quiet reading is still judged, and DS-03's rejection is recorded on the drafting."""
+    from cops.runtime import live_eval as L
+    from cops.runtime.graph import run_case as _run_case
+    from cops.runtime.persistence import SQLiteStore
+    case = next(c for c in L.CASES if c["id"] == "knowledge_policy_management:abnormal")
+    b = case["build"]("kpmds03")
+    st = b["store"] or SQLiteStore()
+    rt = L.make_runtime("live-kpmds03", "kpmds03", b["rows"], b["art"], provider=L.offline_provider(),
+                        budget=None, store=st, decision_store=st if b["decision_store"] else None)
+    out = _run_case(rt, cops=L.deterministic_upstream(case["cop"]))
+    return out["results"][case["cop"]]["finding"]

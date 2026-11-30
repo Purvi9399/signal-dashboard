@@ -88,8 +88,11 @@ def test_deterministic_cops_make_no_model_calls():
     # Workload Optimization's decides unless WL-3 finds the session above its task class (COP 14, D-WL8)
     # Governance Intelligence's decides every answer and drafts only GI-5 wording (COP 16, D-GI14); this case has no
     # decision history, so it decides INCONCLUSIVE alone
+    # Knowledge & Policy Management's decides every answer and drafts only KP-5 wording (COP 17, D-KP16); this case
+    # supplies no policy store, so it decides INCONCLUSIVE alone
     assert decided == {"anomaly_detection", "classification_tagging", "risk_mitigation", "incident_response",
-                       "workflow_orchestration", "workload_optimization", "governance_intelligence"}
+                       "workflow_orchestration", "workload_optimization", "governance_intelligence",
+                       "knowledge_policy_management"}
     assert all(out["cops"][k]["llm_calls"] == 0 for k in decided)
     assert all(out["cops"][k]["llm_calls"] >= 1 for k in set(LLM_COPS) - decided)
 

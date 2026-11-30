@@ -90,6 +90,11 @@ def no_model_conclusion(cop, f):
         # D-GI14: the package's verified finding is published and the drafting recorded UNAVAILABLE
         return (f["label"] == "RECURRING" and f["verified"] and f["origin"] == "computational"
                 and f["cop_specific"]["drafting"]["status"] == "UNAVAILABLE")
+    if cop == "knowledge_policy_management":
+        # D-KP16 (COP 17): the package's verified finding is published (the rt_with policy store's sensitive
+        # rules overlap with different effects: CONFLICT) and the drafting recorded UNAVAILABLE
+        return (f["label"] == "CONFLICT" and f["verified"] and f["origin"] == "computational"
+                and f["cop_specific"]["drafting"]["status"] == "UNAVAILABLE")
     return f["label"] == "INCONCLUSIVE" and f["status"] == "INCONCLUSIVE" and not f["verified"]
 
 
@@ -137,8 +142,9 @@ def test_unavailable_provider_is_recorded_not_fabricated(cop):
     assert no_model_conclusion(cop, f)
     assert f["cop_specific"]["stop_reason"] == "llm_unavailable"
     assert r["llm_invocations"][0]["error"].startswith("unavailable")
-    if cop == "governance_intelligence":
-        # D-GI14: the package's own finding (origin computational) is published; WATCH is recorded, never executed
+    if cop in ("governance_intelligence", "knowledge_policy_management"):
+        # D-GI14, D-KP16: the package's own finding (origin computational) is published; WATCH is recorded,
+        # never executed
         assert r["proposed_action"]["execution_status"].startswith("NOT_EXECUTED")
         return
     if cop == "incident_response":

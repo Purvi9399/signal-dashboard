@@ -37,7 +37,7 @@ from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
     decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, decide_agent_lifecycle_management, \
-    decide_governance_intelligence, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_governance_intelligence, decide_knowledge_policy_management, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -65,7 +65,8 @@ DETERMINISTIC_TOOLS = {
     "governance_intelligence": ("query_aggregate_report", "assess_governance_questions"),
     "workload_optimization": ("calculate_usage_rates", "inspect_repeated_operations", "assess_workload_questions"),
     "knowledge_policy_management": ("get_policy_versions", "compare_policy_documents",
-                                    "inspect_rule_dependencies", "check_authorisation_records"),
+                                    "inspect_rule_dependencies", "check_authorisation_records",
+                                    "assess_knowledge_policy_questions"),
     "governance_architecture": ("query_coverage_matrix", "validate_cop_relationships"),
 }
 
@@ -1487,6 +1488,90 @@ def _workload_optimization_legacy(ctx, keys):
 
 
 def knowledge_policy_management(ctx):
+    f = _knowledge_policy_management_legacy(ctx)
+    _kp_questions(ctx, f)
+    return f
+
+
+def _kp_questions(ctx, f):
+    """Knowledge & Policy Management's five answers (cop_package.decide_knowledge_policy_management). The legacy
+    reading stays the computational baseline (cop_specific.legacy_reading). Decided without a model unless KP-5
+    supports an update requirement and the label is not INCONCLUSIVE: then the model drafts the wording of the
+    package's candidates only, and interpreted_knowledge_policy_management reads it back
+    (packages/knowledge_policy_management/INTERPRETATION.md, D-KP16)."""
+    t = ctx["tools"]
+    res = result(t, "assess_knowledge_policy_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_knowledge_policy_questions") or {}).get("status")
+        f.setdefault("cop_specific", {})["question_assessment"] = f"unavailable: {why}"
+        return
+    d = decide_knowledge_policy_management(res["questions"])
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status")}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "KP-1", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']} (DECISIONS.md)"))
+    b1 = res["questions"]["KP-1"]["answer"]["basis"]
+    f.setdefault("cop_specific", {})
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             governance_status=d["governance_status"], legacy_reading=legacy,
+                             current_scope=d["current_scope"], candidates=d["candidates"], unreachable={},
+                             package_action=d["action"], package_severity=d["severity"],
+                             preserved_findings=d["preserved_findings"], policy_version=b1.get("in_force"),
+                             legacy_conflicts=len(f["cop_specific"].get("conflicts") or []))
+    f["cop_specific"].pop("conflicts", None)
+    claims = [tclaim(t, "assess_knowledge_policy_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    # D-KP17: an attention answer beneath a higher-precedence label keeps its own claim
+    for p in d["preserved_findings"]:
+        claims.append(tclaim(t, "assess_knowledge_policy_questions", f"questions.{p['question']}.answer.outcome",
+                             p["answer"], f"preserved beneath {d['label']}: {p['question']} {p['answer']}"[:240]
+                             ).to_dict())
+    # the consumed upstream findings (D-KP10, D-KP11): what each was counted as, its own evidence unchanged
+    used, gaps = [], res["questions"]["KP-2"]["answer"]["basis"].get("gaps") or []
+    ev = b1.get("enforcement_version") or {}
+    for cop in ("policy_enforcement", "governance_intelligence"):
+        up = verified(ctx["upstream"], cop)
+        mine = [g for g in gaps if g["source"] == cop]
+        counted = mine or (cop == "policy_enforcement" and ev.get("counted"))
+        if up and counted:
+            claims.append(uclaim(cop, up).to_dict())
+            used.append({"cop": cop, "label": up["label"], "finding_id": up.get("finding_id"),
+                         "counted_as": "; ".join(
+                             ([f"the policy version it evaluated ({ev.get('version')})"] if cop ==
+                              "policy_enforcement" and ev.get("counted") else []) +
+                             [f"reported {g['kind']} ({g['reported'].get('candidate_id') or g['reported'].get('answer')})"
+                              f": {g['status']}" for g in mine])})
+    gap = d["label"] == INCONCLUSIVE and any(r.get("code") == "MISSING_DEPENDENCY" and r.get("requirement") ==
+                                             "policy_store" for r in q["KP-1"]["sufficiency_reasons"])
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else MISSING_DEPENDENCY if gap else "INCONCLUSIVE"
+    # the legacy claims state the legacy reading's counts (the last listed version's conflicts, dependencies). The
+    # legacy tools read every version of the artifact, whatever its tenant (I-KP3), so the legacy claims, conflicts
+    # and rationale are not carried into this finding: only their number and the legacy label, confidence and
+    # action (cop_specific.legacy_reading)
+    f["cop_specific"]["legacy_claims_count"] = len(f["claims"])
+    upd = dict(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+               action_reason=d["action_reason"], claims=claims, status=status, upstream_used=used)
+    if not gap:
+        f["missing_dependencies"] = [x for x in f.get("missing_dependencies") or []
+                                     if x.get("dependency") != "policy_store"]
+    if not d["decided"]:
+        # the model drafts wording for the package's candidates; the package's label and action are what it is held to
+        f.update(**upd)
+        return
+    f.update(**upd, rationale=(f"{d['label']} from {d['rationale_head']}; nothing published, amended, revoked, "
+                               f"approved or enforced; legacy reading: {legacy['label']}")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def _knowledge_policy_management_legacy(ctx):
+    """The legacy policy reading. It stays the computational baseline (packages/knowledge_policy_management)."""
     t = ctx["tools"]
     pv = result(t, "get_policy_versions")
     if "missing_dependency" in pv:
@@ -1547,6 +1632,19 @@ def governance_architecture(ctx):
         used.append({"cop": "audit_traceability", "label": at["label"], "finding_id": at.get("finding_id"),
                      "counted_as": "audit gaps of the case, owned by Audit & Traceability, and what it cannot trace"})
         claims.append(uclaim("audit_traceability", at))
+    kp = verified(ctx["upstream"], "knowledge_policy_management")
+    if kp:
+        # packages/knowledge_policy_management D-KP20: the verified policy-knowledge finding and its update
+        # requirements are recorded for the architecture review; they do not change this COP's label, whose use of
+        # them is Governance Architecture's own package decision
+        cs_kp = kp.get("cop_specific") or {}
+        levels["policy_knowledge"] = {
+            "label": kp["label"], "finding_id": kp.get("finding_id"),
+            "answers": {k: v.get("answer") for k, v in (cs_kp.get("questions") or {}).items()},
+            "update_requirements": [c.get("candidate_id") for c in cs_kp.get("candidates") or []],
+            "status": "PROPOSED to the policy authority, none approved or applied"}
+        used.append({"cop": "knowledge_policy_management", "label": kp["label"], "finding_id": kp.get("finding_id"),
+                     "counted_as": "recorded only: policy knowledge state and update requirements (label unchanged)"})
     if uncovered or latent_required:
         if uncovered:
             claims.append(tclaim(t, "query_coverage_matrix", "unowned_fields+unhandled_observable_types",

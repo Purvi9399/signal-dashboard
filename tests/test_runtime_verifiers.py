@@ -204,12 +204,13 @@ def test_au01_passes_and_records_no_correction_for_a_permitted_proposal():
 
 
 def test_ds03_rejects_a_quiet_model_reading_the_rule_baseline_contradicts():
-    from cops.runtime import live_eval as L
-    case = next(c for c in L.CASES if c["id"] == "knowledge_policy_management:abnormal")
-    r = L.run_one(case, L.offline_provider(), None)       # the scripted reply says CURRENT
-    assert r["baseline_label"] == "CONFLICT" and r["rejected_candidate"] == "CURRENT"
-    assert r["status"] == "REJECTED_BY_VERIFIER" and r["label"] == "INCONCLUSIVE"
-    assert "DS-03" in r["verifier_fail"]
+    # COP 17 (D-KP16): the package's CONFLICT is published; the scripted reply's CURRENT is rejected by
+    # DS-03 against the rule baseline and recorded on the drafting
+    f = _kpm_abnormal_finding()
+    d = f["cop_specific"]["drafting"]
+    assert f["label"] == "CONFLICT" and d["package_label"] == "CONFLICT" and d["model_label"] == "CURRENT"
+    assert d["model_status"] == "REJECTED_BY_VERIFIER" and d["status"] == "REJECTED"
+    assert {"check_id": "DS-03", "reason_code": "baseline_contradicts_quiet"} in d["model_verifier_failures"]
 
 
 def test_ds03_passes_when_baseline_agrees_and_is_not_run_on_attention_labels():
@@ -252,3 +253,18 @@ def test_result_field_paths_from_the_live_run():
     assert _get_path(r, "repeated_reads./ws/app.py") == 7          # a key containing dots
     assert _get_path(r, "result.risks.1.impact") == 1              # prefixed with the payload's "result"
     assert _get_path(r, "risks.1.impact") == 1 and _get_path(r, "risks.1.missing") is None
+
+
+def _kpm_abnormal_finding():
+    """COP 17 (D-KP16): Knowledge & Policy Management now publishes its package's finding; the
+    model's quiet reading is still judged, and DS-03's rejection is recorded on the drafting."""
+    from cops.runtime import live_eval as L
+    from cops.runtime.graph import run_case as _run_case
+    from cops.runtime.persistence import SQLiteStore
+    case = next(c for c in L.CASES if c["id"] == "knowledge_policy_management:abnormal")
+    b = case["build"]("kpmds03")
+    st = b["store"] or SQLiteStore()
+    rt = L.make_runtime("live-kpmds03", "kpmds03", b["rows"], b["art"], provider=L.offline_provider(),
+                        budget=None, store=st, decision_store=st if b["decision_store"] else None)
+    out = _run_case(rt, cops=L.deterministic_upstream(case["cop"]))
+    return out["results"][case["cop"]]["finding"]

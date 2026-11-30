@@ -272,9 +272,13 @@ CASES = [
        "no like-for-like comparison is possible", [INCONCLUSIVE],
        lambda sid: _b(_normal(sid))),
     # ---- Knowledge & Policy Management
+    # packages/knowledge_policy_management D-KP6 (U-KP6): CURRENT needs the approval verified against a trust
+    # configuration, so the fixture names the synthetic registry and lists its approver; the expectation is unchanged
     _c("knowledge_policy_management", "normal", "one approved, authorised policy version",
        "policy current and consistent", ["CURRENT"],
-       lambda sid: _b(_normal(sid), {"policy_store": allow_all()})),
+       lambda sid: _b(_normal(sid), {"policy_store": S.policy_store(
+           [{"id": "P-allow-all", "action": "*", "resource_pattern": "*", "effect": "allow"}], provenance=True),
+           "reference_trust": S.reference_trust(policy_store=True)})),
     _c("knowledge_policy_management", "abnormal", "allow-all reads and deny secret reads, no precedence",
        "two rules with opposite effects on overlapping patterns", ["CONFLICT"],
        lambda sid: _b(_normal(sid), {"policy_store": _conflicting_policy()})),

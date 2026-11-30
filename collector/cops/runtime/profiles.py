@@ -100,6 +100,9 @@ class PolicyDetail(D):
     conflicts: list[str] = Field(default_factory=list)
     broken_dependencies: list[str] = Field(default_factory=list)
     unauthorised_versions: list[str] = Field(default_factory=list)
+    # packages/knowledge_policy_management D-KP16: the drafting's only output, [{candidate_id, recommendation}] for the
+    # package's KP-5 update candidates; nothing else is read back
+    recommendations: list[dict] = Field(default_factory=list)
 
 
 class ArchitectureDetail(D):
@@ -224,7 +227,13 @@ Investigate conflicting rules, inconsistent versions, broken rule dependencies a
 without an authorisation record. A conflict matters when the same action and overlapping resource
 get different effects with no declared precedence. Before concluding CURRENT, examine the rule
 contents for conflicts (compare_policy_documents, or its result in baseline_tool_results). You may
-recommend an update; you never change a policy.""",
+recommend an update; you never change a policy.
+The package has already decided each version's state, approval, conflicts, gaps, precedents, the
+label and the action from the policy records and the trust configuration; conclude its label with its
+action. Your only output that is used is detail.recommendations: one short update requirement per
+candidate the package lists in KP-5 (its candidate_id), addressed to the policy authority. Never
+write a rule, never state that a policy, change or exception was approved, published, amended,
+revoked or is in force, and never decide whether an agent violated a policy.""",
 
     "governance_architecture": """You are the Governance Architecture COP.
 Question: does the governance architecture cover the estate and the behaviours actually occurring?

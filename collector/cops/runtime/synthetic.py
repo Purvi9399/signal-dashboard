@@ -87,13 +87,21 @@ def baseline_estate(n=7, operator=OPS):
 # ---------------------------------------------------------------- artifacts (synthetic)
 
 def policy_store(rules, version="pol-2026-10-01", approved=True, extra_versions=(), dependencies=None,
-                 precedence=None, authorised=True):
+                 precedence=None, authorised=True, provenance=False):
+    """provenance: also name the synthetic registry as source and provider, and date and justify the authorisation
+    records (packages/knowledge_policy_management D-KP6); the default shape is unchanged."""
     v = {"version": version, "effective": "2026-10-01", "rules": rules,
          "approved_by": "security-lead@tenant-a.example" if approved else None,
          "dependencies": dependencies or {}, "precedence": precedence}
     versions = list(extra_versions) + [v]
-    return {"synthetic": True, "versions": versions,
-            "authorisations": [{"version": x["version"]} for x in versions if authorised]}
+    auth = [{"version": x["version"]} for x in versions if authorised]
+    out = {"synthetic": True, "versions": versions, "authorisations": auth}
+    if provenance:
+        out.update(source=POLICY_STORE_SOURCE, provider=POLICY_STORE_PROVIDER)
+        for a in auth:
+            x = next(x for x in versions if x["version"] == a["version"])
+            a.update(approved_by=x.get("approved_by"), approved_at="2026-09-30", justification="synthetic fixture")
+    return out
 
 
 def risk_register():
@@ -158,6 +166,11 @@ POLICY_SOURCE, POLICY_PROVIDER = "synthetic-policy", "synthetic-admin-console"
 POLICY_APPROVER = "enterprise-admin@tenant-a.example"
 
 
+# packages/knowledge_policy_management D-KP6: the synthetic policy registry and its approver (fixtures, not proposed)
+POLICY_STORE_SOURCE, POLICY_STORE_PROVIDER = "synthetic-policy-registry", "synthetic-grc"
+POLICY_STORE_APPROVER, POLICY_STORE_FROM = "security-lead@tenant-a.example", "2026-08-01"
+
+
 def _period(start="2026-10-01", end=None):
     return {"from": start, "to": end}
 
@@ -190,11 +203,14 @@ TEAM_SOURCE, TEAM_PROVIDER = "synthetic-org-directory", "synthetic-hr"
 
 
 def reference_trust(registry_sources=None, registry_approvers=None, change_approvers=None, policy_sources=None,
-                    policy_approvers=None, effective_from="2026-10-01", team_mapping=False, **over):
+                    policy_approvers=None, effective_from="2026-10-01", team_mapping=False, policy_store=False,
+                    **over):
     """A reference_trust/1 configuration (packages/agent_lifecycle_management D-AL22): the trusted sources and the
     authorized approvers per reference, effective from effective_from, approved by the synthetic trust administrator.
     team_mapping: also list the agent_team_mapping reference (packages/governance_intelligence D-GI22), its source
-    and the synthetic enterprise administrator as approver. Every identity in it is synthetic."""
+    and the synthetic enterprise administrator as approver. policy_store: also list the policy_store reference
+    (packages/knowledge_policy_management D-KP6): the synthetic policy registry as source and the synthetic security
+    lead as approver of policy versions and exceptions from 2026-09-01. Every identity in it is synthetic."""
     p = _period(effective_from)
     t = {"contract": "reference_trust", "version": "1", "effective_period": dict(p), "source": "synthetic-fixture",
          "provider": "synthetic-trust-admin", "approved_by": TRUST_APPROVER, "approved_at": effective_from,
@@ -214,6 +230,11 @@ def reference_trust(registry_sources=None, registry_approvers=None, change_appro
         t["references"]["agent_team_mapping"] = {
             "sources": [{"source": TEAM_SOURCE, "provider": TEAM_PROVIDER}],
             "approvers": [{"identity": POLICY_APPROVER, "role": "enterprise_administrator", "effective_period": dict(p)}]}
+    if policy_store:
+        t["references"]["policy_store"] = {
+            "sources": [{"source": POLICY_STORE_SOURCE, "provider": POLICY_STORE_PROVIDER}],
+            "approvers": [{"identity": POLICY_STORE_APPROVER, "role": "policy_approver",
+                           "effective_period": _period(POLICY_STORE_FROM)}]}
     for k, v in over.items():
         if v is None:
             t.pop(k, None)

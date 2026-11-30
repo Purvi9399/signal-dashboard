@@ -1515,6 +1515,33 @@ def t_assess_governance_questions(case, a, ctx):
             "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
             "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}
 
+
+def t_assess_knowledge_policy_questions(case, a, ctx):
+    """The five Knowledge & Policy Management questions (cop_package): the policy_store artifact, the
+    reference_trust/1 configuration, this tenant's and unscoped decision rows (unscoped rows are excluded and
+    counted; another tenant's rows are never selected), the consumed findings of this cycle (Governance
+    Intelligence, Policy Enforcement) and validated policy_conflict memory, context only, through Context & Memory's
+    retrieval contract (packages/knowledge_policy_management/MEMORY.md)."""
+    st = case.decision_store
+    rows = st.select("cop_decisions", "tenant_id = ? OR tenant_id IS NULL", (case.tenant_id,)) \
+        if st is not None else None
+    memory, retrieval = None, {}
+    if ctx.get("memory"):
+        memory = {}
+        mem = _memory_lookup(ctx, "policy_conflict")
+        if mem and "missing_dependency" not in mem:
+            memory["policy_conflict"] = mem["established"]
+            retrieval["policy_conflict"] = mem["retrieval"]
+    q = cop_package.assess_knowledge_policy_management(
+        case.rows, case.session_id, case.cfg, case.computed_at, case.artifact("policy_store"),
+        case.artifact("reference_trust"), rows, case.tenant_id, None, ctx.get("upstream"), memory,
+        case.artifact("source_events"), case.artifact("native_transcripts"))
+    return {"questions": q, "policy_store_supplied": case.artifact("policy_store") is not None,
+            "trust_supplied": case.artifact("reference_trust") is not None,
+            "decision_store_supplied": st is not None, "memory_supplied": memory is not None,
+            "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
+            "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}
+
 TOOLS = {
     # name: (fn, schema {arg: spec})
     "get_metric_rows": (t_get_metric_rows, {"metric_ids": _arr("metric_ids", 25)}),
@@ -1584,6 +1611,7 @@ TOOLS = {
     "detect_configuration_changes": (t_detect_configuration_changes, {}),
     "assess_lifecycle_questions": (t_assess_lifecycle_questions, {}),
     "assess_governance_questions": (t_assess_governance_questions, {}),
+    "assess_knowledge_policy_questions": (t_assess_knowledge_policy_questions, {}),
     "compute_consumption": (t_compute_consumption, {}),
     "get_quota": (t_get_quota, {}),
     "assess_resource_questions": (t_assess_resource_questions, {}),

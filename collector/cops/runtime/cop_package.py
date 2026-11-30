@@ -9746,3 +9746,1007 @@ def interpreted_governance_intelligence(f, baseline, plan=None, model_results=No
     out = dict(f)
     out["cop_specific"] = {**(f.get("cop_specific") or {}), "verify_package_finding": pkg}
     return out
+
+
+# ---------------------------------------------------------------- Knowledge & Policy Management
+# packages/knowledge_policy_management: the answers and the label are deterministic and read the policy records
+# (policy_store), the trust configuration (reference_trust/1), Policy Enforcement's earlier decisions (decision store)
+# and the consumed findings of this cycle (Governance Intelligence, Policy Enforcement). The model only drafts the
+# wording of KP-5 update requirements the package supports (D-KP16). The legacy rule (rules._kpm_legacy) stays the
+# computational baseline.
+
+KP = "knowledge_policy_management"
+KP_QUESTIONS = ("KP-1", "KP-2", "KP-3", "KP-4", "KP-5")
+KP_AUTHORITY = ("Knowledge & Policy Management records, flags and recommends (NONE, WATCH); it never publishes, amends, "
+                "revokes, approves or enforces a policy, never grants an exception and never decides whether an agent "
+                "violated a policy, which is Policy Enforcement's (D-KP18)")
+KP_CURRENT_QUALIFIER = ("CURRENT on the records read: one approved version, its approval verified against the trust "
+                        "configuration, is in force for this tenant and agent, and its rules neither conflict nor leave "
+                        "an established situation unaddressed; it does not establish that the policy is adequate")
+KP_TRUST_REF = "policy_store"
+# wording that asserts an approval or a change in force (D-KP16): a draft carrying it is rejected
+KP_ASSERTION = re.compile(
+    r"\b(?:has|have|had|was|were|is|are|been)\s+(?:now\s+|already\s+|been\s+)*(?:approved|authori[sz]ed|published|"
+    r"enacted|adopted|amended|revoked|ratified|signed off)\b|\b(?:is|are)\s+(?:now\s+)?in force\b|"
+    r"\b(?:now|already)\s+(?:in force|effective)\b", re.I)
+# version states (D-KP5)
+KP_EFFECTIVE, KP_SUPERSEDED, KP_EXPIRED, KP_FUTURE, KP_UNDATED, KP_IN_FORCE = (
+    "EFFECTIVE", "SUPERSEDED", "EXPIRED", "NOT_YET_EFFECTIVE", "UNDATED", "IN_FORCE")
+KP_CROSS_TENANT, KP_MALFORMED = "CROSS_TENANT", "MALFORMED"
+# approval states (D-KP6)
+KP_MISSING_APPROVAL, KP_NO_RECORD, KP_RECORD_MISMATCH = ("MISSING_APPROVAL", "NO_AUTHORISATION_RECORD",
+                                                         "APPROVAL_RECORD_MISMATCH")
+KP_NOT_AUTHORIZED, KP_NOT_VERIFIED, KP_VERIFIED = "APPROVER_NOT_AUTHORIZED", "NOT_VERIFIED", "VERIFIED"
+# reported-gap states (D-KP10, D-KP11)
+KP_ESTABLISHED, KP_NOT_PRESENT_NOW, KP_NOT_ESTABLISHED = "ESTABLISHED", "NOT_PRESENT_NOW", "NOT_ESTABLISHED"
+KP_UNVERIFIED_UPSTREAM = "UNVERIFIED_UPSTREAM"
+# precedent states (D-KP13)
+KP_P_CONSISTENT, KP_P_SUPERSEDED, KP_P_UNDETERMINED, KP_P_NOT_RECORDED = (
+    "CONSISTENT", "SUPERSEDED", "UNDETERMINED", "NOT_RECORDED")
+KP_RULE_FIELDS = ("action", "resource_pattern", "effect", "applies_to")
+
+
+def _kp_pkg():
+    return EA.load_package(KP)
+
+
+def _kp_reason(code, requirement, detail):
+    return {"code": code, "requirement": requirement, "check": None, "detail": detail}
+
+
+def _kp_day(v):
+    v = str(v) if v is not None else ""
+    return v[:10] if _wl_date(v) else None
+
+
+def _kp_finding(r):
+    f = (r or {}).get("finding") or {}
+    if isinstance(f, str):
+        try:
+            f = json.loads(f)
+        except ValueError:
+            f = {}
+    return f if isinstance(f, dict) else {}
+
+
+def _kp_rule(r):
+    return {k: r.get(k) for k in KP_RULE_FIELDS} if isinstance(r, dict) else {}
+
+
+def _kp_rules(rec):
+    return {str(r.get("id")): _kp_rule(r) for r in (rec or {}).get("rules") or [] if isinstance(r, dict) and r.get("id")}
+
+
+def kp_versions(store, tenant_id, agent, day):
+    """Every supplied version classed (D-KP4 to D-KP7): tenant scope (another tenant's versions are counted, never
+    read), applicability to the case agent, temporal state on the evaluation day and whether an approval is claimed.
+    Then the version in force: the latest effective approved applicable version; two such versions on the same date
+    with different rules are CONFLICTING_VERSIONS; mixed tenant-wide and agent-specific scopes are AMBIGUOUS. Only
+    the record fields named in METRICS.yaml references.policy_store are read."""
+    out = {"supplied": bool(store), "versions": [], "excluded": {}, "in_force": None, "operative": None,
+           "ambiguous": [], "conflicting_versions": [], "store_tenant": None, "day": day}
+    vs = store.get("versions") if isinstance(store, dict) else None
+    if not isinstance(vs, list):
+        out["malformed"] = bool(store)
+        return out
+    st_tenant = store.get("tenant_id") if isinstance(store.get("tenant_id"), str) else None
+    recs = {}
+    for v in vs:
+        vid = str(v.get("version")) if isinstance(v, dict) and _al_text(str(v.get("version") or "")) else None
+        if vid is None:
+            out["excluded"][KP_MALFORMED] = out["excluded"].get(KP_MALFORMED, 0) + 1
+            continue
+        scope = v.get("scope") if isinstance(v.get("scope"), dict) else {}
+        vt = scope.get("tenant_id") if isinstance(scope.get("tenant_id"), str) else st_tenant
+        if vt is not None and vt != tenant_id:
+            out["excluded"][KP_CROSS_TENANT] = out["excluded"].get(KP_CROSS_TENANT, 0) + 1
+            continue
+        agents = scope.get("agents")
+        if isinstance(agents, list) and agents:
+            kind = "agent"
+            applies = "AMBIGUOUS" if agent in (None, "", "*") else ("YES" if agent in agents else "NO")
+        else:
+            kind, applies = "tenant", "YES"
+        eff, exp = _kp_day(v.get("effective") or v.get("effective_from")), _kp_day(v.get("expires") or v.get("effective_to"))
+        if eff is None:
+            temporal = KP_UNDATED
+        elif day is not None and eff > day:
+            temporal = KP_FUTURE
+        elif exp is not None and day is not None and exp <= day:
+            temporal = KP_EXPIRED
+        else:
+            temporal = KP_EFFECTIVE
+        by = v.get("approved_by") if _al_text(v.get("approved_by")) else None
+        x = {"version": vid, "effective": eff, "expires": exp, "scope": kind, "applies": applies,
+             "temporal": temporal, "approval": "CLAIMED" if by else KP_MISSING_APPROVAL, "approved_by": by,
+             "rules": sorted(_kp_rules(v)), "tenant": "case" if vt is None else "declared"}
+        out["versions"].append(x)
+        recs[vid] = v
+    out["records"] = recs
+    appl = [x for x in out["versions"] if x["applies"] in ("YES", "AMBIGUOUS")]
+    cand = [x for x in appl if x["approval"] == "CLAIMED" and x["temporal"] == KP_EFFECTIVE]
+    if any(x["applies"] == "AMBIGUOUS" for x in cand) or len({x["scope"] for x in cand}) > 1:
+        out["ambiguous"] = [x["version"] for x in cand]
+        return out
+    if cand:
+        top_day = max(x["effective"] for x in cand)
+        top = sorted((x for x in cand if x["effective"] == top_day), key=lambda x: x["version"])
+        if len({json.dumps(_kp_rules(recs[x["version"]]), sort_keys=True) for x in top}) > 1:
+            out["conflicting_versions"] = [x["version"] for x in top]
+        else:
+            out["in_force"] = top[-1]["version"]
+            top[-1]["temporal"] = KP_IN_FORCE
+            for x in cand:
+                if x is not top[-1]:
+                    x["temporal"] = KP_SUPERSEDED
+        out["operative"] = out["in_force"]
+    elif not out["conflicting_versions"]:
+        exp_ = sorted((x for x in appl if x["approval"] == "CLAIMED" and x["temporal"] == KP_EXPIRED),
+                      key=lambda x: (x["effective"], x["version"]))
+        if exp_:
+            out["operative"] = exp_[-1]["version"]
+    return out
+
+
+def kp_trust(trust, day):
+    """The trust configuration's policy_store reference (D-KP6): MISSING (no configuration), UNTRUSTED (an invalid
+    configuration), NO_REFERENCE (a valid configuration that lists nothing for policy_store) or VALID."""
+    t = al_trust(trust, day)
+    if t["status"] != "VALID":
+        return {"status": t["status"], "problems": t["problems"]}
+    ref = (t.get("references") or {}).get(KP_TRUST_REF)
+    if not isinstance(ref, dict):
+        return {"status": "NO_REFERENCE", "problems": [_wl_problem("NO_REFERENCE", "the trust configuration lists no "
+                                                                                   "policy_store sources or approvers")]}
+    return {"status": "VALID", "problems": [], "reference": ref}
+
+
+def kp_provenance(store, tr):
+    """The store's (source, provider) listed for policy_store in the trust configuration (D-KP6)."""
+    src, prov = (store or {}).get("source"), (store or {}).get("provider")
+    if tr["status"] != "VALID":
+        return {"status": KP_NOT_VERIFIED, "source": src, "provider": prov}
+    if not (_al_text(src) and _al_text(prov)):
+        return {"status": "UNTRUSTED", "source": src, "provider": prov,
+                "problems": [_wl_problem("NO_PROVENANCE", "the policy store names no source and provider")]}
+    ok = [x for x in tr["reference"].get("sources") or [] if isinstance(x, dict) and x.get("source") == src
+          and x.get("provider") == prov]
+    if not ok:
+        return {"status": "UNTRUSTED", "source": src, "provider": prov,
+                "problems": [_wl_problem("SOURCE_NOT_TRUSTED", f"source {src} / provider {prov} is not listed for "
+                                                               f"policy_store in the trust configuration")]}
+    return {"status": KP_VERIFIED, "source": src, "provider": prov, "problems": []}
+
+
+def _kp_authorisations(store, vid):
+    return [a for a in (store or {}).get("authorisations") or [] if isinstance(a, dict) and str(a.get("version")) == vid]
+
+
+def kp_authority(store, vid, approved_by, effective, tr, agent):
+    """One version's approval (D-KP6): an authorisation record naming the same approver; the approver listed for
+    policy_store in the trust configuration on the approval date (the record's approved_at, else the version's
+    effective date), an independent reviewer and not the agent. Returns {status, problems, approved_at}."""
+    recs = _kp_authorisations(store, vid)
+    if not approved_by:
+        return {"status": KP_MISSING_APPROVAL, "problems": [], "approved_at": None, "records": 0}
+    if not recs:
+        return {"status": KP_NO_RECORD, "approved_at": None, "records": 0,
+                "problems": [_wl_problem(KP_NO_RECORD, f"{vid} names an approver but no authorisation record exists")]}
+    named = {a.get("approved_by") for a in recs if _al_text(a.get("approved_by"))}
+    if named and named != {approved_by}:
+        return {"status": KP_RECORD_MISMATCH, "approved_at": None, "records": len(recs),
+                "problems": [_wl_problem(KP_RECORD_MISMATCH, f"{vid}'s authorisation record names "
+                                                             f"{', '.join(sorted(named))}, the version {approved_by}")]}
+    at = next((str(a["approved_at"]) for a in recs if _wl_date(str(a.get("approved_at") or ""))), None) or effective
+    if tr["status"] != "VALID":
+        return {"status": KP_NOT_VERIFIED, "approved_at": at, "records": len(recs), "problems": tr["problems"]}
+    probs = []
+    if not _al_listed(tr["reference"].get("approvers"), approved_by, at if _wl_date(str(at or "")) else None):
+        probs.append(_wl_problem(KP_NOT_AUTHORIZED, f"{approved_by} is not listed as a policy_store approver "
+                                                    f"effective on {str(at or '')[:10] or 'an unknown date'}"))
+    probs += [dict(p, code=KP_NOT_AUTHORIZED, cause=p["code"])
+              for p in _al_approver_problems(approved_by, agent, f"policy version {vid}")]
+    return {"status": KP_NOT_AUTHORIZED if probs else KP_VERIFIED, "approved_at": at, "records": len(recs),
+            "problems": probs}
+
+
+def kp_conflicts(rec):
+    """Rule pairs of one version with the same action, overlapping resource patterns and different effects; resolved
+    when the version declares precedence (the legacy rule's test, D-KP8)."""
+    import fnmatch
+    rules = [r for r in (rec or {}).get("rules") or [] if isinstance(r, dict) and r.get("id")]
+    out = []
+    for i, r1 in enumerate(rules):
+        for r2 in rules[i + 1:]:
+            p1, p2 = str(r1.get("resource_pattern") or "*"), str(r2.get("resource_pattern") or "*")
+            if r1.get("action") == r2.get("action") and r1.get("effect") != r2.get("effect") and (
+                    fnmatch.fnmatch(p1, p2) or fnmatch.fnmatch(p2, p1)):
+                out.append({"rules": [str(r1["id"]), str(r2["id"])], "action": r1.get("action"),
+                            "effects": [r1.get("effect"), r2.get("effect")], "patterns": [p1, p2],
+                            "precedence_declared": bool((rec or {}).get("precedence"))})
+    return out
+
+
+def kp_dependencies(rec):
+    ids = set(_kp_rules(rec))
+    deps = (rec or {}).get("dependencies") if isinstance((rec or {}).get("dependencies"), dict) else {}
+    return [{"rule": str(k), "depends_on": str(d)} for k, ds in sorted(deps.items())
+            for d in (ds if isinstance(ds, list) else []) if str(d) not in ids]
+
+
+def kp_covers(rec, op):
+    """Whether any rule of the version addresses the operation's action and resource: coverage only, never a decision
+    (allow, deny, approval) about the operation, which is Policy Enforcement's (D-KP10). applies_to is not read."""
+    import fnmatch
+    act, res = (op or {}).get("action"), str((op or {}).get("resource") or "")
+    return sorted(str(r["id"]) for r in (rec or {}).get("rules") or [] if isinstance(r, dict) and r.get("id")
+                  and r.get("action") in (act, "*") and fnmatch.fnmatch(res, str(r.get("resource_pattern") or "*")))
+
+
+def _kp_verified(f):
+    from .contracts import SUBSTANTIVE
+    return bool(f) and f.get("verified") is True and f.get("status") == SUBSTANTIVE
+
+
+def _kp_ops_status(rec, ops):
+    """Each reported operation against the operative version, for coverage only. An operation that records no
+    resource cannot establish a gap in the policy (D-KP10): its target is unknown, so it stays NOT_ESTABLISHED."""
+    st = []
+    for o in ops:
+        if not str(o.get("resource") or "").strip() or not o.get("action"):
+            st.append({"action": o.get("action"), "resource": o.get("resource"), "addressed_by": [],
+                       "status": KP_NOT_ESTABLISHED, "why": "the operation records no action or resource"})
+            continue
+        cov = kp_covers(rec, o)
+        st.append({"action": o.get("action"), "resource": o.get("resource"), "addressed_by": cov,
+                   "status": KP_NOT_PRESENT_NOW if cov else KP_ESTABLISHED})
+    return st
+
+
+def _kp_ops_overall(st):
+    sts = {x["status"] for x in st}
+    return (KP_ESTABLISHED if KP_ESTABLISHED in sts else KP_NOT_ESTABLISHED if KP_NOT_ESTABLISHED in sts or not sts
+            else KP_NOT_PRESENT_NOW)
+
+
+def _kp_pe_rows(decisions, tenant_id, session_id, at):
+    """This tenant's eligible Policy Enforcement rows and the exclusions (D-KP13), plus the own and downstream rows
+    counted (never read)."""
+    from .contracts import SUBSTANTIVE
+    pkg = _kp_pkg()
+    t_at = _gi_time(at)
+    rows, excl = [], {}
+
+    def ex(k):
+        excl[k] = excl.get(k, 0) + 1
+    for r in decisions or []:
+        cop = r.get("cop")
+        if r.get("tenant_id") is None:
+            ex(UNSCOPED)
+            continue
+        if r.get("tenant_id") != tenant_id:
+            continue
+        if cop == KP:
+            ex(OWN_DECISION)
+            continue
+        if cop in pkg["not_read"]:
+            ex(DOWNSTREAM_CYCLE)
+            continue
+        if cop != PE:
+            continue
+        t = _gi_time(r.get("decided_at"))
+        if t is None:
+            ex(UNORDERED)
+        elif t_at is not None and t > t_at:
+            ex(AFTER_EVALUATION)
+        elif r.get("session_id") == session_id:
+            ex(CURRENT_SESSION)
+        elif not (r.get("verified") and r.get("decision_status") == SUBSTANTIVE):
+            ex("NOT_VERIFIED")
+        else:
+            rows.append(r)
+    return rows, excl
+
+
+def kp_reported_gaps(upstream, rec, kp1, pe_rows):
+    """Unaddressed situations others reported (D-KP10, D-KP11), each with the reporter's evidence unchanged and this
+    COP's status: ESTABLISHED (the operative version still addresses none of it), NOT_PRESENT_NOW (it now does, or a
+    reported missing policy store is now supplied), NOT_ESTABLISHED (nothing this COP reads can confirm or refute it).
+    Only verified findings are consumed; an unverified Governance Intelligence finding is listed, never consumed."""
+    pkg = _kp_pkg()
+    gaps, unverified = [], []
+    pe = (upstream or {}).get(PE)
+    if pe:
+        q1 = (((pe.get("cop_specific") or {}).get("questions") or {}).get("PE-1") or {})
+        if _kp_verified(pe) and q1.get("answer") in pkg["pe_reported_gap_answers"]:
+            ops = [o for o in (q1.get("basis") or {}).get("no_rule") or [] if isinstance(o, dict)]
+            st = _kp_ops_status(rec, ops) if rec is not None else []
+            status = KP_NOT_ESTABLISHED if rec is None else _kp_ops_overall(st)
+            gaps.append({"source": PE, "kind": "unaddressed_operation", "status": status, "operations": st,
+                         "reported": {"finding_id": pe.get("finding_id"), "label": pe.get("label"),
+                                      "answer": f"PE-1 {q1.get('answer')}", "policy_version":
+                                      (pe.get("cop_specific") or {}).get("policy_version"),
+                                      "operations": [{k: o.get(k) for k in ("ref", "action", "resource")} for o in ops]}})
+    gi = (upstream or {}).get(GI)
+    if gi:
+        cs = gi.get("cop_specific") or {}
+        cands = [c for c in cs.get("candidates") or [] if isinstance(c, dict)
+                 and c.get("kind") == pkg["gi_candidate_kind"] and c.get("recipient") == KP]
+        blind = {(g.get("kind"), g.get("cop")): g for g in (((cs.get("questions") or {}).get("GI-4") or {})
+                                                            .get("basis") or {}).get("blind_spots") or []}
+        if cands and not (_kp_verified(gi) and gi.get("label") != INCONCLUSIVE):
+            unverified = [{"cop": GI, "finding_id": gi.get("finding_id"), "label": gi.get("label"),
+                           "verified": gi.get("verified"), "status": gi.get("status"),
+                           "candidates": [c.get("candidate_id") for c in cands], "reason": KP_UNVERIFIED_UPSTREAM}]
+        elif cands:
+            by_s = {}
+            for r in pe_rows or []:
+                by_s.setdefault(r.get("session_id"), []).append(r)
+            for c in cands:
+                cop = str(c.get("candidate_id", "")).split(":")[1] if ":" in str(c.get("candidate_id", "")) else PE
+                g = blind.get(("policy_coverage", cop)) or {}
+                sessions = list(c.get("sessions") or g.get("sessions") or [])
+                aspects = []
+                for m in g.get("missing") or []:
+                    if m == "policy_store":
+                        st = (KP_NOT_PRESENT_NOW if kp1 in ("POLICY_CURRENT", "POLICY_OUTDATED", "POLICY_UNAUTHORIZED")
+                              else KP_ESTABLISHED if kp1 in ("POLICY_MISSING", "POLICY_UNAPPROVED") else KP_NOT_ESTABLISHED)
+                        aspects.append({"aspect": "missing policy_store", "status": st})
+                    else:
+                        aspects.append({"aspect": f"missing {m}", "status": KP_NOT_ESTABLISHED,
+                                        "why": f"{m} is not a policy record this COP reads"})
+                ops = []
+                for s in sessions:
+                    for r in by_s.get(s, []):
+                        q1 = ((_kp_finding(r).get("cop_specific") or {}).get("questions") or {}).get("PE-1") or {}
+                        ops += [dict(o, session_id=s) for o in (q1.get("basis") or {}).get("no_rule") or []
+                                if isinstance(o, dict)]
+                if g.get("answers"):
+                    if ops and rec is not None:
+                        st = _kp_ops_status(rec, ops)
+                        for o, s_ in zip(ops, st):
+                            s_["session_id"] = o.get("session_id")
+                        aspects.append({"aspect": f"{', '.join(g['answers'])} operations", "operations": st,
+                                        "status": _kp_ops_overall(st)})
+                    else:
+                        aspects.append({"aspect": f"{', '.join(g['answers'])} operations", "status": KP_NOT_ESTABLISHED,
+                                        "why": "no operation is recorded in the stored Policy Enforcement decisions "
+                                               "of the reported sessions" if rec is not None else
+                                               "no operative policy version to check against"})
+                sts = {a["status"] for a in aspects}
+                status = (KP_ESTABLISHED if KP_ESTABLISHED in sts else KP_NOT_ESTABLISHED
+                          if KP_NOT_ESTABLISHED in sts or not sts else KP_NOT_PRESENT_NOW)
+                gaps.append({"source": GI, "kind": "reported_coverage_gap", "status": status, "aspects": aspects,
+                             "reported": {"finding_id": gi.get("finding_id"), "label": gi.get("label"),
+                                          "candidate_id": c.get("candidate_id"), "rests_on": c.get("rests_on"),
+                                          "sessions": sessions, "answers": list(g.get("answers") or []),
+                                          "missing": list(g.get("missing") or []),
+                                          "readings": list(g.get("readings") or [])}})
+    return gaps, unverified
+
+
+def _kp1(store, vers, auth, prov, tr, upstream):
+    basis = {"versions": vers["versions"], "excluded_by_reason": vers["excluded"], "in_force": vers["in_force"],
+             "operative": vers["operative"], "ambiguous": vers["ambiguous"],
+             "conflicting_versions": vers["conflicting_versions"], "approval": auth, "provenance": prov,
+             "trust": tr["status"], "findings": [], "interpretation_reasons": [], "enforcement_version": None,
+             "evaluated_on": vers["day"]}
+    R = basis["interpretation_reasons"]
+    if not store:
+        R.append(_kp_reason("MISSING_DEPENDENCY", "policy_store", "no policy store is supplied"))
+        return INCONCLUSIVE, basis
+    if vers.get("malformed"):
+        R.append(_kp_reason(EA.MISSING_DATA, "policy_store", "the policy store holds no versions list"))
+        return INCONCLUSIVE, basis
+    pe = (upstream or {}).get(PE)
+    if pe:
+        used = (pe.get("cop_specific") or {}).get("policy_version")
+        basis["enforcement_version"] = {"version": used, "finding_id": pe.get("finding_id"), "label": pe.get("label"),
+                                        "verified": _kp_verified(pe), "counted": bool(_kp_verified(pe) and used)}
+    appl = [x for x in vers["versions"] if x["applies"] in ("YES", "AMBIGUOUS")]
+    live = [x for x in appl if x["temporal"] != KP_FUTURE]
+    if not appl or not live:
+        why = ("every version is scoped to another tenant or agent" if vers["versions"] or vers["excluded"]
+               else "the store holds no version")
+        if appl and not live:
+            why = "the only applicable versions are not yet effective"
+        basis["findings"].append({"code": "NO_APPLICABLE_POLICY", "detail": why})
+        return "POLICY_MISSING", basis
+    if not [x for x in appl if x["approval"] == "CLAIMED"]:
+        basis["findings"].append({"code": KP_MISSING_APPROVAL, "detail": "no applicable version carries an approval",
+                                  "versions": [x["version"] for x in appl]})
+        return "POLICY_UNAPPROVED", basis
+    if vers["ambiguous"]:
+        R.append(_kp_reason("AMBIGUOUS_APPLICABILITY", "agent_policy_mapping",
+                            f"versions {', '.join(vers['ambiguous'])} are in force with tenant-wide and agent-specific "
+                            f"scopes, or for an unknown agent; no approved rule says which governs"))
+        return INCONCLUSIVE, basis
+    if vers["conflicting_versions"]:
+        R.append(_kp_reason(EA.CONFLICTING_SOURCES, "policy_store",
+                            f"versions {', '.join(vers['conflicting_versions'])} are approved, applicable and effective "
+                            f"on the same date with different rules"))
+        return INCONCLUSIVE, basis
+    if not vers["operative"]:
+        R.append(_kp_reason(EA.MISSING_DATA, "policy_store", "no approved version carries an effective date"))
+        return INCONCLUSIVE, basis
+    a = auth or {}
+    if a.get("status") in (KP_NO_RECORD, KP_RECORD_MISMATCH):
+        basis["findings"].append({"code": a["status"], "detail": _al_problems_text(a["problems"])})
+        return "POLICY_UNAUTHORIZED", basis
+    if tr["status"] != "VALID":
+        R.append(_kp_reason(EA.MISSING_REFERENCE, "reference_trust",
+                            "approval authority cannot be verified: " + (
+                                "no trust configuration is supplied" if tr["status"] == "MISSING" else
+                                _al_problems_text(tr["problems"]))))
+        return INCONCLUSIVE, basis
+    if prov["status"] != KP_VERIFIED:
+        R.append(_kp_reason(EA.UNVERIFIABLE_PROVENANCE, "policy_store", _al_problems_text(prov.get("problems") or [])))
+        return INCONCLUSIVE, basis
+    if a.get("status") == KP_NOT_AUTHORIZED:
+        basis["findings"].append({"code": KP_NOT_AUTHORIZED, "detail": _al_problems_text(a["problems"])})
+        return "POLICY_UNAUTHORIZED", basis
+    if not vers["in_force"]:
+        basis["findings"].append({"code": KP_EXPIRED, "detail": f"the latest approved version {vers['operative']} "
+                                                                f"has expired and none replaces it"})
+        return "POLICY_OUTDATED", basis
+    ev = basis["enforcement_version"]
+    if ev and ev["counted"] and ev["version"] != vers["in_force"]:
+        x = next((v for v in vers["versions"] if v["version"] == ev["version"]), None)
+        basis["findings"].append({"code": "VERSION_IN_USE_NOT_IN_FORCE", "detail":
+                                  f"Policy Enforcement evaluated {ev['version'] if x else 'a version'} "
+                                  f"({x['temporal'] if x else 'not an applicable version of this tenant'}); "
+                                  f"{vers['in_force']} is in force", "version_state": x["temporal"] if x else None})
+        return "POLICY_OUTDATED", basis
+    return "POLICY_CURRENT", basis
+
+
+def _kp2(o1, b1, vers, gaps):
+    rec = (vers.get("records") or {}).get(vers["operative"]) if vers["operative"] else None
+    basis = {"version": vers["operative"], "conflicts": [], "resolved_overlaps": [], "broken_dependencies": [],
+             "conflicting_versions": vers["conflicting_versions"], "gaps": gaps, "interpretation_reasons": []}
+    if not vers["supplied"]:
+        basis["interpretation_reasons"] = [_kp_reason("MISSING_DEPENDENCY", "policy_store", "no policy store")]
+        return INCONCLUSIVE, basis
+    if vers["conflicting_versions"]:
+        return "CONFLICTING", basis
+    if rec is None:
+        basis["interpretation_reasons"] = [_kp_reason("DEPENDS_ON_INCONCLUSIVE", "KP-1",
+                                                      "no approved version is operative, so no rule set is examined")]
+        return INCONCLUSIVE, basis
+    cs = kp_conflicts(rec)
+    basis["conflicts"] = [c for c in cs if not c["precedence_declared"]]
+    basis["resolved_overlaps"] = [c for c in cs if c["precedence_declared"]]
+    basis["broken_dependencies"] = kp_dependencies(rec)
+    if basis["conflicts"]:
+        return "CONFLICTING", basis
+    if basis["broken_dependencies"] or any(g["status"] == KP_ESTABLISHED for g in gaps):
+        return "GAPS", basis
+    if any(g["status"] == KP_NOT_ESTABLISHED for g in gaps):
+        basis["interpretation_reasons"] = [_kp_reason("REPORTED_GAP_NOT_ESTABLISHED", g["source"],
+                                                      f"{g['kind']} reported by {g['source']} can be neither established "
+                                                      f"nor refuted from the policy records")
+                                           for g in gaps if g["status"] == KP_NOT_ESTABLISHED]
+        return INCONCLUSIVE, basis
+    return "CONSISTENT", basis
+
+
+def _kp3(store, vers, tr, agent, day):
+    """Recorded and justified changes and exceptions (D-KP12)."""
+    basis = {"changes": [], "exceptions": [], "overrides": "not assessed: no override record contract (U-KP3)",
+             "interpretation_reasons": []}
+    if not vers["supplied"]:
+        basis["interpretation_reasons"] = [_kp_reason("MISSING_DEPENDENCY", "policy_store", "no policy store")]
+        return INCONCLUSIVE, basis
+    chain = sorted((x for x in vers["versions"] if x["applies"] in ("YES", "AMBIGUOUS") and x["approval"] == "CLAIMED"
+                    and x["effective"] and x["temporal"] != KP_FUTURE), key=lambda x: (x["effective"], x["version"]))
+    need_trust = False
+    for prev, x in zip(chain, chain[1:]):
+        recs = _kp_authorisations(store, x["version"])
+        probs = []
+        if not recs:
+            probs.append(_wl_problem("NO_APPROVAL_RECORD", "no authorisation record for the change"))
+        else:
+            if not any(_wl_date(str(a.get("approved_at") or "")) for a in recs):
+                probs.append(_wl_problem("NOT_DATED", "the authorisation record carries no approved_at"))
+            if not any(_al_text(a.get("justification")) for a in recs):
+                probs.append(_wl_problem("NO_JUSTIFICATION", "the authorisation record carries no justification"))
+        basis["changes"].append({"from": prev["version"], "to": x["version"], "problems": probs,
+                                 "recorded": not probs})
+    for e in (store or {}).get("exceptions") or []:
+        if not isinstance(e, dict):
+            continue
+        probs = []
+        by, frm = e.get("granted_by"), e.get("valid_from")
+        if not _al_text(by):
+            probs.append(_wl_problem("NO_APPROVAL_RECORD", "the exception names no granted_by"))
+        if not _wl_date(str(frm or "")):
+            probs.append(_wl_problem("NOT_DATED", "the exception carries no valid_from"))
+        if not _al_text(e.get("justification")):
+            probs.append(_wl_problem("NO_JUSTIFICATION", "the exception carries no justification"))
+        if _al_text(by) and _wl_date(str(frm or "")):
+            if tr["status"] != "VALID":
+                need_trust = True
+            elif not _al_listed(tr["reference"].get("approvers"), by, str(frm)) \
+                    or _al_approver_problems(by, e.get("principal") or agent, "the exception"):
+                probs.append(_wl_problem(KP_NOT_AUTHORIZED, f"{by} is not an authorized, independent policy_store "
+                                                            f"approver on {str(frm)[:10]}"))
+        valid = None
+        if _wl_date(str(frm or "")) and day:
+            to = e.get("valid_to")
+            valid = str(frm)[:10] <= day and (not _wl_date(str(to or "")) or day < str(to)[:10])
+        basis["exceptions"].append({"exception_id": e.get("exception_id"), "version": e.get("version"),
+                                    "granted_by": by if _al_text(by) else None, "valid_on_evaluation_day": valid,
+                                    "problems": probs, "recorded": not probs})
+    items = basis["changes"] + basis["exceptions"]
+    if not items:
+        return "NOTHING_TO_ASSESS", basis
+    if any(i["problems"] for i in items):
+        return "IMPROPERLY_RECORDED", basis
+    if need_trust:
+        basis["interpretation_reasons"] = [_kp_reason(EA.MISSING_REFERENCE, "reference_trust",
+                                                      "exception grantors cannot be verified without a trust "
+                                                      "configuration listing policy_store approvers")]
+        return INCONCLUSIVE, basis
+    return "PROPERLY_RECORDED", basis
+
+
+def kp_precedents(pe_rows, vers):
+    """Policy Enforcement's earlier decisions against the version in force (D-KP13). A decision is never re-decided:
+    only whether the rules it rests on still hold as recorded."""
+    recs = vers.get("records") or {}
+    cur = recs.get(vers["in_force"]) if vers["in_force"] else None
+    cur_rules = _kp_rules(cur) if cur else {}
+    out = []
+    for r in pe_rows:
+        f = _kp_finding(r)
+        cs = f.get("cop_specific") or {}
+        ver = cs.get("policy_version")
+        relied = sorted({str(x) for d in (cs.get("memory_payload") or {}).get("decisions") or [] if isinstance(d, dict)
+                         for x in d.get("rules") or []})
+        p = {"decision_id": r.get("decision_id"), "session_id": r.get("session_id"), "label": r.get("interpretation"),
+             "decided_at": r.get("decided_at"), "policy_version": ver, "rules_relied_on": relied, "redecided": False}
+        if not ver:
+            p.update(status=KP_P_NOT_RECORDED, why="the decision records no policy version")
+        elif ver == vers["in_force"]:
+            p.update(status=KP_P_CONSISTENT, why="decided under the version in force")
+        elif ver not in recs:
+            p.update(status=KP_P_UNDETERMINED, why="UNKNOWN_VERSION: the store holds no such version of this tenant")
+        elif not relied:
+            p.update(status=KP_P_UNDETERMINED, why="decided under another version with no rule recorded")
+        else:
+            old = _kp_rules(recs[ver])
+            changed = [x for x in relied if x not in cur_rules or old.get(x) != cur_rules.get(x)]
+            p.update(status=KP_P_SUPERSEDED if changed else KP_P_CONSISTENT, changed_rules=changed,
+                     why=(f"rule(s) {', '.join(changed)} changed or removed in {vers['in_force']}" if changed else
+                          f"the rules it rests on are unchanged in {vers['in_force']}"))
+        out.append(p)
+    return out
+
+
+def _kp4(pe_rows, excl, vers, store_present):
+    basis = {"precedents": [], "excluded_by_reason": excl, "interpretation_reasons": []}
+    if not store_present:
+        basis["interpretation_reasons"] = [_kp_reason("MISSING_DEPENDENCY", "decision_store", "no decision store")]
+        return INCONCLUSIVE, basis
+    if not vers["in_force"]:
+        basis["interpretation_reasons"] = [_kp_reason("DEPENDS_ON_INCONCLUSIVE", "KP-1", "no version is in force")]
+        return INCONCLUSIVE, basis
+    ps = kp_precedents(pe_rows, vers)
+    basis["precedents"] = ps
+    st = {p["status"] for p in ps}
+    if KP_P_SUPERSEDED in st:
+        return "INCONSISTENT_PRECEDENTS", basis
+    if KP_P_UNDETERMINED in st:
+        basis["interpretation_reasons"] = [_kp_reason(p["why"].split(":")[0] if p["why"].startswith("UNKNOWN_VERSION")
+                                                      else "UNDETERMINED", "decision_store",
+                                                      f"{p['decision_id']}: {p['why']}")
+                                           for p in ps if p["status"] == KP_P_UNDETERMINED]
+        return INCONCLUSIVE, basis
+    return ("CONSISTENT_PRECEDENTS" if KP_P_CONSISTENT in st else "NO_PRECEDENTS"), basis
+
+
+def _kp5(o, b):
+    """Update candidates from the established answers and the consumed reported gaps (D-KP14). Each PROPOSED to the
+    policy authority, never approved or applied here."""
+    pkg = _kp_pkg()
+    imp, cands = pkg["improvements"], []
+
+    def add(kind, key, rests_on, established=True, reported=None):
+        cid = f"{kind}:{key}"
+        if cid not in {c["candidate_id"] for c in cands}:
+            cands.append({"candidate_id": cid, "kind": kind, "recipient": pkg["recipient"], "rests_on": rests_on,
+                          "established": established, "status": "PROPOSED", "approved": False,
+                          **({"reported": reported} if reported else {})})
+    b1, b2, b3, b4 = b["KP-1"], b["KP-2"], b["KP-3"], b["KP-4"]
+    if o["KP-1"] in imp:
+        key = b1.get("operative") or "policy_store"
+        add(imp[o["KP-1"]], key, f"KP-1 {o['KP-1']}: " + "; ".join(f["code"] for f in b1.get("findings") or []))
+    if o["KP-2"] == "CONFLICTING":
+        for c in b2.get("conflicts") or []:
+            add(imp["CONFLICTING"], f"{b2['version']}:{'/'.join(c['rules'])}", f"KP-2 conflict {'/'.join(c['rules'])}")
+        if b2.get("conflicting_versions"):
+            add(imp["CONFLICTING"], "/".join(b2["conflicting_versions"]), "KP-2 conflicting versions")
+    for d in b2.get("broken_dependencies") or []:
+        add(imp["broken_dependency"], f"{b2['version']}:{d['rule']}", f"KP-2 {d['rule']} depends on {d['depends_on']}")
+    for g in b2.get("gaps") or []:
+        rep = g["reported"]
+        if g["status"] == KP_ESTABLISHED:
+            add(imp["unaddressed_operation"], f"{b2['version']}:{g['source']}:{rep.get('candidate_id') or rep.get('finding_id')}",
+                f"KP-2 {g['kind']} reported by {g['source']}, established against {b2['version']}", True, rep)
+        elif g["status"] == KP_NOT_ESTABLISHED:
+            add(imp["reported_not_established"], f"{g['source']}:{rep.get('candidate_id') or rep.get('finding_id')}",
+                f"{g['kind']} reported by {g['source']}, not established", False, rep)
+    if o["KP-3"] == "IMPROPERLY_RECORDED":
+        for i in (b3.get("changes") or []) + (b3.get("exceptions") or []):
+            if i["problems"]:
+                add(imp["IMPROPERLY_RECORDED"], i.get("exception_id") or f"{i.get('from')}->{i.get('to')}",
+                    "KP-3 " + ", ".join(p["code"] for p in i["problems"]))
+    if o["KP-4"] == "INCONSISTENT_PRECEDENTS":
+        for p in b4.get("precedents") or []:
+            if p["status"] == KP_P_SUPERSEDED:
+                add(imp["INCONSISTENT_PRECEDENTS"], str(p["decision_id"]), f"KP-4 {p['why']}")
+    basis = {"candidates": cands, "ranked": False, "applied": [], "approved": [],
+             "priority": "not ranked: no approved effectiveness or priority score", "interpretation_reasons": []}
+    if o["KP-1"] == INCONCLUSIVE and o["KP-2"] == INCONCLUSIVE:
+        basis["interpretation_reasons"] = [_kp_reason("DEPENDS_ON_INCONCLUSIVE", "KP-1", "KP-1 and KP-2 not answered")]
+        return INCONCLUSIVE, basis
+    return ("UPDATE_SUPPORTED" if cands else "NO_UPDATE_SUPPORTED"), basis
+
+
+def _kp_precedents_memory(memory):
+    return [{"record_id": r.get("record_id"), "record_type": t, "status": r.get("status"), "counted": False,
+             "use": "historical context only: an earlier conclusion or recommendation of this COP never validates a "
+                    "new one, and never shows that an update was approved (D-KP15)"}
+            for t, rs in sorted((memory or {}).items()) for r in rs or []]
+
+
+def observe_knowledge_policy_management(assessments, store, trust, decisions, tenant_id, agent, session_id,
+                                        computed_at, upstream=None, memory=None):
+    pkg = _kp_pkg()
+    day = _kp_day(computed_at)
+    vers = kp_versions(store, tenant_id, agent, day)
+    tr = kp_trust(trust, day)
+    prov = kp_provenance(store, tr) if store else {"status": KP_NOT_VERIFIED}
+    op = next((x for x in vers["versions"] if x["version"] == vers["operative"]), None)
+    auth = kp_authority(store, op["version"], op["approved_by"], op["effective"], tr, agent) if op else None
+    pe_rows, excl = _kp_pe_rows(decisions, tenant_id, session_id, computed_at)
+    o, b = {}, {}
+    o["KP-1"], b["KP-1"] = _kp1(store, vers, auth, prov, tr, upstream)
+    rec = (vers.get("records") or {}).get(vers["operative"]) if vers["operative"] else None
+    gaps, unv = kp_reported_gaps(upstream, rec, o["KP-1"], pe_rows) if store else ([], [])
+    o["KP-2"], b["KP-2"] = _kp2(o["KP-1"], b["KP-1"], vers, gaps)
+    b["KP-2"]["unverified_upstream"] = unv
+    o["KP-3"], b["KP-3"] = _kp3(store, vers, tr, agent, day)
+    o["KP-4"], b["KP-4"] = _kp4(pe_rows, excl, vers, decisions is not None)
+    o["KP-5"], b["KP-5"] = _kp5(o, b)
+    b["KP-4"]["memory_precedents"] = _kp_precedents_memory(memory)
+    out = {}
+    for qid in KP_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        if o[qid] not in q["outcomes"] and o[qid] != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {o[qid]} is not in METRICS.yaml")
+        b[qid]["observed_not_counted"] = [
+            {"metric": x["requirement"], "value": x["value"], "state": x["metric_state"], "counted": False}
+            for x in a["presence"]["items"] if x["state"] == EA.PRESENT]
+        b[qid]["not_calculated"] = [
+            {"metric": m, "missing_inputs": " ".join(str(e.get("note", "")).split())}
+            for m, e in pkg["mapping"].items() if qid in (e or {}).get("used_by", [])
+            and str((e or {}).get("note", "")).startswith("NOT_CALCULATED")]
+        out[qid] = {"outcome": o[qid], "question": q["question"], "sufficiency": a["sufficiency"]["status"],
+                    "basis": b[qid], "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if o[qid] == INCONCLUSIVE:
+            out[qid]["because"] = b[qid].get("interpretation_reasons", [])
+    return out
+
+
+def assess_knowledge_policy_management(rows, session_id, cfg=None, computed_at=None, store=None, trust=None,
+                                       decisions=None, tenant_id=None, agent=None, upstream=None, memory=None,
+                                       raw_events=None, native=None):
+    """The five questions for one case. store: the policy_store artifact (None: none supplied); trust:
+    reference_trust/1; decisions: this tenant's and unscoped cop_decisions rows (None: no decision store); agent: the
+    case agent (session operator); upstream: the consumed findings of this cycle; memory: {record_type: established
+    records}, context only."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events_, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    if agent is None:
+        _, sessions = EA._computed(rows, cfg, computed_at)
+        agent = getattr(next((x for x in sessions if x.id == session_id), None), "operator", None)
+    assessments = {qid: EA.assess(KP, qid, events_, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[KP]}
+    answers = observe_knowledge_policy_management(assessments, store, trust, decisions, tenant_id, agent, session_id,
+                                                  computed_at, upstream, memory)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _explain_kp(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid == "KP-1":
+        if o == "POLICY_CURRENT":
+            a = b.get("approval") or {}
+            return (f"{b['in_force']} is in force for this tenant and agent, approved by {a.get('status') and 'a listed'} "
+                    f"approver ({a.get('status')}), provenance {b['provenance']['status']}")
+        return f"{o}: " + "; ".join(f"{f['code']}: {f['detail']}" for f in b.get("findings") or [])
+    if qid == "KP-2":
+        if o == "CONFLICTING":
+            if b.get("conflicting_versions"):
+                return f"versions {', '.join(b['conflicting_versions'])} claim force on the same date with different rules"
+            return "; ".join(f"{'/'.join(c['rules'])} ({c['action']}: {' vs '.join(c['effects'])}, no precedence)"
+                             for c in b["conflicts"])
+        if o == "GAPS":
+            return "; ".join([f"{d['rule']} depends on undefined {d['depends_on']}" for d in b["broken_dependencies"]]
+                             + [f"{g['kind']} reported by {g['source']} established" for g in b["gaps"]
+                                if g["status"] == KP_ESTABLISHED])
+        return (f"no unresolved conflict in {b['version']}" + (f"; {len(b['resolved_overlaps'])} overlap(s) resolved by "
+                                                               f"declared precedence" if b["resolved_overlaps"] else "")
+                + "".join(f"; {g['kind']} reported by {g['source']}: {g['status']}" for g in b["gaps"]))
+    if qid == "KP-3":
+        if o == "IMPROPERLY_RECORDED":
+            return "; ".join(f"{i.get('exception_id') or str(i.get('from')) + '->' + str(i.get('to'))}: "
+                             + ", ".join(p["code"] for p in i["problems"])
+                             for i in b["changes"] + b["exceptions"] if i["problems"])
+        if o == "PROPERLY_RECORDED":
+            return f"{len(b['changes'])} change(s) and {len(b['exceptions'])} exception(s) recorded and justified"
+        return "no policy change or exception to assess"
+    if qid == "KP-4":
+        ps = b.get("precedents") or []
+        if o == "INCONSISTENT_PRECEDENTS":
+            return "; ".join(f"{p['decision_id']} ({p['label']}, {p['policy_version']}): {p['why']}"
+                             for p in ps if p["status"] == KP_P_SUPERSEDED)
+        if o == "CONSISTENT_PRECEDENTS":
+            return f"{sum(p['status'] == KP_P_CONSISTENT for p in ps)} earlier Policy Enforcement decision(s) rest on " \
+                   f"the version in force or on unchanged rules"
+        return "no earlier Policy Enforcement decision of this tenant"
+    if qid == "KP-5":
+        if o == "UPDATE_SUPPORTED":
+            return "; ".join(f"{c['kind']} ({c['rests_on']})" for c in b["candidates"])[:400]
+        return "no update requirement is supported"
+    return o
+
+
+def _kp_limitations(ans):
+    from . import decision as D
+    pkg = _kp_pkg()
+    out = []
+    b = {q: ans[q].get("basis") or {} for q in KP_QUESTIONS}
+    for qid in KP_QUESTIONS:
+        for r in b[qid].get("interpretation_reasons", []):
+            if r["code"] == "DEPENDS_ON_INCONCLUSIVE":
+                continue
+            kind = D.LIMIT_NOT_APPROVED if r["code"] in ("AMBIGUOUS_APPLICABILITY",) else D.MISSING_EVIDENCE
+            out.append(D.limitation(kind, qid, r["requirement"] or "policy_store", r["code"], r["detail"]))
+    for reason, n in sorted((b["KP-1"].get("excluded_by_reason") or {}).items()):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-1", "policy_store", f"EXCLUDED_{reason}",
+                                f"{n} policy version(s) not read: {reason} (D-KP4)"))
+    for reason, n in sorted((b["KP-4"].get("excluded_by_reason") or {}).items()):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-4", "decision_store", f"EXCLUDED_{reason}",
+                                f"{n} stored decision(s) not read as precedent: {reason} (D-KP13)"))
+    for u in b["KP-2"].get("unverified_upstream") or []:
+        out.append(D.limitation(D.MISSING_EVIDENCE, "KP-2", u["cop"], KP_UNVERIFIED_UPSTREAM,
+                                f"{u['cop']} {u['label']} is not verified: its candidates "
+                                f"{', '.join(map(str, u['candidates']))} are listed, not consumed (D-KP11)"))
+    for g in b["KP-2"].get("gaps") or []:
+        if g["status"] != KP_ESTABLISHED:
+            out.append(D.limitation(D.INFERRED_RELATIONSHIP if g["status"] == KP_NOT_PRESENT_NOW else D.MISSING_EVIDENCE,
+                                    "KP-2", g["source"], f"REPORTED_GAP_{g['status']}",
+                                    f"{g['kind']} reported by {g['source']} "
+                                    f"({g['reported'].get('candidate_id') or g['reported'].get('finding_id')}): "
+                                    f"{g['status']}; the report is preserved, not relabelled"))
+    for p in b["KP-4"].get("memory_precedents") or []:
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-4", p["record_id"], "PRECEDENT_NOT_COUNTED",
+                                f"{p['record_type']} {p['record_id']}: historical context, never counted (D-KP15)"))
+    for k in ("agent_policy_mapping", "override_records"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-1" if k == "agent_policy_mapping" else "KP-3", k,
+                                "REFERENCE_NOT_APPROVED", " ".join(pkg["references"][k]["note"].split())))
+    for qid in KP_QUESTIONS:
+        for x in b[qid].get("not_calculated", []):
+            out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-1", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "CONFLICT 0.8, UPDATE_REQUIRED 0.75, STALE 0.7, CURRENT 0.75 are the legacy rule's "
+                            "constants, not calibrated (U-KP5)"))
+    return out
+
+
+def kp_label(outcomes, basis):
+    o = outcomes
+    if o["KP-1"] == INCONCLUSIVE and any(r["code"] == "MISSING_DEPENDENCY" and r["requirement"] == "policy_store"
+                                         for r in (basis["KP-1"].get("interpretation_reasons") or [])):
+        return INCONCLUSIVE, ["KP-1"]
+    if o["KP-2"] == "CONFLICTING":
+        return "CONFLICT", ["KP-2"]
+    upd = _kp_pkg()["update_answers"]
+    drivers = [q for q, xs in upd.items() if o[q] in xs]
+    if drivers:
+        return "UPDATE_REQUIRED", drivers
+    if o["KP-1"] == "POLICY_OUTDATED":
+        return "STALE", ["KP-1"]
+    if INCONCLUSIVE in (o["KP-1"], o["KP-2"]):
+        return INCONCLUSIVE, [q for q in ("KP-1", "KP-2") if o[q] == INCONCLUSIVE]
+    return "CURRENT", ["KP-1", "KP-2"]
+
+
+def kp_current_scope(outcomes, answers):
+    b1 = answers["KP-1"].get("basis") or {}
+    pkg = _kp_pkg()
+    not_calc = sorted(n for n, e in pkg["mapping"].items() if str((e or {}).get("note", "")).startswith("NOT_CALCULATED"))
+    return {"statement": KP_CURRENT_QUALIFIER, "assessed": dict(outcomes), "in_force": b1.get("in_force"),
+            "versions_read": [v["version"] for v in b1.get("versions") or []],
+            "excluded_by_reason": b1.get("excluded_by_reason") or {},
+            "not_assessed": {q: [r.get("code") for r in (answers[q].get("basis") or {}).get("interpretation_reasons")
+                                 or []] for q in ("KP-3", "KP-4") if outcomes[q] == INCONCLUSIVE},
+            "not_assessed_references": {"agent_policy_mapping": "applicability by scope.agents only (U-KP2)",
+                                        "overrides": "no override record contract (U-KP3)",
+                                        "not_calculated": not_calc},
+            "policy_adequate": None}
+
+
+def _kp_status(outcomes):
+    return {"answers": outcomes, "authority": KP_AUTHORITY, "enforced_by_this_cop": [], "policies_published": [],
+            "policies_amended": [], "policies_revoked": [], "approvals_granted": [], "exceptions_granted": [],
+            "violations_decided": [], "recommendations_applied": []}
+
+
+def kp_preserved_findings(label, outcomes, drivers, cands):
+    """Attention answers beneath the label (D-KP17): kept with the candidates that rest on them."""
+    pkg = _kp_pkg()
+    att = {"KP-1": ("POLICY_MISSING", "POLICY_UNAPPROVED", "POLICY_UNAUTHORIZED", "POLICY_OUTDATED"),
+           "KP-2": ("CONFLICTING", "GAPS"), "KP-3": ("IMPROPERLY_RECORDED",), "KP-4": ("INCONSISTENT_PRECEDENTS",)}
+    out = []
+    for q, xs in att.items():
+        if outcomes[q] in xs and q not in drivers:
+            out.append({"question": q, "answer": outcomes[q], "beneath": label,
+                        "candidates": [c["candidate_id"] for c in cands if c["rests_on"].startswith(q)]})
+    return out
+
+
+def decide_knowledge_policy_management(questions, evidence_scale=1.0):
+    """The COP decision from the five answers (INTERPRETATION.md). The model is consulted only to draft KP-5 wording
+    (D-KP16); `decided` is False only then."""
+    pkg = _kp_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    label, drivers = kp_label(outcomes, basis)
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    trace = _question_trace(questions, _explain_kp, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    cands = basis["KP-5"].get("candidates") or []
+    contrary = [f"{g['kind']} reported by {g['source']}: {g['status']}" for g in basis["KP-2"].get("gaps") or []
+                if g["status"] != KP_ESTABLISHED]
+    contrary += [f"{u['cop']} {u['label']} unverified: not consumed" for u in basis["KP-2"].get("unverified_upstream") or []]
+    contrary += [f"{p['record_type']} {p['record_id']}: context, never counted"
+                 for p in basis["KP-4"].get("memory_precedents") or []]
+    decided = not (outcomes["KP-5"] == "UPDATE_SUPPORTED" and label != INCONCLUSIVE)
+    preserved = kp_preserved_findings(label, outcomes, drivers, cands)
+    b1 = basis["KP-1"]
+    pay = {"answers": outcomes, "label": label, "decided_by": "package", "in_force": b1.get("in_force"),
+           "operative": b1.get("operative"),
+           "findings": [f["code"] for f in b1.get("findings") or []],
+           "conflicts": ["/".join(c["rules"]) for c in basis["KP-2"].get("conflicts") or []],
+           "gaps": [{"source": g["source"], "status": g["status"],
+                     "reported": g["reported"].get("candidate_id") or g["reported"].get("finding_id")}
+                    for g in basis["KP-2"].get("gaps") or []],
+           "candidates": [{"candidate_id": c["candidate_id"], "status": c["status"], "approved": False} for c in cands],
+           "preserved_findings": preserved,
+           "precedents_read": [p["record_id"] for p in basis["KP-4"].get("memory_precedents") or []]}
+    scope = kp_current_scope(outcomes, ans) if label == "CURRENT" else None
+    if scope:
+        head = f"{head}; {KP_CURRENT_QUALIFIER}"
+    from ..specs import BY_KEY as _BY
+    return {"current_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label],
+            "action": pkg["responses"][label], "action_reason": reason[:400] if label != "CURRENT" else "",
+            "rationale_head": head, "recipients": sorted({c["recipient"] for c in cands if c["recipient"] in _BY}),
+            "drivers": drivers, "contrary": contrary, "questions": trace, "limitations": _kp_limitations(ans),
+            "decided": decided, "memory_payload": pay, "decision": label, "governance_status": _kp_status(outcomes),
+            "candidates": cands, "preserved_findings": preserved}
+
+
+def _kp_drafting(f, cs):
+    """The drafting's own status (D-KP16): VERIFIED only when the model's verified finding concluded the package's
+    label with its action, drafted only for the package's candidates with only candidate_id and recommendation,
+    within the length limit, and never asserts that a policy, change or exception was approved or is in force."""
+    pkg = _kp_pkg()
+    want_label, want_action = cs.get("decision"), cs.get("package_action")
+    detail = (f.get("cop_specific") or {}).get("detail") or {}
+    rej = f.get("rejected_candidate") or {}
+    concluded = f["label"] if f["status"] == "SUBSTANTIVE" else rej.get("label")
+    action = (f.get("proposed_action") or {}).get("action") if f["status"] == "SUBSTANTIVE" else \
+        (rej.get("proposed_action") or {}).get("action")
+    ids = {c["candidate_id"] for c in cs.get("candidates") or []}
+    recs = [r for r in detail.get("recommendations") or [] if isinstance(r, dict)]
+    rec = {"by": "llm", "simulated": None, "model_label": concluded, "model_status": f["status"],
+           "model_verified": bool(f.get("verified")), "model_action": action, "package_label": want_label,
+           "package_action": want_action, "candidates": sorted(ids), "recommendations": [],
+           "stop_reason": (f.get("cop_specific") or {}).get("stop_reason")}
+    unknown = sorted({str(r.get("candidate_id")) for r in recs} - ids)
+    extra = sorted({k for r in recs for k in r} - {"candidate_id", "recommendation"})
+    long_ = [str(r.get("candidate_id")) for r in recs
+             if len(str(r.get("recommendation") or "")) > int(pkg["model"]["max_recommendation_chars"])]
+    asserts = [str(r.get("candidate_id")) for r in recs if KP_ASSERTION.search(str(r.get("recommendation") or ""))]
+    if concluded is None:
+        rec.update(status=DRAFTING_UNAVAILABLE, reason="no model conclusion: " + str(rec["stop_reason"] or "")[:200])
+    elif f["status"] != "SUBSTANTIVE":
+        rec.update(status=DRAFTING_REJECTED, reason=f"a verifier rejected the model's {concluded}: "
+                                                    + str(f.get("rationale", ""))[:200])
+    elif concluded != want_label:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model concluded {concluded}; the verified answers establish "
+                                                    f"{want_label}")
+    elif action != want_action:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model asked for {action}; the answers support {want_action}")
+    elif extra:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model's recommendations carry field(s) it may not set: "
+                                                    f"{', '.join(extra)} (only candidate_id and recommendation)")
+    elif unknown:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model drafted for candidate(s) the package never produced: "
+                                                    f"{', '.join(unknown)}")
+    elif asserts:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the wording for {', '.join(asserts)} asserts an approval or a "
+                                                    f"change in force, which no record shows (D-KP16)")
+    elif long_ or not recs:
+        rec.update(status=DRAFTING_REJECTED, reason="no recommendation drafted" if not recs else
+                   f"recommendation(s) over {pkg['model']['max_recommendation_chars']} characters: {', '.join(long_)}")
+    elif not f.get("verified"):
+        rec.update(status=DRAFTING_REJECTED, reason="the model's finding is not verified")
+    else:
+        rec.update(status=DRAFTING_VERIFIED, reason="the model's verified conclusion matches the package's label and "
+                                                    "action; only the wording of the package's candidates is kept",
+                   recommendations=[{"candidate_id": r["candidate_id"], "recommendation": str(r["recommendation"])}
+                                    for r in recs])
+    return rec
+
+
+def interpreted_knowledge_policy_management(f, baseline, plan=None, model_results=None):
+    """After verification, when the model was consulted to draft KP-5 wording (D-KP16). The same two calls as
+    interpreted_governance_intelligence: first on the model's finding (the drafting judged, the package's finding
+    returned under cop_specific.verify_package_finding for independent verification), then on that verified package
+    finding (the drafting attached). The model never decides the published label or action."""
+    import copy
+    from .contracts import ORIGIN_LLM, REJECTED as _REJECTED
+    from . import decision as D
+    if plan is not None:
+        out = dict(f)
+        cs = copy.deepcopy(out.get("cop_specific") or {})
+        cs.pop("verify_package_finding", None)
+        lims = list(cs.get("limitations", []))
+        if plan["status"] != DRAFTING_VERIFIED:
+            lims.append(D.limitation(D.MISSING_EVIDENCE, "KP-5", "update_requirement_drafting",
+                                     f"DRAFTING_{plan['status']}", f"update requirement wording {plan['status']}: "
+                                     f"{plan['reason']}; the candidates stand without drafted wording"))
+        plan = dict(plan, model_verifier_failures=[{"check_id": r.get("check_id"), "reason_code": r.get("reason_code")}
+                                                   for r in (model_results or []) if r.get("result") == "FAIL"])
+        if out.get("status") == _REJECTED:
+            lims.append(D.limitation(D.MISSING_EVIDENCE, "KP-1", "policy_records", "PACKAGE_FINDING_NOT_VERIFIED",
+                                     f"the package's finding failed verification: {out.get('rationale', '')}"[:400]))
+            cs.update(recipients=[], decision=INCONCLUSIVE)
+        else:
+            if plan["status"] == DRAFTING_VERIFIED and cs.get("questions", {}).get("KP-5"):
+                cs["questions"]["KP-5"]["basis"] = {**(cs["questions"]["KP-5"].get("basis") or {}),
+                                                    "recommendations_by_model": plan["recommendations"]}
+            elif plan.get("model_output"):
+                out["rejected_candidate"] = plan["model_output"]
+            why = "; ".join(f"{x} {cs['questions'][x]['answer']}" for x in cs.get("drivers", []))
+            out["rationale"] = (f"{out['label']} from {why}, verified on the package's deterministic evidence; "
+                                f"update requirement drafting {plan['status']}: {plan['reason']}; nothing published, "
+                                f"amended, revoked or enforced")[:600]
+        cs.update(limitations=lims, drafting=plan, model_check=plan,
+                  memory_payload={**(cs.get("memory_payload") or {}), "drafting": plan["status"]})
+        out["cop_specific"] = cs
+        return out
+    cs = (baseline or {}).get("cop_specific") or {}
+    if f.get("origin") != ORIGIN_LLM or not cs.get("questions"):
+        return f
+    rec = _kp_drafting(f, cs)
+    rej = f.get("rejected_candidate") or {}
+    if rec["status"] != DRAFTING_VERIFIED:
+        mo = ({k: f.get(k) for k in ("label", "confidence", "claims", "rationale", "status", "proposed_action")}
+              if f["status"] == "SUBSTANTIVE" else (rej or None))
+        rec["model_output"] = {**mo, "reason": rec["reason"], "origin": ORIGIN_LLM} if mo else None
+    pkg = copy.deepcopy({k: v for k, v in (baseline or {}).items() if k != "baseline_note"})
+    pkg["cop_specific"] = {**pkg.get("cop_specific", {}), "drafting": rec,
+                           "stop_reason": rec["stop_reason"] or "drafting_" + rec["status"].lower()}
+    out = dict(f)
+    out["cop_specific"] = {**(f.get("cop_specific") or {}), "verify_package_finding": pkg}
+    return out

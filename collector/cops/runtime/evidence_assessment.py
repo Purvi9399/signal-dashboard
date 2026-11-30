@@ -66,7 +66,7 @@ PACKAGED = ("runtime_monitoring", "interaction_discovery", "audit_traceability",
             "anomaly_detection", "resource_management", "classification_tagging", "risk_mitigation",
             "incident_response", "recovery_resilience", "behavior_analytics", "context_memory",
             "workflow_orchestration", "workload_optimization", "agent_lifecycle_management",
-            "governance_intelligence")
+            "governance_intelligence", "knowledge_policy_management")
 
 
 def load_package(cop):

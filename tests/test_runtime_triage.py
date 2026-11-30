@@ -308,24 +308,24 @@ def test_s08_high_impact_action_needs_a_human_however_strong_the_evidence():
 
 
 def test_s09_an_action_proposed_on_pass_is_suppressed_but_still_audited():
-    # Knowledge & Policy Management carries this: Anomaly Detection no longer reaches a model PASS reading
-    # (the package decides a quiet session without the model, D-AD1; a model NORMAL over a deviation is
-    # rejected, U-AD2)
+    # Governance Architecture carries this: Anomaly Detection no longer reaches a model PASS reading (the package
+    # decides a quiet session without the model, D-AD1; a model NORMAL over a deviation is rejected, U-AD2), and
+    # Knowledge & Policy Management, its carrier until COP 17, now decides CURRENT without the model (D-KP16)
     from cops.runtime import live_eval as L
     from cops.runtime.graph import run_case
-    b = next(c for c in L.CASES if c["id"] == "knowledge_policy_management:normal")["build"]("kpmpass")
-    steps = FX.generic_careful("knowledge_policy_management")
+    b = next(c for c in L.CASES if c["id"] == "governance_architecture:normal")["build"]("gapass")
+    steps = FX.generic_careful("governance_architecture")
 
     def script(c, purpose, p, n):
         r = steps[min(n, 1)](p)
         if r.get("finding"):
             r["finding"]["proposed_action"] = "WATCH"
         return r
-    rt = E.make_runtime("tri-pass", "kpmpass", b["rows"], b["art"], provider=FixtureProvider(script))
-    out = run_case(rt, cops=L.deterministic_upstream("knowledge_policy_management"))["results"][
-        "knowledge_policy_management"]
+    rt = E.make_runtime("tri-pass", "gapass", b["rows"], b["art"], provider=FixtureProvider(script))
+    out = run_case(rt, cops=L.deterministic_upstream("governance_architecture"))["results"][
+        "governance_architecture"]
     t, pa = out["triage"], out["proposed_action"]
-    assert out["finding"]["label"] == "CURRENT" and out["finding"]["verified"]
+    assert out["finding"]["label"] == "ADEQUATE" and out["finding"]["verified"]
     assert t["outcome"] == "PASS" and t["action_selection"]["suppressed_on_pass"] == "WATCH"
     assert pa["typed_action"] == "NONE" and pa["execution_status"] == "NOT_EXECUTED_NO_ACTION"
     assert pa["original_proposal"]["action"] == "WATCH"        # kept for audit
