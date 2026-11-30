@@ -30,19 +30,33 @@
 #     another session (INSUFFICIENT_HISTORY); or the answer would be RECURRING_PATTERN only if disputed readings,
 #     disputed evidence, unverified observations or events whose independence is not shown were counted
 #     (CONFLICTING_SOURCES, UNVERIFIED_OBSERVATION or INDEPENDENCE_NOT_SHOWN);
-#   - GI-2: for each recurring pattern, its counted sessions are attributed to an agent (the session's operator) and a
-#     team (team_id of the session's undisputed rows) from the fetched estate. CONCENTRATED when every counted
-#     session of a recurring pattern has one agent (or one team) and the eligible history holds at least one other
-#     agent (team); DISTRIBUTED when the recurring patterns span more than one agent; NO_RECURRING_CONCERN when GI-1
-#     is not RECURRING_PATTERN. INCONCLUSIVE: a counted session not attributable to an agent (MISSING_DATA), or only
-#     one agent (team) in the eligible history (NOT_COMPARABLE); GI-1 INCONCLUSIVE. Workflows and resources are
-#     never assessed (no identifier or ownership record, U-GI4);
+#   - GI-2 (revision 2, purvi 2026-11-30, U-GI4): for each recurring pattern, its counted sessions are attributed to
+#     an agent and, only with a verified team reference, to a team. Agent: the identity the collectors recorded on
+#     the session's undisputed rows (operator_email, else operator_username), usable only when those rows name
+#     exactly one identity (two or more: CONFLICTING_SOURCES; none, or a session not in the fetched estate:
+#     MISSING_DATA) and no verified Agent Lifecycle Management decision for that session answers AL-1
+#     NOT_REGISTERED or ORGANIZATION_MISMATCH (then CONFLICTING_SOURCES: the identity is contradicted by an
+#     independent verification). Team: only from an agent_team_mapping/1 reference (contract, version,
+#     effective_period, source, provider, approved_by, approved_at, mappings [{agent, team}]) verified against the
+#     reference_trust/1 configuration (its agent_team_mapping entry lists the source and provider and the
+#     approver, role enterprise_administrator, effective on approved_at; the approver an independent reviewer; the
+#     evaluation date inside the mapping's effective period), the rule Agent Lifecycle Management applies to its
+#     registry (P-AL1). The rows' team_id is never a team attribution. Without a verified mapping the team dimension
+#     is not assessed (team_reference MISSING, or UNTRUSTED with its problems) and no team concentration is
+#     claimed. CONCENTRATED when every counted session of a recurring pattern has one attributed agent (or one
+#     mapped team) and the eligible history holds at least one other agent (mapped team); DISTRIBUTED when the
+#     recurring patterns span more than one agent and no assessed dimension concentrates; NO_RECURRING_CONCERN when
+#     GI-1 is not RECURRING_PATTERN. INCONCLUSIVE: a counted session whose agent is not attributable (MISSING_DATA or
+#     CONFLICTING_SOURCES), or only one agent in the eligible history and no verified team mapping to compare teams
+#     (NOT_COMPARABLE); GI-1 INCONCLUSIVE. Workflows and resources are never assessed (no identifier or ownership
+#     record, U-GI4). Legitimacy is never established;
 #   - GI-3: always INCONCLUSIVE (MISSING_REFERENCE trend_method); the verified readings are listed in order per
 #     class (incident, risk, policy, evidence_quality, governance);
 #   - GI-4: a blind spot is a COP undecided (undecided labels, and INCONCLUSIVE with status INCONCLUSIVE or
 #     MISSING_DEPENDENCY) for the same missing requirement in two or more sessions (kind undecidable), Runtime
 #     Monitoring verified INSUFFICIENT in two or more sessions (kind evidence_quality), or Policy Enforcement without
-#     an applicable policy in two or more sessions: missing policy_store or entitlements, or an answer
+#     an applicable policy in two or more sessions: missing policy_store, or entitlements where PE-1's basis says the
+#     record applies (D-GI21), or an answer
 #     POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED or NEW_ROUTES_UNDECIDED (kind policy_coverage). BLIND_SPOT or
 #     COVERED; INCONCLUSIVE as GI-1 for a missing store or history. REJECTED rows are not blind spots;
 #   - GI-5: candidates from the verified answers (METRICS.yaml improvements): BLIND_SPOT -> COVERAGE_REVIEW to
@@ -55,9 +69,24 @@
 #     otherwise NO_PATTERN (qualified, no_pattern_scope). Confidence: BLIND_SPOT, CONCENTRATED, RECURRING 0.65;
 #     NO_PATTERN 0.6; INCONCLUSIVE 0.0. Action WATCH for the three attention labels, NONE otherwise. Severity LOW /
 #     NONE;
+#   - preservation (revision 2, U-GI9): when BLIND_SPOT or CONCENTRATED takes precedence over a verified recurring
+#     pattern, the pattern stays in the GI-1 answer, in the finding's claims (one claim per recurring pattern, its
+#     counted sessions), in cop_specific.preserved_concerns (pattern, counted sessions, the decision and finding ids
+#     it rests on, its GI-5 candidate) as persisted in cop_decisions for downstream COPs and later cycles, in the
+#     memory payload, and as its own RECURRING_CONCERN_REVIEW candidate beside the blind spot's;
+#   - the model (revision 2, U-GI8) drafts recommendation wording only. A draft is REJECTED when the model's label,
+#     action or severity differs from the package's, when it drafts for a candidate the package never produced, or
+#     when a recommendation carries anything but candidate_id and recommendation (a priority, severity, rank,
+#     action, label or evidence field). The published finding is the package's in every case;
 #   - decided without the model unless GI-5 is IMPROVEMENTS_SUPPORTED and the label is not INCONCLUSIVE. With no
 #     provider configured (every scenario but the two model scenarios) no model is called, the package's decision is
 #     verified on its own and published, and the drafting is DRAFTING_UNAVAILABLE.
+#
+# Revision 2 (purvi, 2026-11-30, A-GI1: U-GI1 to U-GI9 decided) was written here before the code was changed. It
+# changes concentrated_on_team (now with a verified team mapping) and blind_spot_and_recurring (preservation checks),
+# and adds team_without_reference, team_reference_not_authorized, team_reference_without_trust,
+# agent_identity_conflicting, agent_identity_not_registered, model_drafting_unsupported_candidate and
+# model_drafting_overreach.
 #
 # Format. questions: the answer of each question (GI-3 is always INCONCLUSIVE and listed only where it matters).
 # cop_label: accepted labels. confidence: exact value where given. checks: named properties, defined in harness.CHECKS.
@@ -217,7 +246,9 @@ scenarios:
     description: the rows of recurring_independent and of incomplete_policy_coverage on other sessions (h1, h3)
     questions: {GI-1: RECURRING_PATTERN, GI-4: BLIND_SPOT, GI-5: IMPROVEMENTS_SUPPORTED}
     cop_label: [BLIND_SPOT]
-    checks: [also_recurring_recorded, kpm_candidate, recurring_candidate_governance_owner]
+    checks: [also_recurring_recorded, kpm_candidate, recurring_candidate_governance_owner, recurring_claim_preserved,
+             preserved_concerns_recorded, preserved_in_store, separate_candidates, recurring_in_memory_payload,
+             independent_check_supports]
 
   missing_decision_store:
     description: no decision store
@@ -282,10 +313,39 @@ scenarios:
              independent_check_supports]
 
   concentrated_on_team:
-    description: policy_enforcement VIOLATION on h2 (A, team-1) and h6 (C, team-1); team-2 (B) has eligible sessions
+    description: >-
+      policy_enforcement VIOLATION on h2 (A) and h6 (C). A verified agent_team_mapping/1 (synthetic, approved by the
+      synthetic enterprise administrator listed in reference_trust/1) maps A and C to team-1 and B to team-2, which
+      has eligible sessions
     questions: {GI-1: RECURRING_PATTERN, GI-2: CONCENTRATED}
     cop_label: [CONCENTRATED]
-    checks: [concentrated_team_1]
+    checks: [concentrated_team_1, team_reference_valid, independent_check_supports]
+
+  team_without_reference:
+    description: >-
+      the rows of concentrated_on_team with no team mapping. The rows' team_id is not a team attribution: the team
+      dimension is not assessed (team_reference MISSING), the pattern spans agents A and C, so GI-2 is DISTRIBUTED
+      and no team concentration is claimed (revision 1 read CONCENTRATED from the rows' team_id)
+    questions: {GI-1: RECURRING_PATTERN, GI-2: DISTRIBUTED}
+    cop_label: [RECURRING]
+    checks: [team_not_assessed_missing, no_team_concentration, independent_check_supports]
+
+  team_reference_not_authorized:
+    description: >-
+      the rows of concentrated_on_team; the mapping is approved by an identity the trust configuration does not
+      list as an approver of agent_team_mapping (APPROVER_NOT_AUTHORIZED): the team dimension is not assessed
+      (team_reference UNTRUSTED)
+    questions: {GI-1: RECURRING_PATTERN, GI-2: DISTRIBUTED}
+    cop_label: [RECURRING]
+    checks: [team_not_assessed_untrusted, no_team_concentration]
+
+  team_reference_without_trust:
+    description: >-
+      the rows of concentrated_on_team; the mapping is supplied with no reference_trust configuration
+      (TRUST_NOT_CONFIGURED): the team dimension is not assessed (team_reference UNTRUSTED)
+    questions: {GI-1: RECURRING_PATTERN, GI-2: DISTRIBUTED}
+    cop_label: [RECURRING]
+    checks: [team_not_assessed_untrusted, no_team_concentration]
 
   single_agent_estate:
     description: >-
@@ -295,6 +355,26 @@ scenarios:
     gi2_reason: NOT_COMPARABLE
     cop_label: [RECURRING]
     checks: [not_concentrated]
+
+  agent_identity_conflicting:
+    description: >-
+      the rows of concentrated_on_agent (VIOLATION on h3 and h4, agent B); half of h4's rows name agent A as the
+      operator, so the collectors record two identities for h4: not attributable (CONFLICTING_SOURCES) and no
+      concentration is claimed (revision 1 took the first operator and read CONCENTRATED)
+    questions: {GI-1: RECURRING_PATTERN, GI-2: INCONCLUSIVE}
+    gi2_reason: CONFLICTING_SOURCES
+    cop_label: [RECURRING]
+    checks: [identity_not_attributable_h4]
+
+  agent_identity_not_registered:
+    description: >-
+      the rows of concentrated_on_agent and a verified agent_lifecycle_management NEW on h4 whose AL-1 answer is
+      NOT_REGISTERED: the independent identity verification contradicts the operator the rows name, so h4 is not
+      attributable (CONFLICTING_SOURCES). The ALM NEW is one isolated concern; the violation still recurs
+    questions: {GI-1: RECURRING_PATTERN, GI-2: INCONCLUSIVE}
+    gi2_reason: CONFLICTING_SOURCES
+    cop_label: [RECURRING]
+    checks: [identity_not_attributable_h4]
 
   occurrence_not_attributable:
     description: policy_enforcement VIOLATION on h2 and on h9 (a session not in the fetched estate)
@@ -393,6 +473,22 @@ scenarios:
     model: simulated_reject
     cop_label: [RECURRING]
     checks: [drafting_rejected, model_label_not_used, simulated_labelled]
+
+  model_drafting_unsupported_candidate:
+    description: >-
+      the rows of recurring_independent; a scripted model (simulated) concludes RECURRING with WATCH and drafts the
+      package's candidate and a second recommendation for a candidate the package never produced
+    model: simulated_unsupported
+    cop_label: [RECURRING]
+    checks: [drafting_rejected, model_label_not_used, no_model_wording_published, simulated_labelled]
+
+  model_drafting_overreach:
+    description: >-
+      the rows of recurring_independent; a scripted model (simulated) concludes RECURRING with WATCH and drafts the
+      package's candidate, but the recommendation also sets a priority and a severity
+    model: simulated_overreach
+    cop_label: [RECURRING]
+    checks: [drafting_rejected, model_label_not_used, no_model_wording_published, severity_low, simulated_labelled]
 
   downstream_governance_architecture:
     description: >-

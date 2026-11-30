@@ -39,6 +39,7 @@ stays recorded apart (project memory `cops-build-order`).
 | # | Date | By | Record |
 |---|---|---|---|
 | A-GI0 | 2026-11-30 | purvi | COP 16 authorized after Agent Lifecycle Management was formally accepted (A-AL2) and P-AL1 approved. Same package-by-package process. GI analyzes verified findings across COPs for governance-level patterns, recurring concerns, gaps and priorities; it interprets governance evidence and never enforces, intervenes, initiates recovery, changes permissions or overrides another COP; distinct from Policy Enforcement, Risk Mitigation, Incident Response, Audit & Traceability and Governance Architecture. Observation separate from interpretation; isolated versus recurring; no trend from repeated representations of one event or from several COPs interpreting correlated evidence; tenant boundaries and temporal order kept; verified concerns, unverified observations, missing evidence and incomplete policy coverage kept apart; upstream COPs used by their contracts; the model only where needed, with trigger, permitted outputs, fallback and independent verification; memory only through Context & Memory, a previous governance conclusion never validating a new one; ground truth before logic. Stop for review before COP 17 |
+| A-GI1 | 2026-11-30 | purvi | Conditionally accepted after review of SPEC.md, INTERPRETATION.md, CONNECTIONS.md and DECISIONS.md. U-GI1 to U-GI9 decided (table "Decided by purvi" below). When a blind spot and a verified recurring concern coexist, both are preserved explicitly in the answers, the evidence lineage and separate GI-5 candidates, and the recurring concern stays available to downstream COPs. New ground truth before the rules change; only the necessary package-level and reference-validation changes; no team mapping, threshold, trend window or policy definition invented. The Governance Architecture normal-case bench failure stays a separate issue. Stop for final acceptance before COP 17 |
 
 ## Identity confirmed
 
@@ -83,6 +84,10 @@ stays recorded apart (project memory `cops-build-order`).
 | D-GI19 | Authority: NONE, WATCH (specs.permitted_actions). The COP never enforces, blocks, contains, starts recovery, changes permissions or overrides a decision; `cop_specific.governance_status` records empty enforcement and intervention lists. Recommendations are addressed, never applied | authority | item 10; agents-harness row 15 |
 | D-GI20 | Free text in rows and memory (rationale, notes, instructions, unknown fields) is never read. The legacy reading stays the computational baseline (`cop_specific.legacy_reading`); a different label or action is named PREVIOUS_READING_DIFFERS. The legacy claims are kept as statements in `cop_specific.legacy_claims` and are not the finding's evidence: they assert a count against `query_aggregate_report`'s by_cop_label list, which SC-01 rightly rejects (found by the harness before acceptance, as Agent Lifecycle Management D-AL21) | rules | adversarial input; as the accepted packages |
 | D-GI21 | Found by the bench before acceptance, both fixed: (a) the independent verifier restated a finding's source items from its claims and lineage only, while the package (`rk_source_items`) also reads the driver questions' basis (a DENY or REQUIRE_APPROVAL item by row or proposed operation, a measure in EXCEPTION or CRITICAL, a quota exceeded). Real Policy Enforcement findings cite only tool calls in their claims, so the verifier counted none of their events and opposed a correct RECURRING pattern. `gi_verifier._driver_items` now restates that rule (written apart, no code shared). (b) Policy Enforcement's legacy tool lists `entitlements` as missing in every session, but PE's contract (`_pe1`) needs an entitlement record only when an MCP server was used. GI read the list literally and called four clean sessions a policy-coverage blind spot. Both the package (`_gi_missing`) and the verifier (`_deps`) now drop `entitlements` where PE-1's basis states the record does not apply. Synthetic rows without a PE-1 basis keep the literal list | ledger, verification | upstream read by its own contract (item 8); the verifier must restate the package's rules, not a narrower version |
+| D-GI22 | Team attribution (U-GI4): only from an `agent_team_mapping/1` reference (contract, version, effective_period, source, provider, approved_by, approved_at, mappings [{agent, team}]) verified against `reference_trust/1` by the rule Agent Lifecycle Management applies to its registry (`cop_package.al_trust`, `al_verify_reference`): the trust configuration's `agent_team_mapping` entry lists the source and provider and the approver with role enterprise_administrator (P-AL1), effective on approved_at; the approver an independent reviewer; the evaluation date inside the mapping's effective period. The rows' team_id is never used. Without a verified mapping the team dimension is not assessed (team_reference MISSING, or UNTRUSTED with its problems) and no team concentration is claimed. No mapping is shipped: the harness supplies a synthetic one | GI-2 | purvi U-GI4: versioned, authorized enterprise reference data |
+| D-GI23 | Agent attribution (U-GI4): the identity the collectors recorded on the session's undisputed rows (operator_email, else operator_username). Usable only when those rows name exactly one identity (else CONFLICTING_SOURCES; none or the session not fetched: MISSING_DATA) and no verified Agent Lifecycle Management decision for that session answers AL-1 NOT_REGISTERED or ORGANIZATION_MISMATCH (else CONFLICTING_SOURCES). A non-attributable counted session makes GI-2 INCONCLUSIVE. With one agent and no verified team mapping, GI-2 is NOT_COMPARABLE | GI-2 | purvi U-GI4: independently verified existing identities; revision 1 took the first operator it met |
+| D-GI24 | Preservation (U-GI9): when BLIND_SPOT or CONCENTRATED takes precedence over a verified recurring pattern, the pattern is kept in the GI-1 answer, as its own claim in the finding (counted sessions, checked by SC-01), in `cop_specific.preserved_concerns` (pattern, counted sessions, decision and finding ids, its candidate id; persisted in cop_decisions for downstream COPs and later cycles), in the memory payload, and as its own RECURRING_CONCERN_REVIEW candidate. A concentration under a BLIND_SPOT is preserved the same way. The independent verifier checks the preservation | finding | purvi U-GI9 |
+| D-GI25 | Drafting (U-GI8): a draft is also REJECTED when the model's severity differs from the package's, or when a recommendation carries any field but candidate_id and recommendation (priority, severity, rank, action, label, evidence). A rejected draft's wording is never published | drafting | purvi U-GI8 |
 
 ## Changed labels compared with the legacy reading
 
@@ -105,7 +110,26 @@ stays recorded apart (project memory `cops-build-order`).
 Unchanged: no store INCONCLUSIVE (MISSING_DEPENDENCY); verified independent concerns in two sessions RECURRING;
 the same COP undecided for the same requirement in two sessions BLIND_SPOT; nothing recurring NO_PATTERN.
 
+## Decided by purvi (A-GI1, 2026-11-30)
+
+| # | Decision | Implemented as |
+|---|---|---|
+| U-GI1 | Two independent, verified occurrences across distinct sessions are the minimum for RECURRING. Recurrence is not persistence or statistical significance | unchanged (D-GI8); the explanation never states persistence or significance |
+| U-GI2 | Keep all eligible historical decisions, with the exact observed date range and sample size reported. No arbitrary window | unchanged (D-GI9); GI-1 basis reports span (earliest, latest), eligible_rows and history_sessions |
+| U-GI3 | Defer trend calculation; GI-3 INCONCLUSIVE until comparable periods, minimum sample and trend rules are defined | unchanged (D-GI12) |
+| U-GI4 | Team-level concentration needs versioned, authorized enterprise reference data. Agent-level attribution may use independently verified existing identities. Workflow and resource concentration stay unassessed without reliable mappings | D-GI22, D-GI23 |
+| U-GI5 | Preserve the existing uncalibrated confidence constants | unchanged |
+| U-GI6 | Governance-level rates stay NOT_CALCULATED until numerator, denominator, period and aggregation are approved | unchanged (15 NOT_CALCULATED) |
+| U-GI7 | Candidates stay unranked; no intervention effectiveness claimed without measured outcomes | unchanged |
+| U-GI8 | The model drafts recommendation wording only; it cannot change evidence, candidate ids, labels, action, severity, priority or the verified finding | D-GI25 |
+| U-GI9 | BLIND_SPOT outranks CONCENTRATED and RECURRING; the abnormal bench expectation BLIND_SPOT is accepted. A coexisting verified recurring concern is preserved in the answers, the evidence lineage and its own GI-5 candidate, and stays available downstream | D-GI15 unchanged; D-GI24 |
+
 ## Unresolved: for purvi's decision
+
+None of U-GI1 to U-GI9 remains open (above). Remaining limitations are listed under "Limitations after revision 2".
+
+<details><summary>Revision 1 questions, as asked</summary>
+
 
 | # | Question | Package now |
 |---|---|---|
@@ -118,6 +142,8 @@ the same COP undecided for the same requirement in two sessions BLIND_SPOT; noth
 | U-GI7 | Improvement priority (governance_improvement_priority_score) and intervention effectiveness: how candidates are ranked | candidates listed unranked |
 | U-GI8 | Confirm the model's role: drafting GI-5 wording only, triggered as D-GI14, never deciding a pattern | as D-GI14 |
 | U-GI9 | Bench `governance_intelligence:abnormal`: accept the migrated expectation BLIND_SPOT (the history also has partial policy coverage in all four sessions), or change the label order so a recurring verified concern outranks a policy-coverage blind spot | BLIND_SPOT, the legacy order kept (D-GI15) |
+
+</details>
 
 ## Integration issues kept separate
 
