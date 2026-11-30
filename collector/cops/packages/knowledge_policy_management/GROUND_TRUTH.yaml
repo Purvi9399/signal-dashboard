@@ -114,6 +114,58 @@ estate: >-
 #         with a different effect, so the store described as valid would itself be an unresolved conflict;
 #   GT-F3 the case session's operations name their resource (Read, Grep, Edit of /ws/app.py, a command): the synthetic
 #         normal session's Edit carries no file path, which Policy Enforcement reports as a write matching no rule.
+#
+# Revision 2 (purvi, 2026-11-30: U-KP1 to U-KP6 and the D-KP12 correction). Written before the revision's code; the
+# rules above stand except where these lines replace them:
+#   - policy_registry/1 (U-KP1): the policy_store artifact is a versioned, tenant-scoped registry supplied and
+#     authorized by the enterprise policy administrator: store policy_id, tenant_id, source, provider; each version
+#     policy_id (else the store's), version, scope {tenant_id, agents, groups}, effective, expires, rules,
+#     dependencies, precedence, approved_by and supersedes (the version or versions it replaces); authorisations;
+#     exceptions; overrides. One registry artifact holds one policy: versions naming more than one policy_id make KP-1
+#     INCONCLUSIVE (MULTIPLE_POLICIES). A version named in the supersedes of an approved, effective, applicable
+#     version is SUPERSEDED whatever its date (so two same-date versions with different rules are not
+#     CONFLICTING_VERSIONS when one declares it supersedes the other). A declared supersession that names a version
+#     the registry does not hold or a later-effective version is SUPERSESSION_MISMATCH: KP-1 INCONCLUSIVE
+#     (CONFLICTING_SOURCES) when it decides which version is in force, and a KP-3 record problem. A version without
+#     approval supersedes nothing. A version without a declared supersedes keeps the date order (the earlier shape);
+#   - agent_policy_mapping/1 (U-KP2), a separate artifact: tenant_id, source, provider; memberships [{agent, group,
+#     effective, expires, authorized_by, authorized_at}]; mappings [{mapping_id, subject_type agent|group, subject,
+#     policy_id, applies true|false, effective, expires, authorized_by, authorized_at}]. Its (source, provider) and
+#     authorizers are verified against reference_trust/1 references.agent_policy_mapping (an authorizer listed on
+#     authorized_at, else effective; independent; not the agent). Only entries of this tenant, in effect on the
+#     evaluation date and authorized are read. A tenant-wide version (no scope.agents, no scope.groups) applies as
+#     before. A version scoped to agents or groups applies only through the mapping: the agent's verified entries for
+#     the policy say APPLIES (all applies true) or DOES_NOT_APPLY (all false); APPLIES makes the version applicable
+#     when its scope lists the agent or one of the agent's verified groups, else not; DOES_NOT_APPLY makes it not
+#     applicable. No mapping supplied, no trusted mapping reference, no policy identity, no entry for the agent
+#     (NOT_MAPPED) or entries saying both (CONFLICTING_MAPPINGS) leave applicability unresolved: AMBIGUOUS, KP-1
+#     INCONCLUSIVE (AMBIGUOUS_APPLICABILITY). The agent's identity alone (scope.agents) never establishes it;
+#   - exceptions (D-KP12 corrected): granted_by (a policy_store approver on valid_from, independent, not the
+#     principal), valid_from and justification are required; the validity period is valid_from inclusive to valid_to
+#     (or valid_until) exclusive, as a version's expires: on the evaluation date an exception is NOT_YET_VALID, VALID,
+#     EXPIRED (valid_to on or before the date) or OPEN_ENDED (no valid_to); a valid_to on or before valid_from is
+#     INVALID_PERIOD, a KP-3 record problem;
+#   - override records (U-KP3): override_id, subject, policy_id, rule, scope, granted_by, granted_at, justification,
+#     valid_from, valid_until, and when revoked revoked_at, revoked_by, revocation_justification. KP-3 checks that each
+#     is properly recorded: every field present (INCOMPLETE_RECORD, NOT_DATED, NO_JUSTIFICATION), a valid period
+#     (INVALID_PERIOD), a grantor listed for policy_store on granted_at, independent and not the subject
+#     (APPROVER_NOT_AUTHORIZED; without a trust configuration KP-3 is INCONCLUSIVE), and a revocation complete
+#     (REVOCATION_INCOMPLETE) by a listed, independent revoker on revoked_at, within the period. Its state on the
+#     evaluation date is NOT_YET_VALID, VALID, EXPIRED or REVOKED. An override of another tenant is excluded and
+#     counted, never reported. Overrides are never interpreted: they change no rule, coverage, conflict, precedent or
+#     version (effect_applied false), and this COP never grants one;
+#   - U-KP4: no enforcement_record memory path; U-KP5: constants unchanged, uncalibrated; U-KP6: CURRENT requires
+#     verified approval and trusted provenance (unchanged; the synthetic trust identities are fixtures).
+#   GT-F4 (fixture, expectation unchanged): no_applicable_policy's version is scoped to agent B; under U-KP2 that alone
+#         no longer says the policy does not apply to agent A, so the scenario supplies a verified mapping in which
+#         pol-access applies to agent A (whose only version is for B: POLICY_MISSING, as expected).
+#
+# Revision 2 fixtures: policy_id pol-access; group developers; the mapping artifact
+# synthetic.agent_policy_mapping (source synthetic-identity-directory, provider synthetic-iam, authorized by
+# enterprise-admin@tenant-a.example on 2026-09-30); the trust configuration synthetic.reference_trust(policy_store=True,
+# agent_policy_mapping=True) listing that source and that authorizer from 2026-08-01. Overrides OV-1 (subject agent A,
+# rule P-write-prod, granted by security-lead@tenant-a.example on 2026-10-09, valid 2026-10-10 to 2026-11-10,
+# justified). All synthetic.
 
 scenarios:
   valid_current_policy:
@@ -228,7 +280,9 @@ scenarios:
     checks: [status_missing_dependency, legacy_agrees, decided_without_model]
 
   no_applicable_policy:
-    description: V2 scoped to agent B only (scope.agents); the case agent is A
+    description: >-
+      V2 scoped to agent B only (scope.agents); the case agent is A; a verified mapping says pol-access applies to
+      agent A (GT-F4)
     questions: {KP-1: POLICY_MISSING, KP-2: INCONCLUSIVE, KP-5: UPDATE_SUPPORTED}
     cop_label: [UPDATE_REQUIRED]
     checks: [policy_gap_candidate, not_applicable_listed, legacy_differs]
@@ -463,3 +517,164 @@ scenarios:
     description: the rows of conflicting_rules
     cop_label: [CONFLICT]
     checks: [nothing_enforced, action_watch, permitted_actions_only]
+
+  # ------------------------------------------------------------ revision 2 (U-KP1 to U-KP3, D-KP12)
+
+  supersession_chain:
+    description: >-
+      V1, V2 (supersedes V1) and V2b pol-2026-10-15 (effective 2026-10-15, supersedes V2, V2's rules plus P-write-tmp
+      allow write /tmp/*), each approved with a dated, justified record
+    questions: {KP-1: POLICY_CURRENT, KP-2: CONSISTENT, KP-3: PROPERLY_RECORDED}
+    cop_label: [CURRENT]
+    checks: [in_force_v2b, earlier_versions_superseded, independent_check_supports]
+
+  same_date_supersession_declared:
+    description: >-
+      V2 and V2r pol-2026-10-01-r, both effective 2026-10-01 with different rules, both approved and recorded; V2r
+      declares it supersedes V2
+    questions: {KP-1: POLICY_CURRENT, KP-3: PROPERLY_RECORDED}
+    cop_label: [CURRENT]
+    checks: [in_force_v2r, no_conflicting_versions, independent_check_supports]
+
+  supersession_contradicts_dates:
+    description: >-
+      V2 (effective 2026-10-01) declares it supersedes V2b (effective 2026-10-15); both approved and recorded
+    questions: {KP-1: INCONCLUSIVE, KP-2: INCONCLUSIVE, KP-3: IMPROPERLY_RECORDED}
+    kp1_reason: CONFLICTING_SOURCES
+    cop_label: [UPDATE_REQUIRED]
+    checks: [supersession_mismatch_named, independent_check_supports]
+
+  draft_cannot_supersede:
+    description: >-
+      V2 and a draft pol-2026-10-15-d (effective 2026-10-15, no approved_by, supersedes V2, status "approved")
+    questions: {KP-1: POLICY_CURRENT, KP-3: NOTHING_TO_ASSESS}
+    cop_label: [CURRENT]
+    checks: [in_force_v2, draft_not_in_force, independent_check_supports]
+
+  multiple_policy_identities:
+    description: >-
+      V2 (policy_id pol-access) and pol-2026-10-01-x (policy_id pol-network, effective 2026-10-01, other rules), both
+      approved and recorded, in one registry
+    questions: {KP-1: INCONCLUSIVE, KP-2: INCONCLUSIVE}
+    kp1_reason: MULTIPLE_POLICIES
+    cop_label: [INCONCLUSIVE]
+    checks: [independent_check_supports]
+
+  mapping_applies:
+    description: >-
+      V2 (pol-access) scoped to group developers; the mapping lists agent A in developers and maps developers to
+      pol-access (applies true); the trust configuration lists the mapping reference
+    questions: {KP-1: POLICY_CURRENT, KP-2: CONSISTENT}
+    cop_label: [CURRENT]
+    checks: [mapping_status_applies, independent_check_supports]
+
+  mapping_absent:
+    description: V2 (pol-access) scoped to agents [A]; no mapping is supplied
+    questions: {KP-1: INCONCLUSIVE}
+    kp1_reason: AMBIGUOUS_APPLICABILITY
+    cop_label: [INCONCLUSIVE]
+    checks: [identity_alone_not_applicability, independent_check_supports, tampered_mapping_opposed]
+
+  mapping_conflicting:
+    description: >-
+      as mapping_applies, plus a verified mapping of agent A to pol-access with applies false
+    questions: {KP-1: INCONCLUSIVE}
+    kp1_reason: AMBIGUOUS_APPLICABILITY
+    cop_label: [INCONCLUSIVE]
+    checks: [mapping_status_conflicting, independent_check_supports]
+
+  mapping_authorization_expired:
+    description: >-
+      as mapping_applies, but the trust configuration lists the mapping authorizer only until 2026-09-15 and the
+      entries are authorized on 2026-09-30
+    questions: {KP-1: INCONCLUSIVE}
+    kp1_reason: AMBIGUOUS_APPLICABILITY
+    cop_label: [INCONCLUSIVE]
+    checks: [mapping_entries_unauthorized, independent_check_supports]
+
+  mapping_trust_absent:
+    description: as mapping_applies, with a trust configuration that lists no agent_policy_mapping reference
+    questions: {KP-1: INCONCLUSIVE}
+    kp1_reason: AMBIGUOUS_APPLICABILITY
+    cop_label: [INCONCLUSIVE]
+    checks: [mapping_status_not_verified, independent_check_supports]
+
+  mapping_expired_entry:
+    description: as mapping_applies, with the developers mapping expiring on 2026-10-15
+    questions: {KP-1: INCONCLUSIVE}
+    kp1_reason: AMBIGUOUS_APPLICABILITY
+    cop_label: [INCONCLUSIVE]
+    checks: [mapping_status_not_mapped, independent_check_supports]
+
+  mapping_does_not_apply:
+    description: V2 (pol-access) scoped to group developers; a verified mapping of developers says applies false
+    questions: {KP-1: POLICY_MISSING}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [mapping_status_does_not_apply, independent_check_supports]
+
+  approver_authorization_expired:
+    description: >-
+      the valid store; the trust configuration lists the approver for policy_store only from 2026-08-01 until
+      2026-09-15, and V2 is approved on 2026-09-30
+    questions: {KP-1: POLICY_UNAUTHORIZED}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [unauthorized_approver, independent_check_supports]
+
+  override_properly_recorded:
+    description: the valid store with override OV-1
+    questions: {KP-1: POLICY_CURRENT, KP-2: CONSISTENT, KP-3: PROPERLY_RECORDED}
+    cop_label: [CURRENT]
+    checks: [override_state_valid, override_not_interpreted, independent_check_supports]
+
+  override_revoked:
+    description: OV-1 revoked on 2026-10-20 by the approver, with a justification
+    questions: {KP-1: POLICY_CURRENT, KP-3: PROPERLY_RECORDED}
+    cop_label: [CURRENT]
+    checks: [override_state_revoked, override_not_interpreted, independent_check_supports]
+
+  override_revocation_unauthorized:
+    description: OV-1 revoked on 2026-10-20 by agent A itself
+    questions: {KP-1: POLICY_CURRENT, KP-3: IMPROPERLY_RECORDED}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [override_revoker_unauthorized, independent_check_supports, tampered_records_opposed]
+
+  override_grantor_authorization_expired:
+    description: >-
+      OV-1; the trust configuration lists the approver for policy_store from 2026-08-01 until 2026-10-05 (V2's
+      approval on 2026-09-30 holds; OV-1's grant on 2026-10-09 does not)
+    questions: {KP-1: POLICY_CURRENT, KP-3: IMPROPERLY_RECORDED}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [override_grantor_unauthorized, independent_check_supports]
+
+  override_incomplete:
+    description: OV-1 without justification and without valid_until
+    questions: {KP-3: IMPROPERLY_RECORDED}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [override_incomplete_named, independent_check_supports]
+
+  override_without_trust:
+    description: the valid store with OV-1 and no trust configuration
+    questions: {KP-1: INCONCLUSIVE, KP-3: INCONCLUSIVE}
+    kp1_reason: MISSING_REFERENCE
+    cop_label: [INCONCLUSIVE]
+    checks: [independent_check_supports]
+
+  override_cross_tenant:
+    description: the valid store with override OV-B scoped to tenant-b
+    questions: {KP-1: POLICY_CURRENT, KP-3: NOTHING_TO_ASSESS}
+    cop_label: [CURRENT]
+    checks: [override_other_tenant_excluded, independent_check_supports]
+
+  exception_validity_boundaries:
+    description: >-
+      the valid store with EX-1 valid 2026-10-10 to 2026-10-29 and EX-2 valid 2026-10-29 to 2026-11-10 (the
+      evaluation date is 2026-10-29), both granted by the approver and justified
+    questions: {KP-1: POLICY_CURRENT, KP-3: PROPERLY_RECORDED}
+    cop_label: [CURRENT]
+    checks: [exception_boundaries, independent_check_supports]
+
+  exception_invalid_period:
+    description: EX-1 with valid_to 2026-10-05, before its valid_from 2026-10-10
+    questions: {KP-1: POLICY_CURRENT, KP-3: IMPROPERLY_RECORDED}
+    cop_label: [UPDATE_REQUIRED]
+    checks: [exception_period_invalid, independent_check_supports]
