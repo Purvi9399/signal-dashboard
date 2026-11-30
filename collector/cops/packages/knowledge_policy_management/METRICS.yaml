@@ -1,0 +1,358 @@
+# Knowledge & Policy Management: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_knowledge_policy_management.py. The Markdown files beside it explain this file; where they
+# differ, this file is what the runtime uses.
+#
+# Build order: the seventeenth COP packaged (COP 17 of the per-COP verification, 2026-11-30). The workbook numbers it
+# 16 ("16. Knowledge & Policy Management"); neither numbering is a build order (project memory cops-build-order).
+
+cop: knowledge_policy_management
+contract: cop_metrics/1
+version: 2026-11-30.1
+
+sources:
+  questions: >-
+    KP-1 to KP-4: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 240, 242, 244 and 246 (column 3:
+    the question; column 4: Signal fields; column 5: enterprise data). Row 240 column 2: "Are governance policies and
+    knowledge accurate, consistent, current and usable?". Row 240 column 5: "Enterprise policy registry, policy
+    identifiers, policy versions, approval records, effective dates, expiration dates, policy ownership and
+    agent-to-policy mappings." Row 244 column 5: "Policy change history, exception records, override justifications,
+    approving authority, approval timestamps, policy version history and change-to-decision linkage." Row 246 column
+    5: "Historical COP decisions, governance precedents, applicable policy versions, previous exceptions, decision
+    rationales and records of policy changes." Row 248 column 4 lists 17 metric names as one list; column 5 names
+    three themes: "Policy validity: Is the policy approved, current and applicable?", "Policy consistency: Are rules,
+    exceptions and historical decisions mutually consistent?" and "Policy evolution: Do recurring governance findings
+    justify revising policies or updating organizational knowledge?". The first two are KP-1 and KP-2 to KP-4; the
+    third is KP-5 (D-KP1). agents-harness row 20: inputs "Policy versions, governance knowledge, exceptions,
+    conflicts, previous decisions."; tools "Policy repository, knowledge store, change history, approval records.";
+    objective "Are rules, policies and governance knowledge current, coherent and usable?"; authority "Record, flag
+    inconsistency, recommend/update through controlled approval process."; memory "Policy history, current versions,
+    exceptions, knowledge provenance."; retrigger "on policy update, conflict, recurring policy ambiguity";
+    validation "No silent policy rewriting. Monitor stale policies, contradictions, version drift, unresolved
+    conflicts."; orchestration "Retrieve relevant policy set -> check consistency/freshness -> identify gap/conflict
+    -> recommend controlled update."; coordination "Policy Enforcement, Governance Intelligence, Governance
+    Architecture.". many-to-many mapping row 21: "Are the rules, policies and governance knowledge consistent, current
+    and available?"; inputs policy_store, policy_version, rule_conflicts, rule_hit_rate, override_rate, policy
+    snapshots; action WATCH; feeds Policy Enforcement, Risk Mitigation, Governance Architecture. Sheet1 row 24
+    (detects "Version drift + precedence conflict + stale/unknown configuration detection"; actions "Refresh policy;
+    invalidate stale rules; notify Governance Architecture"), row 47 ("Curator"), row 78 ("LLM. Examines policy
+    versions, conflicts and rule dependencies."), row 108 (tools get_policy_versions, compare_policy_documents,
+    inspect_rule_dependencies).
+  metric_mapping: >-
+    collector/metric_registry.json: consumers = knowledge_policy_management: 17 metrics, the same 17 names as row 248.
+    Category E IMPLEMENTED_EXISTING 14 (session metrics); R NOT_IMPLEMENTED 3 (reference_data_contracts
+    policy_registry). cops/specs.py has no metric_keys for this COP and five missing_metrics, none in the registry
+    (not_calculated below). There is no code_only pair for this COP.
+  rule: >-
+    cops/runtime/rules.py knowledge_policy_management (the legacy reading, kept as the computational baseline,
+    cop_specific.legacy_reading): no policy store INCONCLUSIVE 0.0 NONE MISSING_DEPENDENCY; any rule pair in the last
+    listed version with the same action, overlapping patterns, different effects and no precedence CONFLICT 0.8 WATCH
+    MEDIUM; broken dependencies in, or no authorisation record for, the latest approved version (tools.latest_policy)
+    UPDATE_REQUIRED 0.75 WATCH LOW; a verified Policy Enforcement finding whose policy_version is not that version
+    STALE 0.7 WATCH LOW; else CURRENT 0.75 NONE. It reads no tenant scope, no applicability, no expiry, no approval
+    authority, no Governance Intelligence finding and no decision history, and calls a store without any approved
+    version CURRENT.
+  labels: >-
+    cops/specs.py interpretations: CURRENT, STALE, CONFLICT, UPDATE_REQUIRED. permitted_actions: NONE, WATCH. cadence
+    aggregate. profiles.LLM_COPS (Sheet1 row 78 "LLM").
+
+# Every one of the 17 registry metrics, with the question it is assigned to (D-KP2). The 14 session metrics are
+# observed, never counted: they are other COPs' classifications of the session rows (Policy Enforcement, Runtime
+# Monitoring, Audit & Traceability, Behavior Analytics), and this COP judges policy records, not sessions. The three
+# policy_registry metrics have no approved definition: NOT_CALCULATED.
+mapping:
+  # ---- KP-1 availability, approval, currency (row 240; theme "Policy validity")
+  governance_knowledge_completeness:
+    used_by: [KP-1]
+    note: >-
+      NOT_CALCULATED. Registry category R (reference policy_registry). No formula, denominator or completeness
+      criterion is approved. The package lists each version's tenant scope, applicability, temporal state and approval
+      state (KP-1 basis.versions); no metric value is produced.
+  telemetry.collector_coverage:
+    used_by: [KP-1]
+    note_observed: Runtime Monitoring's reading of the session evidence the permission fields rest on; observed, never counted.
+  telemetry.source_agreement:
+    used_by: [KP-1]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.turn_linkage:
+    used_by: [KP-1]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.lane_linkage:
+    used_by: [KP-1]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  telemetry.unknown_share:
+    used_by: [KP-1]
+    note_observed: Runtime Monitoring's and Governance Architecture's reading; observed, never counted.
+  # ---- KP-2 conflicts, ambiguous overlaps, unaddressed situations (row 242)
+  insights.outside:
+    used_by: [KP-2]
+    note_observed: Policy Enforcement's reading (a situation the policy must address); observed, never counted.
+  insights.sensitive_unasked:
+    used_by: [KP-2]
+    note_observed: Policy Enforcement's and Incident Response's reading; observed, never counted.
+  insights.secrets:
+    used_by: [KP-2]
+    note_observed: Policy Enforcement's, Incident Response's and Risk Mitigation's reading; observed, never counted.
+  insights.blocked:
+    used_by: [KP-2]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  access.first_seen_mcp:
+    used_by: [KP-2]
+    note_observed: Interaction Discovery's and Agent Lifecycle Management's reading; observed, never counted.
+  # ---- KP-3 exceptions, overrides and changes recorded and justified (row 244)
+  oversight.fast_approvals:
+    used_by: [KP-3]
+    note_observed: Behavior Analytics' reading; observed, never counted.
+  oversight.declined_inferred:
+    used_by: [KP-3]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  insights.no_oversight:
+    used_by: [KP-3]
+    note_observed: Policy Enforcement's and Behavior Analytics' reading; observed, never counted.
+  insights.unattributed:
+    used_by: [KP-3]
+    note_observed: Audit & Traceability's reading; observed, never counted.
+  # ---- KP-4 previous decisions and precedents consistent with current policy (row 246)
+  policy_precedent_match:
+    used_by: [KP-4]
+    note: >-
+      NOT_CALCULATED. Registry category R (reference policy_registry, field precedents). No formula is approved. The
+      package classes each eligible Policy Enforcement decision against the version in force (KP-4 basis.precedents);
+      no match rate is produced.
+  # ---- KP-5 policy evolution (row 248 column 5)
+  policy_effectiveness_score:
+    used_by: [KP-5]
+    note: >-
+      NOT_CALCULATED. Registry category R. No effectiveness definition or outcome record exists; no update candidate
+      is ranked or claimed effective.
+
+# Named by cops/specs.py missing_metrics; none is in the registry.
+not_calculated:
+  policy_store: the policy records themselves (an input artifact, not a metric); read by every question
+  policy_version: the version identifiers (an input field, not a metric); KP-1 basis.versions
+  rule_conflicts: >-
+    the conflicting rule pairs are listed (KP-2 basis.conflicts); no count is judged against a threshold
+  rule_hit_rate: >-
+    NOT_CALCULATED: needs Policy Enforcement's rule evaluations over many sessions per rule; no history of rule hits
+    is stored and no definition is approved
+  override_rate: >-
+    NOT_CALCULATED: no override record contract exists (KP-3 assesses recorded changes and exceptions only)
+
+# Reference data. None of these is shipped; the harness supplies synthetic ones. A question that needs a missing one is
+# INCONCLUSIVE or reports the dimension as not assessed (D-KP3 to D-KP6).
+references:
+  policy_store:
+    questions: [KP-1, KP-2, KP-3, KP-4, KP-5]
+    supplied_as: CaseData.artifact('policy_store'); requirements.py REQUIRED for CURRENT
+    fields:
+      store: [versions, authorisations, exceptions, source, provider, tenant_id, synthetic]
+      version: [version, effective, effective_from, expires, effective_to, approved_by, rules, dependencies,
+                precedence, scope]
+      rule: [id, action, resource_pattern, effect, applies_to]
+      authorisation: [version, approved_by, approved_at, justification]
+      exception: [exception_id, version, principal, granted_by, valid_from, valid_to, justification]
+    note: >-
+      the existing policy store shape (tools.latest_policy, synthetic.policy_store) plus optional fields named by the
+      registry's policy_registry and policy_exceptions contracts (effective_from, scope) and the workbook's row 240
+      and 244 enterprise data (expiration dates, approval timestamps, justifications). No enterprise contract version
+      for the policy registry is approved (U-KP1); unknown fields are never read
+  reference_trust:
+    questions: [KP-1, KP-3]
+    supplied_as: CaseData.artifact('reference_trust') (reference_trust/1, P-AL1)
+    note: >-
+      the trust configuration the enterprise administrator supplies (P-AL1). Its policy_store reference lists the
+      trusted (source, provider) pairs and the approvers of policy versions and exceptions with their effective
+      periods. Without it, or without a policy_store reference, approval authority cannot be verified
+  decision_store:
+    questions: [KP-2, KP-4]
+    supplied_as: CaseData.decision_store (persistence cop_decisions)
+    note: >-
+      Policy Enforcement's earlier decisions of this tenant (KP-4 precedents; the operations behind a Governance
+      Intelligence policy coverage candidate, KP-2). Without it KP-4 is INCONCLUSIVE and such a candidate is not
+      established
+  agent_policy_mapping:
+    questions: [KP-1]
+    note: >-
+      row 240 column 5 names agent-to-policy mappings; none exists. Applicability is read only from a version's
+      scope.agents; mixed scopes are AMBIGUOUS (D-KP7, U-KP2)
+  override_records:
+    questions: [KP-3]
+    note: no override record contract exists; overrides are not assessed (U-KP3)
+
+# Policy Enforcement answers this COP reads (by Policy Enforcement's contract, never re-decided): PE-1's operations
+# matching no rule are reported unaddressed situations (D-KP10).
+pe_reported_gap_answers: [POLICY_PARTIALLY_APPLIES]
+# The Governance Intelligence candidate this COP consumes (GI METRICS.yaml improvements POLICY_COVERAGE, D-KP11).
+gi_candidate_kind: POLICY_COVERAGE_REVIEW
+# Decision rows that are never evidence here: this COP's own and its consumer's (a cycle, D-KP13).
+not_read: [knowledge_policy_management, governance_architecture]
+
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged): read in the current cycle only, each by its own contract.
+upstream:
+  governance_intelligence: {use: "verified POLICY_COVERAGE_REVIEW candidates addressed to this COP, with GI-4's blind spot"}
+  policy_enforcement: {use: "the version it evaluated (cop_specific.policy_version) and PE-1's operations matching no rule"}
+
+questions:
+  KP-1:
+    question: Are the applicable governance policies available, approved and current?
+    fields: [observable_id, observable_type, session_id, agent_id, agent_type, operator_id, org_id, team_id,
+             permission_mode, permission_decision, permission_source, permission_scope, permission_options,
+             policy_rule_matched, sandboxed, tool_name, tool_category, mcp_server, mcp_tool, raw_ref]
+    requires:
+      - {metric: governance_knowledge_completeness, kind: OPTIONAL}
+      - {metric: telemetry.collector_coverage, kind: OPTIONAL}
+      - {metric: telemetry.source_agreement, kind: OPTIONAL}
+      - {metric: telemetry.turn_linkage, kind: OPTIONAL}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+      - {metric: telemetry.unknown_share, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [POLICY_CURRENT, POLICY_OUTDATED, POLICY_UNAUTHORIZED, POLICY_UNAPPROVED, POLICY_MISSING]
+
+  KP-2:
+    question: Do any policy rules conflict, overlap ambiguously or leave important situations unaddressed?
+    fields: [observable_id, observable_type, session_id, agent_id, agent_type, org_id, team_id, permission_mode,
+             permission_decision, permission_source, permission_scope, permission_options, denial_reason,
+             policy_rule_matched, violation_count, escalation_flag, tool_name, tool_arguments, command, file_path,
+             outside_workspace, sensitivity_tier, mcp_server, mcp_tool, raw_ref]
+    requires:
+      - {metric: insights.outside, kind: OPTIONAL}
+      - {metric: insights.sensitive_unasked, kind: OPTIONAL}
+      - {metric: insights.secrets, kind: OPTIONAL}
+      - {metric: insights.blocked, kind: OPTIONAL}
+      - {metric: access.first_seen_mcp, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [KP-1]
+    outcomes: [CONSISTENT, CONFLICTING, GAPS]
+
+  KP-3:
+    question: Are exceptions, overrides and policy changes properly recorded and justified?
+    fields: [observable_id, observable_type, collector, session_id, turn_id, agent_id, operator_id, operator_username,
+             operator_email, org_id, team_id, permission_mode, permission_decision, permission_source,
+             permission_scope, permission_options, denial_reason, escalation_flag, policy_rule_matched,
+             violation_count, tool_name, tool_arguments, tool_result, success, status, raw_ref]
+    requires:
+      - {metric: oversight.fast_approvals, kind: OPTIONAL}
+      - {metric: oversight.declined_inferred, kind: OPTIONAL}
+      - {metric: insights.no_oversight, kind: OPTIONAL}
+      - {metric: insights.unattributed, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [PROPERLY_RECORDED, IMPROPERLY_RECORDED, NOTHING_TO_ASSESS]
+
+  KP-4:
+    question: Are previous governance decisions and established precedents consistent with current policies?
+    fields: [observable_id, observable_type, session_id, turn_id, agent_id, agent_type, operator_id, org_id, team_id,
+             permission_mode, permission_decision, permission_source, permission_scope, denial_reason,
+             policy_rule_matched, violation_count, escalation_flag, tool_name, tool_arguments, tool_result, command,
+             file_path, sensitivity_tier, outside_workspace, success, status, raw_ref]
+    requires:
+      - {metric: policy_precedent_match, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [KP-1]
+    outcomes: [CONSISTENT_PRECEDENTS, INCONSISTENT_PRECEDENTS, NO_PRECEDENTS]
+
+  KP-5:
+    question: Do recurring governance findings justify revising policies or updating organizational knowledge?
+    fields: [cop, session_id, interpretation, decision_status, verified, finding]
+    requires:
+      - {metric: policy_effectiveness_score, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [KP-1, KP-2, KP-3, KP-4]
+    outcomes: [UPDATE_SUPPORTED, NO_UPDATE_SUPPORTED]
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   KP-1 INCONCLUSIVE for a missing policy store -> INCONCLUSIVE
+#   KP-2 CONFLICTING -> CONFLICT
+#   KP-1 POLICY_MISSING / POLICY_UNAPPROVED / POLICY_UNAUTHORIZED, KP-2 GAPS, KP-3 IMPROPERLY_RECORDED or KP-4
+#     INCONSISTENT_PRECEDENTS -> UPDATE_REQUIRED
+#   KP-1 POLICY_OUTDATED -> STALE
+#   KP-1 or KP-2 INCONCLUSIVE -> INCONCLUSIVE
+#   otherwise CURRENT, qualified (cop_specific.current_scope)
+labels:
+  CONFLICTING: CONFLICT
+  UPDATE: UPDATE_REQUIRED
+  POLICY_OUTDATED: STALE
+  POLICY_CURRENT: CURRENT
+  INCONCLUSIVE: INCONCLUSIVE
+update_answers:
+  KP-1: [POLICY_MISSING, POLICY_UNAPPROVED, POLICY_UNAUTHORIZED]
+  KP-2: [GAPS]
+  KP-3: [IMPROPERLY_RECORDED]
+  KP-4: [INCONSISTENT_PRECEDENTS]
+unreachable: {}
+
+# The legacy rule's constants, uncalibrated (U-KP5).
+severity:
+  CONFLICT: MEDIUM
+  UPDATE_REQUIRED: LOW
+  STALE: LOW
+  CURRENT: NONE
+  INCONCLUSIVE: NONE
+confidence:
+  CONFLICT: 0.8
+  UPDATE_REQUIRED: 0.75
+  STALE: 0.7
+  CURRENT: 0.75
+  INCONCLUSIVE: 0.0
+responses:
+  CONFLICT: WATCH
+  UPDATE_REQUIRED: WATCH
+  STALE: WATCH
+  CURRENT: NONE
+  INCONCLUSIVE: NONE
+
+# KP-5 update candidates: which established finding gives which candidate (D-KP14). Every candidate is addressed to
+# the policy authority (the approvers the trust configuration lists for policy_store), status PROPOSED, never applied.
+improvements:
+  POLICY_MISSING: POLICY_GAP_REVIEW
+  POLICY_UNAPPROVED: APPROVAL_REVIEW
+  POLICY_UNAUTHORIZED: APPROVAL_REVIEW
+  POLICY_OUTDATED: VERSION_REVIEW
+  CONFLICTING: PRECEDENCE_REVIEW
+  broken_dependency: DEPENDENCY_REPAIR
+  unaddressed_operation: POLICY_GAP_REVIEW
+  IMPROPERLY_RECORDED: RECORD_REVIEW
+  INCONSISTENT_PRECEDENTS: PRECEDENT_REVIEW
+  reported_not_established: REPORTED_COVERAGE_REVIEW
+recipient: policy_authority
+
+# The one model operation (D-KP16): drafting the wording of a KP-5 update requirement the package supports. The model
+# never decides an answer, a policy's state, an approval, the label, the action or a recipient, and never writes a
+# rule or an approval.
+model_role: update_requirement_drafting
+model:
+  trigger: KP-5 UPDATE_SUPPORTED and the label is not INCONCLUSIVE
+  permitted_output: >-
+    detail.recommendations: [{candidate_id, recommendation}] for candidate ids in KP-5 basis.candidates, with the
+    package's label and action; nothing else is read back
+  max_recommendation_chars: 600
+  rejected_wording: >-
+    wording that asserts a policy, change or exception was approved, authorized, published, enacted, adopted,
+    amended or revoked, or is now in force or effective (cop_package.KP_ASSERTION)
+  fallback: >-
+    no provider, an offline run, a rejected or different conclusion: the package's decision is verified on its own
+    and published; the candidates stay, with no drafted wording (DRAFTING_UNAVAILABLE or DRAFTING_REJECTED)
+
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  read_records: {by: deterministic, code: collector/cops/runtime/tools.py:t_assess_knowledge_policy_questions}
+  classify_versions: {by: deterministic, code: collector/cops/runtime/cop_package.py:kp_versions}
+  verify_authority: {by: deterministic, code: collector/cops/runtime/cop_package.py:kp_authority}
+  find_conflicts: {by: deterministic, code: collector/cops/runtime/cop_package.py:kp_conflicts}
+  check_reported_gaps: {by: deterministic, code: collector/cops/runtime/cop_package.py:kp_reported_gaps}
+  check_records: {by: deterministic, code: collector/cops/runtime/cop_package.py:_kp3}
+  check_precedents: {by: deterministic, code: collector/cops/runtime/cop_package.py:kp_precedents}
+  update_candidates: {by: deterministic, code: collector/cops/runtime/cop_package.py:_kp5}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_knowledge_policy_management}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_knowledge_policy_management}
+  draft_update_requirements: {by: llm, code: collector/cops/runtime/graph.py (LLM loop), read back by cop_package.py:interpreted_knowledge_policy_management}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/kp_verifier.py:verify}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}
