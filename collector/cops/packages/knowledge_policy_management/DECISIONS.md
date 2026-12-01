@@ -1,7 +1,7 @@
 # Knowledge & Policy Management: decisions
 
 Proposed on 2026-11-30 for purvi's review; conditionally accepted the same day (A-KP1); revision 2 (U-KP1 to U-KP6,
-D-KP12 corrected) awaits final acceptance. Nothing here changes another COP's label names, behavioural question,
+D-KP12 corrected) formally accepted on 2026-12-01 (A-KP2). Nothing here changes another COP's label names, behavioural question,
 metric_keys, thresholds, ground truth, verifiers, authority or memory policy, or a shared metric calculation
 (`signal_metrics` is unchanged; the central deduplication question U-BA1 stays separate; no deployment-facing
 dashboard export is regenerated). The shared changes are:
@@ -37,6 +37,7 @@ order stays recorded apart (project memory `cops-build-order`).
 |---|---|---|---|
 | A-KP0 | 2026-11-30 | purvi | COP 17 authorized after COP 16 revision 2 was formally accepted (GI DECISIONS.md A-GI2); stop for review before COP 18 |
 | A-KP1 | 2026-11-30 | purvi | COP 17 conditionally accepted; U-KP1 to U-KP6 decided and the D-KP12 correction requested (revision 2, below); stop for final acceptance before COP 18 |
+| A-KP2 | 2026-12-01 | purvi | Revision 2 FORMALLY ACCEPTED: harness 535/535 across 69 scenarios; regression 1,189 passed, 1 skipped, 0 failed; evaluation 25/25; bench 51 PASS, 1 FAIL, 2 INCONCLUSIVE. D-KP28 accepted: override verification checks records only; no override effects are applied. All 17 preceding COPs accepted; COP 18 (Governance Architecture) authorized |
 
 ## Identity confirmed
 

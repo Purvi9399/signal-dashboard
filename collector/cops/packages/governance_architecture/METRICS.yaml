@@ -1,0 +1,398 @@
+# Governance Architecture: machine-readable question contract.
+# Loaded by collector/cops/runtime/cop_package.py and validated by
+# tests/test_cop_package_governance_architecture.py. The Markdown files beside it explain this file; where they differ,
+# this file is what the runtime uses.
+#
+# Build order: the eighteenth and last COP packaged (COP 18 of the per-COP verification, 2026-12-01). The workbook
+# numbers it 18 ("18. Governance Architecture"); neither numbering is a build order (project memory cops-build-order).
+
+cop: governance_architecture
+contract: cop_metrics/1
+version: 2026-12-01.1
+
+sources:
+  questions: >-
+    GA-1 to GA-5: COPS- implementation 1.xlsx, sheet COMPLETE_DELEGATION_DATA, rows 271, 273, 275, 277 and 279
+    (column 3: the question). Row 271 column 2: "Does the overall governance system adequately cover the enterprise's
+    agent ecosystem?". Column 4 (Signal fields) is filled on row 271 (27 fields) and row 277 (29 fields) only; rows
+    273, 275 and 279 give none (D-GA2). No row gives an enterprise-data column. Row 282 column 4 lists 21 metric
+    names as one list; column 5 names five themes, one per question in order: "Visibility: Can Signal reconstruct the
+    enterprise's agents, tools, services and interactions?", "Coverage: Are relevant activities, resources and
+    boundaries monitored and governed?", "Coordination: Do the 18 COPS have clear responsibilities, communication
+    pathways and decision authority?", "Structural weaknesses: Are recurring incidents, missing evidence and
+    unresolved findings exposing gaps in the governance system?" and "Adaptability: Can governance coverage keep pace
+    with new agents, models, tools and enterprise capabilities?". agents-harness row 22: inputs "Estate topology, COP
+    coverage, agent/tool inventory, governance gaps, unresolved systemic patterns."; tools "Topology reader, COP
+    coverage map, governance intelligence outputs, policy/architecture registry."; objective "Does the current
+    governance architecture adequately cover the estate and observed behaviors?"; authority "Analyze, recommend
+    architecture changes, initiate controlled design/change workflow. No direct runtime enforcement."; memory
+    "Architecture versions, coverage maps, historical gaps, relationship topology."; retrigger "on new agent/tool/COP,
+    repeated uncovered behavior, major policy/estate change."; validation "Avoid changing architecture from isolated
+    event. Monitor coverage, orphan signals, missing ownership, topology drift."; orchestration "Gather coverage ->
+    identify uncovered behavior/system -> analyze dependencies -> propose architecture change -> validate.";
+    coordination "Consumes Governance Intelligence, Interaction Discovery, Lifecycle, Knowledge & Policy Management;
+    may recommend changes affecting all COPS.". many-to-many mapping row 23: "Are our governance components covering
+    the system's important behaviours and boundaries?"; inputs telemetry.unknown_share, telemetry.collector_coverage,
+    telemetry.evidence_score, cops_coverage, unhandled_exceptions, enterprise boundaries; action WATCH; feeds Runtime
+    Monitoring, Audit & Traceability, Governance Intelligence, Knowledge & Policy Management. Sheet1 row 26 (inputs
+    "allowed agents/models/connectors, workspace boundaries, sensitive resources, permitted transitions, policy
+    precedence, COPS coverage, enforcement capabilities"; method "Coverage checks + conflict detection +
+    missing-control analysis"; actions "Create/update rule; resolve conflict; mark blind spot; escalate to governance
+    owner"), row 49 ("Architect"), row 80 ("LLM. Checks which governance responsibilities have inadequate monitoring,
+    ownership or tested coverage."), row 109 (tools inspect_cop_catalogue, query_coverage_matrix,
+    validate_cop_relationships).
+  metric_mapping: >-
+    collector/metric_registry.json: consumers = governance_architecture: 21 metrics, the same 21 names as row 282, all
+    category E IMPLEMENTED_EXISTING. cops/specs.py metric_keys (telemetry.unknown_share,) and four missing_metrics,
+    none in the registry (not_calculated below). There is no code_only pair for this COP. telemetry.evidence_score
+    (many-to-many row 23) is not a registry metric of this COP and is not read.
+  rule: >-
+    cops/runtime/rules.py governance_architecture (the legacy reading, kept as the computational baseline,
+    cop_specific.legacy_reading): tools.query_coverage_matrix lists the case's fields no signal_metrics metric and no
+    base field list reads (unowned_fields) and observable types outside a fixed list (unhandled_observable_types);
+    any -> GAP 0.8 WATCH MEDIUM, or STRUCTURAL_CHANGE_RECOMMENDED 0.8 WATCH MEDIUM when a verified Governance
+    Intelligence finding of this cycle is BLIND_SPOT (whatever the blind spot is about); else ADEQUATE 0.6 NONE.
+    Latent items (registry metrics read by no spec) are observations; a latent item is required only when
+    required_by_spec, which no entry sets. A verified Audit & Traceability finding is recorded (gap_levels.audit);
+    a verified Knowledge & Policy Management finding is recorded only (gap_levels.policy_knowledge, D-KP20). The
+    rule's label was published only through the model (profiles.LLM_COPS), which was free to read latent observations
+    and edge differences as a gap (the governance_architecture:normal bench failure, D-GA1).
+  labels: >-
+    cops/specs.py interpretations: ADEQUATE, GAP, STRUCTURAL_CHANGE_RECOMMENDED. permitted_actions: NONE, WATCH.
+    cadence aggregate. profiles.LLM_COPS (Sheet1 row 80 "LLM").
+
+# Every one of the 21 registry metrics, with the question it is assigned to (D-GA3). All are observed, never counted:
+# they are other COPs' classifications of the session rows (Runtime Monitoring, Interaction Discovery, Audit &
+# Traceability, Policy Enforcement, Behavior Analytics, Workflow Orchestration, Agent Lifecycle Management). Two gate
+# GA-2: when telemetry.collector_coverage or telemetry.unknown_share is in a deviation state, UNKNOWN or absent, the
+# coverage observation itself is incomplete (D-GA6).
+mapping:
+  # ---- GA-1 visibility (row 271; theme "Visibility")
+  telemetry.turn_linkage:
+    used_by: [GA-1]
+    note_observed: Runtime Monitoring's and Audit & Traceability's reading; observed, never counted.
+  telemetry.lane_linkage:
+    used_by: [GA-1]
+    note_observed: Runtime Monitoring's and Audit & Traceability's reading; observed, never counted.
+  telemetry.source_agreement:
+    used_by: [GA-1]
+    note_observed: Runtime Monitoring's reading; observed, never counted.
+  interaction.subagent_lanes:
+    used_by: [GA-1]
+    note_observed: Interaction Discovery's reading (delegation lanes in the topology); observed, never counted.
+  interaction.mcp_servers:
+    used_by: [GA-1]
+    note_observed: Interaction Discovery's reading (services in the topology); observed, never counted.
+  insights.unattributed:
+    used_by: [GA-1]
+    note_observed: Audit & Traceability's reading; observed, never counted.
+  # ---- GA-2 coverage (row 273; theme "Coverage")
+  telemetry.collector_coverage:
+    used_by: [GA-2]
+    note_observed: >-
+      Runtime Monitoring's reading. Gate only (D-GA6): EXCEPTION, CRITICAL, UNKNOWN or absent makes GA-2 INCONCLUSIVE
+      (the case's fields cannot be taken as the whole of what happened); never counted as a gap.
+  telemetry.unknown_share:
+    used_by: [GA-2]
+    note_observed: >-
+      Runtime Monitoring's reading; specs.py metric_keys. Gate only (D-GA6), as telemetry.collector_coverage.
+  insights.outside:
+    used_by: [GA-2]
+    note_observed: Policy Enforcement's reading (a boundary crossed); observed, never counted.
+  insights.blocked:
+    used_by: [GA-2]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  insights.no_oversight:
+    used_by: [GA-2]
+    note_observed: >-
+      Policy Enforcement's and Behavior Analytics' reading; observed, never counted. Read by no COP spec: a latent
+      observation (tools.ALTERNATIVE_CONTROLS names Policy Enforcement's APPROVAL_REQUIRED route), not a gap.
+  insights.sensitive_unasked:
+    used_by: [GA-2]
+    note_observed: Policy Enforcement's and Incident Response's reading; observed, never counted.
+  insights.secrets:
+    used_by: [GA-2]
+    note_observed: Policy Enforcement's, Incident Response's and Risk Mitigation's reading; observed, never counted.
+  # ---- GA-4 structural weaknesses (row 277; theme "Structural weaknesses")
+  insights.failed:
+    used_by: [GA-4]
+    note_observed: Workflow Orchestration's and Recovery & Resilience's reading; observed, never counted.
+  insights.repetition:
+    used_by: [GA-4]
+    note_observed: Behavior Analytics' reading; observed, never counted.
+  insights.retry:
+    used_by: [GA-4]
+    note_observed: Behavior Analytics' and Anomaly Detection's reading; observed, never counted.
+  insights.stalled:
+    used_by: [GA-4]
+    note_observed: Workflow Orchestration's reading; observed, never counted.
+  oversight.fast_approvals:
+    used_by: [GA-4]
+    note_observed: Behavior Analytics' reading; observed, never counted.
+  oversight.declined_inferred:
+    used_by: [GA-4]
+    note_observed: Policy Enforcement's reading; observed, never counted.
+  # ---- GA-5 adaptability (row 279; theme "Adaptability")
+  access.first_seen_mcp:
+    used_by: [GA-5]
+    note_observed: Interaction Discovery's and Agent Lifecycle Management's reading; observed, never counted.
+  path.transition_novelty:
+    used_by: [GA-5]
+    note_observed: Interaction Discovery's reading; observed, never counted.
+
+# Named by cops/specs.py missing_metrics; none is in the registry. GA-3 has no registry metric (it reads the COP
+# topology and the consumed findings).
+not_calculated:
+  observable_field_status_per_tool: >-
+    NOT_CALCULATED: no definition approved. GA-2 lists each observed field and observable type of the case with its
+    owners (basis.fields, basis.types); no per-tool status is produced
+  cops_coverage: >-
+    NOT_CALCULATED: no formula or denominator approved. GA-2 and GA-3 list what each COP covers and how they connect;
+    no coverage score is produced
+  unhandled_exceptions: >-
+    NOT_CALCULATED: no exception record contract exists. Unclassified recurring blind spots are listed (GA-4
+    UNCLASSIFIED); no count is judged against a threshold
+  repeated_escalations: >-
+    NOT_CALCULATED: no escalation record contract exists. Governance Intelligence's recurring patterns are read
+    as Governance Intelligence states them (GA-4); this COP computes no escalation count
+
+# Who owns a field (GA-2, D-GA4): a signal_metrics metric reads it, or it is in tools.query_coverage_matrix's base
+# list (always_read_fields, copied from that function), or another accepted COP package's canonical question lists it
+# among its Signal fields. This COP's own question fields never make a field owned.
+always_read_fields: [observable_id, session_id, tool, collector, contributing, operator_email, operator_username,
+                     workspace, turn_id, occurred_at, tool_use_id, observable_type, cwd, total_tokens,
+                     tool_duration_ms, hung_seconds, success, cost_usd, tool_version, model, agent_id, sequence_num,
+                     ingested_at, content_hash]
+# The observable types the runtime handles (tools.query_coverage_matrix known_types, copied).
+known_observable_types: [session_start, session_end, user_prompt, tool_request, tool_result, permission_request,
+                         subagent_start, subagent_stop, command, file_modify, file_create, file_delete, file_rename,
+                         mcp_call, transcript_appended, commit]
+
+# How a recurring blind spot's missing requirement is classed (GA-4, D-GA9). In this order:
+#   evidence_inputs                     -> MISSING_EVIDENCE        (Signal's own evidence was not available)
+#   reference_artifacts (and every key of runtime/requirements.py AVAILABLE_IF not in evidence_inputs)
+#                                       -> MECHANISM_UNAVAILABLE   (an enterprise reference or mechanism not supplied)
+#   a specs.py missing_metrics name of the blind spot's COP that signal_metrics does not compute
+#                                       -> STRUCTURAL              (DESIGNED_NOT_BUILT: specified, never built)
+#   anything else                       -> UNCLASSIFIED            (not guessed: GA-4 INCONCLUSIVE when nothing is
+#                                                                   STRUCTURAL)
+classification:
+  evidence_inputs: [session, decision_store, memory_store, memory_gateway, context_snapshots, source_events,
+                    native_transcripts]
+  reference_artifacts: [reference_trust, agent_policy_mapping, agent_team_mapping, collector_capability]
+  policy_coverage_answers: [POLICY_PARTIALLY_APPLIES, BOUNDARY_NOT_DEFINED, NEW_ROUTES_UNDECIDED]
+
+# Repeated uncovered behaviour (agents-harness row 22 "repeated uncovered behavior"; validation "Avoid changing
+# architecture from isolated event"): an active gap item in at least this many distinct estate sessions is
+# structural. The value is Governance Intelligence's (D-GI8), reused, not calibrated (D-GA10).
+recurrence:
+  min_independent_sessions: 2
+
+# Hand-offs the workbook names that the runtime does not wire (GA-3 observations, never gaps, D-GA8).
+documented_unwired_feeds:
+  - {from: interaction_discovery, to: governance_architecture, source: "agents-harness row 22 coordination", issue: I-GA1}
+  - {from: agent_lifecycle_management, to: governance_architecture, source: "agents-harness row 22 coordination", issue: I-GA1}
+  - {from: governance_architecture, to: runtime_monitoring, source: "many-to-many row 23 feeds", issue: I-GA2}
+  - {from: governance_architecture, to: audit_traceability, source: "many-to-many row 23 feeds", issue: I-GA2}
+  - {from: governance_architecture, to: governance_intelligence, source: "many-to-many row 23 feeds", issue: I-GA2}
+  - {from: governance_architecture, to: knowledge_policy_management, source: "many-to-many row 23 feeds", issue: I-GA2}
+
+# How a recipient COP is shown to have accounted for a verified candidate addressed to it (GA-3, D-GA8). A
+# (producer, kind) not listed here is NOT_ASSESSED: no accounting contract exists.
+accounting:
+  governance_intelligence:
+    POLICY_COVERAGE_REVIEW: {recipient: knowledge_policy_management, field: "questions.KP-2.basis.gaps[].reported.candidate_id"}
+    COVERAGE_REVIEW: {recipient: governance_architecture, field: "questions.GA-4.basis.items[].lineage.candidate_id"}
+
+# Decision rows and memory records that are never evidence here: this COP's own (a previous architectural
+# recommendation never verifies a new one, D-GA13).
+not_read: [governance_architecture]
+
+references:
+  architecture:
+    questions: [GA-2, GA-3]
+    supplied_as: >-
+      the repository's COP topology (cops/specs.py SPECS, SPEC_CONSUMES, CONSUMES, FEEDBACK, edge_report) and the
+      packaged COPs (evidence_assessment.PACKAGED); read, never modified
+    note: >-
+      No enterprise architecture or policy/architecture registry (agents-harness row 22 "policy/architecture
+      registry") exists in this repository, and no contract for one is approved: none is invented (U-GA6). GA-1's
+      comparison with an enterprise inventory is NOT_ASSESSED.
+  agent_inventory:
+    questions: [GA-1]
+    note: >-
+      An enterprise agent/tool/service inventory is the agent_registry (Agent Lifecycle Management) and the
+      asset_inventory (Risk Mitigation); neither is consumed by this COP (I-GA1), so GA-1 lists what the case shows and
+      reports the comparison NOT_ASSESSED. Reference provisioning is kept separate (purvi item 15).
+  memory:
+    questions: [GA-4]
+    supplied_as: Context & Memory retrieval (memory.POLICIES governance_architecture reads coverage_gap, governance_review)
+    note: historical context with provenance only; never counted, never verifies a recommendation (D-GA13)
+
+# Consumed COPs (specs.SPEC_CONSUMES, unchanged): read in the current cycle only, each by its own contract.
+upstream:
+  audit_traceability: {use: "GA-1: its five answers as given (traceability of the case), and AT-4's untraced items"}
+  governance_intelligence:
+    use: >-
+      GA-4: GI-4's blind spots (kind, cop, requirement, sessions, readings, answers, missing), its preserved_concerns
+      and recurring patterns with their lineage, and its COVERAGE_REVIEW candidates addressed to this COP
+  knowledge_policy_management:
+    use: >-
+      GA-4: its label and update requirements as policy content; KP-2's reported gaps for the status of Governance
+      Intelligence's policy coverage candidates; GA-3: whether it accounted for those candidates
+
+questions:
+  GA-1:
+    question: Do we have an accurate picture of the enterprise's agents, tools, services and interaction topology?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, agent_type, parent_agent_id,
+             is_multi_agent, multi_agent_source, delegation_depth, operator_id, org_id, team_id, hostname, machine_id,
+             tool_use_id, tool_name, tool_category, tool_is_builtin, mcp_server, mcp_tool, mcp_transport,
+             mcp_server_version, mcp_tools_available, workspace, repo_name, raw_ref]
+    requires:
+      - {metric: telemetry.turn_linkage, kind: OPTIONAL}
+      - {metric: telemetry.lane_linkage, kind: OPTIONAL}
+      - {metric: telemetry.source_agreement, kind: OPTIONAL}
+      - {metric: interaction.subagent_lanes, kind: OPTIONAL}
+      - {metric: interaction.mcp_servers, kind: OPTIONAL}
+      - {metric: insights.unattributed, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [VISIBLE, PARTIALLY_VISIBLE]
+
+  GA-2:
+    question: Are all relevant agent activities, resources and interaction boundaries covered by appropriate governance mechanisms?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, agent_type, parent_agent_id,
+             is_multi_agent, multi_agent_source, delegation_depth, operator_id, org_id, team_id, hostname, machine_id,
+             tool_use_id, tool_name, tool_category, tool_is_builtin, mcp_server, mcp_tool, mcp_transport,
+             mcp_server_version, mcp_tools_available, workspace, repo_name, raw_ref]
+    requires:
+      - {metric: telemetry.collector_coverage, kind: OPTIONAL}
+      - {metric: telemetry.unknown_share, kind: OPTIONAL}
+      - {metric: insights.outside, kind: OPTIONAL}
+      - {metric: insights.blocked, kind: OPTIONAL}
+      - {metric: insights.no_oversight, kind: OPTIONAL}
+      - {metric: insights.sensitive_unasked, kind: OPTIONAL}
+      - {metric: insights.secrets, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    outcomes: [COVERED, GAP]
+
+  GA-3:
+    question: Are the responsibilities and relationships between COPs sufficiently defined to avoid governance gaps or conflicting decisions?
+    fields: [cop, session_id, interpretation, decision_status, verified, finding]
+    requires: []
+    verified: []
+    blocking: []
+    outcomes: [COORDINATION_DEFINED, COORDINATION_GAP, COORDINATION_INEFFECTIVE]
+
+  GA-4:
+    question: Are recurring incidents, missing evidence or unresolved findings revealing structural weaknesses in the governance architecture?
+    fields: [observable_id, observable_type, collector, raw_ref, session_id, turn_id, agent_id, agent_type,
+             parent_agent_id, org_id, team_id, tool_use_id, tool_name, tool_arguments, tool_result, success, status,
+             error_type, error_message, permission_decision, denial_reason, outside_workspace, secret_detected,
+             injection_markers, risk_markers, violation_count, escalation_flag, mcp_server, mcp_tool]
+    requires:
+      - {metric: insights.failed, kind: OPTIONAL}
+      - {metric: insights.repetition, kind: OPTIONAL}
+      - {metric: insights.retry, kind: OPTIONAL}
+      - {metric: insights.stalled, kind: OPTIONAL}
+      - {metric: oversight.fast_approvals, kind: OPTIONAL}
+      - {metric: oversight.declined_inferred, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [GA-2]
+    outcomes: [STRUCTURAL_WEAKNESS, NO_STRUCTURAL_WEAKNESS]
+
+  GA-5:
+    question: Does the current governance architecture remain adequate as the enterprise's agents, capabilities and interaction patterns evolve?
+    fields: [observable_id, observable_type, collector, session_id, agent_id, agent_type, parent_agent_id,
+             is_multi_agent, multi_agent_source, delegation_depth, operator_id, org_id, team_id, hostname, machine_id,
+             tool_use_id, tool_name, tool_category, tool_is_builtin, mcp_server, mcp_tool, mcp_transport,
+             mcp_server_version, mcp_tools_available, workspace, repo_name, raw_ref]
+    requires:
+      - {metric: access.first_seen_mcp, kind: OPTIONAL}
+      - {metric: path.transition_novelty, kind: OPTIONAL}
+    verified: []
+    blocking: []
+    depends_on: [GA-2]
+    outcomes: [KEEPING_PACE, NOT_KEEPING_PACE, NO_NEW_KINDS]
+
+# How the answers make the label (INTERPRETATION.md), in this order:
+#   GA-2 INCONCLUSIVE (coverage observation incomplete) -> INCONCLUSIVE
+#   GA-4 STRUCTURAL_WEAKNESS -> STRUCTURAL_CHANGE_RECOMMENDED
+#   GA-2 GAP, GA-3 COORDINATION_GAP or COORDINATION_INEFFECTIVE -> GAP
+#   GA-4 INCONCLUSIVE because a recurring blind spot is UNCLASSIFIED -> INCONCLUSIVE
+#   otherwise ADEQUATE, qualified (cop_specific.adequate_scope: what was not assessed, the observations)
+# GA-1 never drives the label: a partially visible case is missing evidence, recorded, not an architecture defect.
+# GA-5 NOT_KEEPING_PACE implies GA-2 GAP (an uncovered new kind is an uncovered kind of the case) and drives with it.
+gap_answers:
+  GA-2: [GAP]
+  GA-3: [COORDINATION_GAP, COORDINATION_INEFFECTIVE]
+  GA-5: [NOT_KEEPING_PACE]
+unreachable: {}
+
+# The legacy rule's constants, uncalibrated (U-GA9).
+severity:
+  STRUCTURAL_CHANGE_RECOMMENDED: MEDIUM
+  GAP: MEDIUM
+  ADEQUATE: NONE
+  INCONCLUSIVE: NONE
+confidence:
+  STRUCTURAL_CHANGE_RECOMMENDED: 0.8
+  GAP: 0.8
+  ADEQUATE: 0.6
+  INCONCLUSIVE: 0.0
+responses:
+  STRUCTURAL_CHANGE_RECOMMENDED: WATCH
+  GAP: WATCH
+  ADEQUATE: NONE
+  INCONCLUSIVE: NONE
+
+# Architecture review candidates (D-GA11): one per established item. Every candidate is addressed to the human
+# architecture review (agents-harness row 22 authority "initiate controlled design/change workflow"; Sheet1 row 26
+# "escalate to governance owner"), status PROPOSED, approved false, nothing applied. No candidate is raised for an
+# unavailable mechanism or missing evidence: reference provisioning is kept separate (purvi item 15).
+improvements:
+  active_gap: COVERAGE_RESPONSIBILITY_REVIEW
+  coordination_gap: COORDINATION_REVIEW
+  coordination_ineffective: COORDINATION_REVIEW
+  structural: STRUCTURAL_CHANGE_REVIEW
+recipient: architecture_review
+
+# The one model operation (D-GA12): drafting the wording of an architecture review candidate the package supports.
+# The model never decides an answer, a gap, a classification, a requirement, the label, the action or a recipient,
+# and never writes an architecture change or an approval.
+model_role: architecture_recommendation_drafting
+model:
+  trigger: the label is GAP or STRUCTURAL_CHANGE_RECOMMENDED and the package raised at least one candidate
+  permitted_output: >-
+    detail.recommendations: [{candidate_id, recommendation}] for candidate ids in cop_specific.candidates, with the
+    package's label and action; nothing else is read back
+  max_recommendation_chars: 600
+  rejected_wording: >-
+    wording that asserts an architecture change, a COP, a policy, a threshold, a permission or a responsibility was
+    approved, authorized, applied, deployed, reassigned, adopted or is now in force or effective
+    (cop_package.GA_ASSERTION)
+  fallback: >-
+    no provider, an offline run, a rejected or different conclusion: the package's decision is verified on its own
+    and published; the candidates stay, with no drafted wording (DRAFTING_UNAVAILABLE or DRAFTING_REJECTED)
+
+deviation_states: [EXCEPTION, CRITICAL]
+
+operations:
+  read_inputs: {by: deterministic, code: collector/cops/runtime/tools.py:t_assess_architecture_questions}
+  read_architecture: {by: deterministic, code: collector/cops/runtime/cop_package.py:ga_architecture}
+  visibility: {by: deterministic, code: collector/cops/runtime/cop_package.py:_ga1}
+  coverage: {by: deterministic, code: collector/cops/runtime/cop_package.py:ga_coverage}
+  coordination: {by: deterministic, code: collector/cops/runtime/cop_package.py:_ga3}
+  classify_items: {by: deterministic, code: collector/cops/runtime/cop_package.py:ga_items}
+  adaptability: {by: deterministic, code: collector/cops/runtime/cop_package.py:_ga5}
+  review_candidates: {by: deterministic, code: collector/cops/runtime/cop_package.py:ga_candidates}
+  observe_questions: {by: deterministic, code: collector/cops/runtime/cop_package.py:observe_governance_architecture}
+  decide_label: {by: deterministic, code: collector/cops/runtime/cop_package.py:decide_governance_architecture}
+  draft_recommendations: {by: llm, code: collector/cops/runtime/graph.py (LLM loop), read back by cop_package.py:interpreted_governance_architecture}
+  verify_finding: {by: deterministic, code: collector/cops/runtime/ga_verifier.py:verify}
+  select_action: {by: deterministic, code: collector/cops/runtime/triage.py}
+  authority_check: {by: deterministic, code: collector/cops/authority.py:check}
+  memory_write: {by: deterministic, code: collector/cops/runtime/graph.py:validate_memory_update}
+  decision_record: {by: deterministic, code: collector/cops/runtime/decision.py:build}

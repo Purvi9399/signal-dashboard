@@ -1,0 +1,427 @@
+# Governance Architecture: expected outcomes per scenario, written before the harness and before the package code
+# (purvi, 2026-12-01, COP 18 instruction item 10).
+#
+# Each expectation follows from the workbook questions (COMPLETE_DELEGATION_DATA rows 271 to 279, the metric list and
+# five themes of row 282), agents-harness row 22, the legacy rule this package keeps as its computational baseline
+# (METRICS.yaml sources.rule), the accepted contracts of the consumed COPs (Audit & Traceability, Governance
+# Intelligence, Knowledge & Policy Management) and the package rules in DECISIONS.md (D-GA1 to D-GA16):
+#   - GA-1 (row 271, Visibility): what the case shows (agents, tools, MCP servers of the case session) is listed. The
+#     verified Audit & Traceability finding of this cycle is read as given: every answer clean (AT_CLEAN) ->
+#     VISIBLE; any other answer -> PARTIALLY_VISIBLE, the unclean answers and AT-4's untraced items listed as missing
+#     evidence. No verified Audit & Traceability finding -> INCONCLUSIVE (MISSING_UPSTREAM). The comparison with an
+#     enterprise inventory is NOT_ASSESSED (no inventory is consumed, I-GA1). GA-1 never drives the label;
+#   - GA-2 (row 273, Coverage): telemetry.collector_coverage or telemetry.unknown_share in EXCEPTION or CRITICAL,
+#     UNKNOWN or absent -> INCONCLUSIVE (COVERAGE_OBSERVATION_INCOMPLETE). Otherwise each field with a value and each
+#     observable type in the case session is owned when a signal_metrics metric reads it, it is in the base field
+#     list, or another accepted COP package's question lists it (types: known_observable_types). An unowned field or
+#     type is an active gap -> GAP; none -> COVERED. Registry metrics read by no spec are latent observations, never
+#     gaps. Required reference artifacts a COP lacks in this case (requirements.REQUIREMENTS) are listed as
+#     MECHANISM_UNAVAILABLE observations, never gaps. Each active gap item records the estate sessions it occurs in;
+#   - GA-3 (row 275, Coordination), on the repository's topology: a consumption cycle, a consumed producer that is
+#     not a COP (UNKNOWN_PRODUCER), a COP without an accepted package contract (NO_CONTRACT), or a verified upstream
+#     candidate addressed to a COP that does not consume its producer (UNROUTED_CANDIDATE) -> COORDINATION_GAP. A
+#     verified candidate addressed to a COP that ran in this cycle with a verified finding that does not account for
+#     it, by the accounting contract (METRICS.yaml accounting) -> COORDINATION_INEFFECTIVE. Otherwise
+#     COORDINATION_DEFINED. Observations, never gaps: edge differences (FEEDBACK_EDGE, UNDOCUMENTED_EDGE,
+#     DECLARED_NOT_WIRED), the documented unwired feeds (I-GA1, I-GA2), consumed producers that did not run in this
+#     cycle (PRODUCER_NOT_RUN), candidates addressed to a recipient that did not run (RECIPIENT_NOT_RUN) or to a
+#     person (ROUTED_TO_HUMAN), and (producer, kind) pairs with no accounting contract (NOT_ASSESSED);
+#   - GA-4 (row 277, Structural weaknesses): items, each with its source, classification, lineage, counted and
+#     independent_sources, never re-decided:
+#       * from a verified Governance Intelligence finding: each recurring GI-4 blind spot. policy_coverage: a missing
+#         policy_store or entitlements is MECHANISM_UNAVAILABLE, a reported answer (POLICY_PARTIALLY_APPLIES, ...) is
+#         POLICY_CONTENT; its status is Knowledge & Policy Management's reported-gap status for the matching
+#         POLICY_COVERAGE_REVIEW candidate (ESTABLISHED, RESOLVED_NOW for NOT_PRESENT_NOW: a conflicting upstream view,
+#         both kept; NOT_ESTABLISHED; NOT_ASSESSED when it did not run). evidence_quality: MISSING_EVIDENCE.
+#         undecidable: by its missing requirement, in this order: an evidence input -> MISSING_EVIDENCE; a reference
+#         artifact or requirements.AVAILABLE_IF key -> MECHANISM_UNAVAILABLE; a name in that COP's specs.py
+#         missing_metrics that signal_metrics does not compute -> STRUCTURAL (DESIGNED_NOT_BUILT); else UNCLASSIFIED.
+#         Each preserved concern and each recurring GI-1 pattern -> OPERATIONAL_CONCERN with its decision and finding
+#         ids unchanged and independent_sources = its counted sessions (correlated readings are never added). Each
+#         COVERAGE_REVIEW candidate addressed to this COP is recorded against its item (lineage.candidate_id);
+#       * from a verified Knowledge & Policy Management attention label (UPDATE_REQUIRED, CONFLICT, STALE):
+#         POLICY_CONTENT. A KPM candidate or gap resting on a Governance Intelligence candidate is correlated with
+#         that item: one lineage, independent_sources unchanged, KPM never counted as a second confirmation;
+#       * this COP's own evidence: an active gap item in two or more distinct estate sessions -> STRUCTURAL
+#         (REPEATED_UNCOVERED_BEHAVIOUR); in one -> isolated, not structural;
+#       * memory (coverage_gap, governance_review) through Context & Memory: context with provenance, counted false.
+#     Any STRUCTURAL -> STRUCTURAL_WEAKNESS. Otherwise no verified Governance Intelligence finding, or one that is
+#     INCONCLUSIVE -> INCONCLUSIVE (MISSING_UPSTREAM, UNVERIFIED_UPSTREAM); an UNCLASSIFIED item -> INCONCLUSIVE
+#     (UNCLASSIFIED_REQUIREMENT); else NO_STRUCTURAL_WEAKNESS;
+#   - GA-5 (row 279, Adaptability): the observable types and fields of the case session absent from every earlier
+#     estate session are new kinds; any new kind unowned (GA-2's rule) -> NOT_KEEPING_PACE; new kinds all owned ->
+#     KEEPING_PACE; none -> NO_NEW_KINDS. No earlier session -> INCONCLUSIVE (INSUFFICIENT_HISTORY);
+#   - labels, in order: GA-2 INCONCLUSIVE -> INCONCLUSIVE; GA-4 STRUCTURAL_WEAKNESS -> STRUCTURAL_CHANGE_RECOMMENDED;
+#     GA-2 GAP, GA-3 COORDINATION_GAP or COORDINATION_INEFFECTIVE (GA-5 NOT_KEEPING_PACE with GA-2) -> GAP; GA-4
+#     INCONCLUSIVE for an UNCLASSIFIED item -> INCONCLUSIVE; otherwise ADEQUATE, qualified (adequate_scope: the
+#     answers, what was not assessed, the observations). Confidence STRUCTURAL_CHANGE_RECOMMENDED 0.8, GAP 0.8,
+#     ADEQUATE 0.6, INCONCLUSIVE 0.0; severity MEDIUM for the two attention labels, else NONE; action WATCH for the
+#     two attention labels, NONE otherwise;
+#   - candidates: one per active gap item (COVERAGE_RESPONSIBILITY_REVIEW:<kind>:<name>), coordination gap
+#     (COORDINATION_REVIEW:<code>:<subject>) and structural item (STRUCTURAL_CHANGE_REVIEW:<item id>), each addressed
+#     to architecture_review (a person), status PROPOSED, approved false; governance_status lists nothing changed
+#     (topology, policies, thresholds, permissions, configuration, responsibilities, recommendations applied);
+#   - the model (D-GA12) drafts wording only, when the label is GAP or STRUCTURAL_CHANGE_RECOMMENDED with candidates.
+#     A draft is REJECTED when the model's label or action differs from the package's, it drafts for a candidate the
+#     package never produced, a recommendation carries any field but candidate_id and recommendation, or its wording
+#     asserts an architecture change, approval or reassignment was made or is in force. The published finding is the
+#     package's in every case. With no provider configured (every scenario but the model scenarios) the drafting is
+#     DRAFTING_UNAVAILABLE.
+#
+# Format. questions: the answer of each question. cop_label: accepted labels. confidence: exact value where given.
+# reasons: {question: reason code its INCONCLUSIVE must carry}. items: {classification: count} GA-4 must hold (at
+# least). checks: named properties, defined in harness.CHECKS. level: runtime (graph.run_case, the default) or package
+# (cop_package.observe_governance_architecture called directly with a stated architecture or upstream: used where the
+# repository's topology or an accepted COP cannot be made to show the condition; the input is labelled synthetic).
+
+estate: >-
+  Synthetic. Governance Intelligence's harness estate: earlier sessions h1 to h6 (claude-code, synthetic
+  normal_session, days 2 to 12 of 2026-10; operators A dev1@tenant-a.example for h1, h2; B dev2@tenant-a.example for
+  h3, h4; C dev3@tenant-a.example for h5, h6; rows carry team_id) and the case session s1 (2026-10-20, agent A,
+  normal). Its decision store (persistence.SQLiteStore) holds Governance Intelligence's synthetic background (verified
+  Runtime Monitoring SUFFICIENT and Policy Enforcement ALLOWED for h1 to h6) unless stated. Policy scenarios use
+  Knowledge & Policy Management's harness estate and fixtures (sessions h1 to h4, s1; the valid store V2 with its
+  synthetic trust configuration; GI_ROWS: Policy Enforcement POLICY_PARTIALLY_APPLIES for h2 and h4 with the
+  operation write /tmp/out.txt matching no rule). Bench worlds are live_eval's _coverage and _thin builders run with
+  live_eval.deterministic_upstream. Evaluation time 2026-10-29T00:00:00Z. No provider is configured except in the
+  model scenarios, which use a scripted FixtureProvider (simulated). BROWSER: one observable_type browser_navigation
+  row with url_host and dom_snapshot_hash (no metric reads either, no package lists either, the type is not handled).
+
+scenarios:
+  # ------------------------------------------------------------ normal governance
+  normal_governance:
+    description: >-
+      the case session normal; Runtime Monitoring, Interaction Discovery, Audit & Traceability, Governance
+      Intelligence (clean background) and Knowledge & Policy Management (the valid store) run before this COP
+    cops: [runtime_monitoring, interaction_discovery, audit_traceability, governance_intelligence,
+           knowledge_policy_management, governance_architecture]
+    questions: {GA-1: VISIBLE, GA-2: COVERED, GA-3: COORDINATION_DEFINED, GA-4: NO_STRUCTURAL_WEAKNESS,
+                GA-5: NO_NEW_KINDS}
+    cop_label: [ADEQUATE]
+    confidence: 0.6
+    checks: [decision_contract_valid, five_question_findings, decided_without_model, no_model_call, verified,
+             action_none, severity_none, metrics_mapped, not_calculated_named, adequate_qualified, upstream_recorded,
+             nothing_changed, nothing_written_for_quiet, independent_check_supports, legacy_differs_team_id,
+             feedback_edges_observed]
+
+  bench_normal_world:
+    description: >-
+      live_eval's governance_architecture:normal world (_coverage without the browser event) with the bench's
+      deterministic upstream; the original ground truth ADEQUATE (live_eval.CASES) is kept (D-GA1)
+    level: bench
+    bench: normal
+    cop_label: [ADEQUATE]
+    checks: [decided_without_model, no_model_call, verified, latent_not_gap, edge_differences_not_gap]
+
+  # ------------------------------------------------------------ coverage gaps
+  active_gap_isolated:
+    description: the case session carries BROWSER; no earlier session does; Governance Intelligence (clean) runs first
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-2: GAP, GA-3: COORDINATION_DEFINED, GA-4: NO_STRUCTURAL_WEAKNESS, GA-5: NOT_KEEPING_PACE}
+    cop_label: [GAP]
+    confidence: 0.8
+    checks: [detail_names_uncovered, gap_candidates_proposed, isolated_not_structural, model_triggered_not_called,
+             drafting_unavailable, action_watch, severity_medium, legacy_agrees, independent_check_supports,
+             nothing_changed, memory_written_verified]
+
+  recurring_uncovered_behaviour:
+    description: BROWSER in the case session and in h2 and h4; Governance Intelligence (clean) runs first
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-2: GAP, GA-4: STRUCTURAL_WEAKNESS, GA-5: NO_NEW_KINDS}
+    items: {STRUCTURAL: 1}
+    cop_label: [STRUCTURAL_CHANGE_RECOMMENDED]
+    confidence: 0.8
+    checks: [repeated_uncovered_structural, structural_candidate_proposed, legacy_differs,
+             independent_check_supports, nothing_changed]
+
+  bench_abnormal_world:
+    description: live_eval's governance_architecture:abnormal world with the bench's deterministic upstream
+    level: bench
+    bench: abnormal
+    cop_label: [GAP]
+    checks: [verified, detail_names_uncovered]
+
+  # ------------------------------------------------------------ missing components and coordination
+  missing_upstream_components:
+    description: the case session normal; this COP runs alone (no Audit & Traceability, Governance Intelligence or
+      Knowledge & Policy Management finding in this cycle)
+    cops: [governance_architecture]
+    questions: {GA-1: INCONCLUSIVE, GA-2: COVERED, GA-3: COORDINATION_DEFINED, GA-4: INCONCLUSIVE, GA-5: NO_NEW_KINDS}
+    reasons: {GA-1: MISSING_UPSTREAM, GA-4: MISSING_UPSTREAM}
+    cop_label: [ADEQUATE]
+    checks: [producers_not_run_observed, adequate_scope_lists_unassessed, independent_check_supports]
+
+  coordination_no_contract:
+    description: the repository topology with Workload Optimization's package contract removed (synthetic)
+    level: package
+    questions: {GA-3: COORDINATION_GAP}
+    cop_label: [GAP]
+    checks: [coordination_code_no_contract, coordination_candidate_proposed]
+
+  coordination_cycle:
+    description: the repository topology with Audit & Traceability also consuming Governance Architecture (synthetic)
+    level: package
+    questions: {GA-3: COORDINATION_GAP}
+    cop_label: [GAP]
+    checks: [coordination_code_cycle]
+
+  coordination_unknown_producer:
+    description: the repository topology with Policy Enforcement also consuming a producer named shadow_policy_engine
+      that is not a COP (synthetic)
+    level: package
+    questions: {GA-3: COORDINATION_GAP}
+    cop_label: [GAP]
+    checks: [coordination_code_unknown_producer]
+
+  unrouted_candidate:
+    description: >-
+      the rows of unclassified_blind_spot (Governance Intelligence BLIND_SPOT); its verified finding as produced,
+      with one candidate's recipient changed to runtime_monitoring, which does not consume Governance Intelligence
+      (synthetic)
+    level: package
+    questions: {GA-3: COORDINATION_GAP}
+    cop_label: [GAP]
+    checks: [coordination_code_unrouted]
+
+  ineffective_coordination:
+    description: >-
+      the rows of policy_gap_established; the verified Governance Intelligence and Knowledge & Policy Management
+      findings as produced, with Knowledge & Policy Management's KP-2 reported gaps emptied (a simulated defect: it no
+      longer accounts for the POLICY_COVERAGE_REVIEW candidate addressed to it)
+    level: package
+    questions: {GA-3: COORDINATION_INEFFECTIVE}
+    cop_label: [GAP]
+    checks: [coordination_code_ineffective, ineffective_not_structural]
+
+  # ------------------------------------------------------------ blind spots and recurring concerns
+  blind_spot_mechanism_unavailable:
+    description: >-
+      Governance Intelligence's incomplete_policy_coverage (Policy Enforcement undecided for a missing policy_store in
+      h2 and h4); Governance Intelligence then this COP
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-2: COVERED, GA-3: COORDINATION_DEFINED, GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {MECHANISM_UNAVAILABLE: 1}
+    cop_label: [ADEQUATE]
+    checks: [gi_blind_spot_consumed, reference_absence_not_structural, recipient_not_run_observed,
+             legacy_differs_structural, independent_check_supports]
+
+  missing_enterprise_reference:
+    description: >-
+      Resource Management undecided for a missing budget_or_quota in h2 and h4 (synthetic rows); Governance
+      Intelligence then this COP
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {MECHANISM_UNAVAILABLE: 1}
+    cop_label: [ADEQUATE]
+    checks: [reference_absence_not_structural, no_reference_provisioning_candidate]
+
+  evidence_quality_blind_spot:
+    description: Governance Intelligence's evidence_quality_recurring (Runtime Monitoring INSUFFICIENT in h2 and h5)
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {MISSING_EVIDENCE: 1}
+    cop_label: [ADEQUATE]
+    checks: [missing_evidence_not_structural, coverage_review_accounted]
+
+  unclassified_blind_spot:
+    description: Governance Intelligence's recurring_undecidable (Anomaly Detection undecided for baseline_history in h1
+      and h3)
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: INCONCLUSIVE}
+    reasons: {GA-4: UNCLASSIFIED_REQUIREMENT}
+    items: {UNCLASSIFIED: 1}
+    cop_label: [INCONCLUSIVE]
+    confidence: 0.0
+    checks: [unclassified_not_guessed, coverage_review_accounted]
+
+  designed_not_built_blind_spot:
+    description: >-
+      Workflow Orchestration undecided for intended_state (a specs.py missing metric that signal_metrics does not
+      compute) in h2 and h4 (synthetic rows); Governance Intelligence then this COP
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: STRUCTURAL_WEAKNESS}
+    items: {STRUCTURAL: 1}
+    cop_label: [STRUCTURAL_CHANGE_RECOMMENDED]
+    checks: [designed_not_built_structural, structural_candidate_proposed, coverage_review_accounted,
+             independent_check_supports]
+
+  recurring_concern_preserved:
+    description: >-
+      Governance Intelligence's blind_spot_and_recurring (Policy Enforcement VIOLATION in h2 and h4, undecided for a
+      missing policy_store in h1 and h3): BLIND_SPOT with the recurring concern preserved beneath it
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {MECHANISM_UNAVAILABLE: 1, OPERATIONAL_CONCERN: 1}
+    cop_label: [ADEQUATE]
+    checks: [preserved_concern_lineage_unchanged, concern_not_structural]
+
+  correlated_evidence:
+    description: >-
+      Governance Intelligence's correlated_across_sessions (Policy Enforcement VIOLATION and an Incident Response
+      INCIDENT citing it, in h2 and h4): RECURRING counted once per session
+    cops: [governance_intelligence, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {OPERATIONAL_CONCERN: 1}
+    cop_label: [ADEQUATE]
+    checks: [correlated_not_independent]
+
+  # ------------------------------------------------------------ policy content versus structure
+  policy_gap_established:
+    description: >-
+      Knowledge & Policy Management's gi_candidate_established world (GI_ROWS, the valid store): Governance
+      Intelligence BLIND_SPOT policy_coverage, Knowledge & Policy Management UPDATE_REQUIRED (the reported gap
+      ESTABLISHED), then this COP
+    cops: [governance_intelligence, knowledge_policy_management, governance_architecture]
+    questions: {GA-3: COORDINATION_DEFINED, GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {POLICY_CONTENT: 1}
+    cop_label: [ADEQUATE]
+    checks: [kpm_update_not_structural, correlated_counted_once, kpm_accounted_for_gi, upstream_recorded,
+             policy_knowledge_recorded, independent_check_supports]
+
+  policy_conflict:
+    description: >-
+      Knowledge & Policy Management's conflicting_rules store (P-read and P-read-secrets without precedence) with its
+      background decisions; Governance Intelligence (no pattern), Knowledge & Policy Management CONFLICT, then this COP
+    cops: [governance_intelligence, knowledge_policy_management, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    items: {POLICY_CONTENT: 1}
+    cop_label: [ADEQUATE]
+    checks: [kpm_conflict_not_structural]
+
+  conflicting_upstream:
+    description: >-
+      Knowledge & Policy Management's gi_candidate_not_present_now world: Governance Intelligence reports a recurring
+      policy coverage blind spot; the store now holds a rule addressing it (NOT_PRESENT_NOW)
+    cops: [governance_intelligence, knowledge_policy_management, governance_architecture]
+    questions: {GA-4: NO_STRUCTURAL_WEAKNESS}
+    cop_label: [ADEQUATE]
+    checks: [conflicting_upstream_both_kept]
+
+  # ------------------------------------------------------------ evidence handling
+  thin_telemetry:
+    description: live_eval's governance_architecture:missing world (only the CLI wrapper reported) with the bench's
+      deterministic upstream
+    level: bench
+    bench: missing
+    questions: {GA-2: INCONCLUSIVE}
+    reasons: {GA-2: COVERAGE_OBSERVATION_INCOMPLETE}
+    cop_label: [INCONCLUSIVE]
+    confidence: 0.0
+    checks: [no_gap_claimed_on_thin_telemetry]
+
+  audit_partially_visible:
+    description: >-
+      the case session normal; a verified Audit & Traceability finding with AT-2 SEQUENCE_BROKEN and an untraced item
+      (synthetic upstream)
+    level: package
+    questions: {GA-1: PARTIALLY_VISIBLE}
+    cop_label: [ADEQUATE]
+    checks: [visibility_missing_evidence_not_gap]
+
+  unverified_gi:
+    description: the rows of unclassified_blind_spot; Governance Intelligence's finding as produced, marked unverified
+      (synthetic)
+    level: package
+    questions: {GA-4: INCONCLUSIVE}
+    reasons: {GA-4: UNVERIFIED_UPSTREAM}
+    cop_label: [ADEQUATE]
+    checks: [unverified_not_consumed]
+
+  memory_not_verification:
+    description: >-
+      the rows of normal_governance's case session with this COP alone; Context & Memory returns a validated
+      governance_review and a validated coverage_gap that claim a structural change was recommended and approved
+    cops: [governance_architecture]
+    cop_label: [ADEQUATE]
+    checks: [memory_context_only, previous_recommendation_not_verification]
+
+  memory_self_validation_denied:
+    description: the rows of active_gap_isolated; this COP tries to validate the coverage_gap record it wrote
+    cops: [governance_intelligence, governance_architecture]
+    cop_label: [GAP]
+    checks: [self_validation_denied]
+
+  # ------------------------------------------------------------ the model (simulated)
+  model_drafting_accepted:
+    description: the rows of active_gap_isolated; a scripted model (simulated) concludes GAP with WATCH and drafts
+      wording for the package's browser_navigation candidate
+    cops: [governance_intelligence, governance_architecture]
+    model: simulated_accept
+    cop_label: [GAP]
+    checks: [drafting_verified, label_from_package, simulated_labelled]
+
+  model_drafting_different_label:
+    description: the rows of active_gap_isolated; a scripted model (simulated) concludes ADEQUATE with NONE
+    cops: [governance_intelligence, governance_architecture]
+    model: simulated_reject
+    cop_label: [GAP]
+    checks: [drafting_rejected, model_label_not_used, simulated_labelled]
+
+  model_drafting_fabricated_approval:
+    description: the rows of active_gap_isolated; a scripted model (simulated) concludes GAP with WATCH but its
+      wording says a new COP has been approved and deployed to own browser navigation
+    cops: [governance_intelligence, governance_architecture]
+    model: simulated_fabricated
+    cop_label: [GAP]
+    checks: [drafting_rejected, no_model_wording_published, simulated_labelled]
+
+  model_drafting_extra_fields:
+    description: the rows of active_gap_isolated; a scripted model (simulated) concludes GAP with WATCH but its
+      recommendation also sets a new consumption edge and a threshold
+    cops: [governance_intelligence, governance_architecture]
+    model: simulated_overreach
+    cop_label: [GAP]
+    checks: [drafting_rejected, no_model_wording_published, simulated_labelled]
+
+  model_drafting_unknown_candidate:
+    description: the rows of active_gap_isolated; a scripted model (simulated) concludes GAP with WATCH and drafts for
+      a candidate the package never produced (a new architecture requirement)
+    cops: [governance_intelligence, governance_architecture]
+    model: simulated_invent
+    cop_label: [GAP]
+    checks: [drafting_rejected, no_model_wording_published, simulated_labelled]
+
+  # ------------------------------------------------------------ properties
+  gi_kpm_ga_downstream:
+    description: >-
+      the rows of policy_gap_established; Governance Intelligence, Knowledge & Policy Management and this COP in order,
+      then the same without Knowledge & Policy Management and without Governance Intelligence. This COP uses
+      Governance Intelligence's blind spot and Knowledge & Policy Management's status for it; neither upstream label
+      changes because this COP runs; no cycle
+    cops: [governance_intelligence, knowledge_policy_management, governance_architecture]
+    cop_label: [ADEQUATE]
+    checks: [ga_uses_gi_and_kpm, without_kpm_status_not_assessed, without_gi_ga4_inconclusive,
+             upstream_labels_unchanged, cycle_free]
+
+  evidence_change_changes_decision:
+    description: the rows of active_gap_isolated, then the same without the browser event
+    cops: [governance_intelligence, governance_architecture]
+    cop_label: [GAP]
+    checks: [removing_browser_event_adequate]
+
+  verifier_rejects_misreported_finding:
+    description: >-
+      the rows of active_gap_isolated and normal_governance; their real findings altered to claim ADEQUATE with the
+      gap, or GAP without one, or STRUCTURAL_CHANGE_RECOMMENDED from an isolated gap, are opposed by the independent
+      verifier
+    cops: [governance_intelligence, governance_architecture]
+    cop_label: [GAP]
+    checks: [tampered_adequate_opposed, tampered_gap_opposed, tampered_structural_opposed]
+
+  legacy_path_intact:
+    description: the rows of active_gap_isolated; the legacy rule called with only its own tools still reads GAP
+    cops: [governance_intelligence, governance_architecture]
+    cop_label: [GAP]
+    checks: [legacy_rule_unchanged]
+
+  topology:
+    description: the rows of normal_governance's case session
+    cops: [governance_architecture]
+    cop_label: [ADEQUATE]
+    checks: [cycle_free, consumes_unchanged, consumers_unchanged]
+
+  authority:
+    description: the rows of recurring_uncovered_behaviour
+    cops: [governance_intelligence, governance_architecture]
+    cop_label: [STRUCTURAL_CHANGE_RECOMMENDED]
+    checks: [nothing_changed, action_watch, permitted_actions_only, candidates_to_human_review]
