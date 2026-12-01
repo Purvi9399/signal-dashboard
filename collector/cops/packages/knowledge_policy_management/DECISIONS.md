@@ -211,8 +211,8 @@ Ground truth for revision 2 (22 scenarios, GT-F4) was committed and pushed (939e
 | Bench | 51 PASS, 1 FAIL, 2 INCONCLUSIVE, unchanged; knowledge_policy_management 3/3. The FAIL (`governance_architecture:normal`) is pre-existing and kept separate; its expectation is unchanged |
 
 Labels: every first-build scenario keeps its expected label (no_applicable_policy through the GT-F4 fixture). Of the
-22 revision-2 scenarios, 9 read CURRENT, 7 INCONCLUSIVE (mapping missing, conflicting, expired, untrusted or with an
-unauthorized authorizer; multiple policy identities; overrides without trust) and 6 UPDATE_REQUIRED (supersession
+22 revision-2 scenarios, 8 read CURRENT, 7 INCONCLUSIVE (mapping missing, conflicting, expired, untrusted or with an
+unauthorized authorizer; multiple policy identities; overrides without trust) and 7 UPDATE_REQUIRED (supersession
 contradicting dates, mapping says the policy does not apply, approver authorization expired, unauthorized revocation,
 expired grantor authorization, incomplete override, invalid exception period); the legacy rule reads CURRENT in all
 22. Generated evaluation and bench files were restored; no dashboard export was regenerated.
