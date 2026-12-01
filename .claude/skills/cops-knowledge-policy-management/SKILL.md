@@ -15,15 +15,16 @@ from the workbook or `docs/cops/cop_catalogue.json`.
 
 - **Contract:** `METRICS.yaml`: KP-1 to KP-4 (COMPLETE_DELEGATION_DATA rows 240 to 246) and KP-5 (row 248 theme
   "Policy evolution"); the 17-metric mapping (14 observed never counted, 3 NOT_CALCULATED); `references`
-  (policy_store fields, reference_trust, decision_store, agent_policy_mapping, override_records);
+  (`policy_registry/1` policy_store fields, reference_trust, decision_store, `agent_policy_mapping/1`,
+  override_records);
   `pe_reported_gap_answers`; `gi_candidate_kind`; `not_read`; `upstream`; `update_answers`; `severity`,
   `confidence`, `responses`; `improvements`; `recipient`; `model_role: update_requirement_drafting` and `model`;
   `operations`.
 - **Explanations:** `SPEC.md`, `INTERPRETATION.md`, `MEMORY.md`, `CONNECTIONS.md`, `DECISIONS.md`.
-- **Ground truth:** `GROUND_TRUTH.yaml` (47 scenarios, fixture corrections GT-F1 to GT-F3 at its head). The harness is
-  `harness.py`.
+- **Ground truth:** `GROUND_TRUTH.yaml` (69 scenarios: 47 of the first build and 22 of revision 2; fixture corrections
+  GT-F1 to GT-F4 at its head). The harness is `harness.py`.
 - **Answers and label:** `collector/cops/runtime/cop_package.py`, Knowledge & Policy Management section:
-  `kp_versions`, `kp_trust`, `kp_provenance`, `kp_authority`, `kp_conflicts`, `kp_dependencies`, `kp_covers`,
+  `kp_policy_ids`, `kp_mapping`, `kp_versions`, `_kp_validity`, `_kp_overrides`, `_kp_supersessions`, `kp_trust`, `kp_provenance`, `kp_authority`, `kp_conflicts`, `kp_dependencies`, `kp_covers`,
   `kp_reported_gaps`, `_kp1` to `_kp5`, `kp_precedents`, `observe_knowledge_policy_management`,
   `assess_knowledge_policy_management`, `kp_label`, `kp_current_scope`, `kp_preserved_findings`,
   `decide_knowledge_policy_management`, `_kp_drafting`, `interpreted_knowledge_policy_management`. The independent
@@ -58,6 +59,10 @@ from the workbook or `docs/cops/cop_catalogue.json`.
 8. Legacy tools read every version regardless of tenant (I-KP3): never carry legacy claims or rationale text into the
    finding.
 9. `signal_metrics` is unchanged; no threshold is added. Never edit GROUND_TRUTH.yaml expectations to match an output.
+10. Applicability of an agent- or group-scoped version comes only from a verified `agent_policy_mapping/1`; the
+    agent's identity alone never establishes it, and unresolved applicability stays INCONCLUSIVE (U-KP2).
+11. Override records are checked as records only, never interpreted or granted (U-KP3). Validity periods are start
+    inclusive, end exclusive (D-KP12). A draft never supersedes a version.
 
 ## Checks to run after a change
 

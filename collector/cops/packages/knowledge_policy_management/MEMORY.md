@@ -14,7 +14,8 @@ validates a new one, and a record saying an update was approved does not show it
 
 This COP is not a second memory retrieval COP: historical policy versions come from the policy store itself, earlier
 enforcement decisions from the decision store, and only its own records from memory. Policy Enforcement's
-`enforcement_record` memory is not read (U-KP4).
+`enforcement_record` memory is not read, and no separate path for it is introduced (U-KP4, decided 2026-11-30):
+precedents are verified, tenant-scoped decision-store rows, and memory never establishes an authorization.
 
 ## Write
 

@@ -34,9 +34,12 @@ free (harness `topology`).
 
 ## Enterprise reference data
 
-`reference_trust/1` gains an optional `policy_store` reference (sources, approvers), supplied by the enterprise
-administrator (P-AL1). The synthetic fixture is `synthetic.reference_trust(policy_store=True)`; its identities are
-fixtures. The policy registry contract itself is not approved (U-KP1).
+`reference_trust/1` gains optional `policy_store` and `agent_policy_mapping` references (sources, approvers),
+supplied by the enterprise administrator (P-AL1). The policy registry (`policy_registry/1`, U-KP1), the
+agent-to-policy mapping (`agent_policy_mapping/1`, U-KP2) and override records (U-KP3) are approved contracts
+(purvi, 2026-11-30). No enterprise instance exists in this repository: the fixtures
+(`synthetic.reference_trust(policy_store=True, agent_policy_mapping=True)`, `synthetic.agent_policy_mapping`, the
+harness registries) are synthetic, and their identities are not enterprise defaults (U-KP6).
 
 ## Memory
 

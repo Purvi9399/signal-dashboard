@@ -1520,8 +1520,8 @@ def t_assess_knowledge_policy_questions(case, a, ctx):
     """The five Knowledge & Policy Management questions (cop_package): the policy_store artifact, the
     reference_trust/1 configuration, this tenant's and unscoped decision rows (unscoped rows are excluded and
     counted; another tenant's rows are never selected), the consumed findings of this cycle (Governance
-    Intelligence, Policy Enforcement) and validated policy_conflict memory, context only, through Context & Memory's
-    retrieval contract (packages/knowledge_policy_management/MEMORY.md)."""
+    Intelligence, Policy Enforcement), the agent_policy_mapping/1 artifact (U-KP2) and validated policy_conflict
+    memory, context only, through Context & Memory's retrieval contract (packages/knowledge_policy_management/MEMORY.md)."""
     st = case.decision_store
     rows = st.select("cop_decisions", "tenant_id = ? OR tenant_id IS NULL", (case.tenant_id,)) \
         if st is not None else None
@@ -1535,9 +1535,10 @@ def t_assess_knowledge_policy_questions(case, a, ctx):
     q = cop_package.assess_knowledge_policy_management(
         case.rows, case.session_id, case.cfg, case.computed_at, case.artifact("policy_store"),
         case.artifact("reference_trust"), rows, case.tenant_id, None, ctx.get("upstream"), memory,
-        case.artifact("source_events"), case.artifact("native_transcripts"))
+        case.artifact("source_events"), case.artifact("native_transcripts"), case.artifact("agent_policy_mapping"))
     return {"questions": q, "policy_store_supplied": case.artifact("policy_store") is not None,
             "trust_supplied": case.artifact("reference_trust") is not None,
+            "mapping_supplied": case.artifact("agent_policy_mapping") is not None,
             "decision_store_supplied": st is not None, "memory_supplied": memory is not None,
             "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
             "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}

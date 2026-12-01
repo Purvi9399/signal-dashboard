@@ -8,7 +8,7 @@
 
 cop: knowledge_policy_management
 contract: cop_metrics/1
-version: 2026-11-30.1
+version: 2026-11-30.2
 
 sources:
   questions: >-
@@ -143,26 +143,34 @@ not_calculated:
 references:
   policy_store:
     questions: [KP-1, KP-2, KP-3, KP-4, KP-5]
+    contract: policy_registry/1
     supplied_as: CaseData.artifact('policy_store'); requirements.py REQUIRED for CURRENT
     fields:
-      store: [versions, authorisations, exceptions, source, provider, tenant_id, synthetic]
-      version: [version, effective, effective_from, expires, effective_to, approved_by, rules, dependencies,
-                precedence, scope]
+      store: [contract, policy_id, versions, authorisations, exceptions, overrides, source, provider, tenant_id,
+              synthetic]
+      version: [policy_id, version, effective, effective_from, expires, effective_to, approved_by, rules, dependencies,
+                precedence, scope, supersedes]
+      scope: [tenant_id, agents, groups]
       rule: [id, action, resource_pattern, effect, applies_to]
       authorisation: [version, approved_by, approved_at, justification]
-      exception: [exception_id, version, principal, granted_by, valid_from, valid_to, justification]
+      exception: [exception_id, version, principal, granted_by, valid_from, valid_to, valid_until, justification]
+      override: [override_id, subject, policy_id, rule, scope, granted_by, granted_at, justification, valid_from,
+                 valid_until, revoked_at, revoked_by, revocation_justification]
     note: >-
-      the existing policy store shape (tools.latest_policy, synthetic.policy_store) plus optional fields named by the
-      registry's policy_registry and policy_exceptions contracts (effective_from, scope) and the workbook's row 240
-      and 244 enterprise data (expiration dates, approval timestamps, justifications). No enterprise contract version
-      for the policy registry is approved (U-KP1); unknown fields are never read
+      policy_registry/1 (purvi, 2026-11-30, U-KP1): a versioned, tenant-scoped policy registry supplied and authorized
+      by the enterprise policy administrator, with policy identity, version, scope, effective and expiry dates, rules,
+      provenance, approval records and supersession relationships. One registry artifact is assessed as one policy.
+      No enterprise registry is supplied in this repository: every registry in the harness is synthetic. Unknown
+      fields and free text are never read
   reference_trust:
     questions: [KP-1, KP-3]
     supplied_as: CaseData.artifact('reference_trust') (reference_trust/1, P-AL1)
     note: >-
       the trust configuration the enterprise administrator supplies (P-AL1). Its policy_store reference lists the
-      trusted (source, provider) pairs and the approvers of policy versions and exceptions with their effective
-      periods. Without it, or without a policy_store reference, approval authority cannot be verified
+      trusted (source, provider) pairs and the approvers of policy versions, exceptions and overrides with their
+      effective periods; its agent_policy_mapping reference (U-KP2) lists the trusted mapping sources and
+      authorizers. Without it, or without the reference, approval authority or applicability cannot be verified.
+      Its identities in the harness are synthetic fixtures, not enterprise defaults (U-KP6)
   decision_store:
     questions: [KP-2, KP-4]
     supplied_as: CaseData.decision_store (persistence cop_decisions)
@@ -172,12 +180,26 @@ references:
       established
   agent_policy_mapping:
     questions: [KP-1]
+    contract: agent_policy_mapping/1
+    supplied_as: CaseData.artifact('agent_policy_mapping')
+    fields:
+      store: [contract, version, tenant_id, source, provider, memberships, mappings, synthetic]
+      membership: [agent, group, effective, expires, authorized_by, authorized_at, tenant_id]
+      mapping: [mapping_id, subject_type, subject, policy_id, applies, effective, expires, authorized_by,
+                authorized_at, tenant_id]
     note: >-
-      row 240 column 5 names agent-to-policy mappings; none exists. Applicability is read only from a version's
-      scope.agents; mixed scopes are AMBIGUOUS (D-KP7, U-KP2)
+      agent_policy_mapping/1 (purvi, 2026-11-30, U-KP2): a separate, versioned enterprise mapping of authorized
+      identities and groups to policies, with effective dates and provenance, verified against reference_trust/1
+      references.agent_policy_mapping. A version scoped to agents or groups applies only through it; unresolved
+      applicability is INCONCLUSIVE. The agent's identity alone never establishes which policies apply
   override_records:
     questions: [KP-3]
-    note: no override record contract exists; overrides are not assessed (U-KP3)
+    contract: policy_registry/1 overrides
+    note: >-
+      override records (purvi, 2026-11-30, U-KP3) are checked as records only: subject, policy and rule, authorized
+      grantor, justification, scope, valid_from (inclusive), valid_until (exclusive), revocation and approval
+      provenance. Override interpretation is not activated: no override changes a rule, coverage, conflict,
+      precedent or version, and this COP grants no override authority
 
 # Policy Enforcement answers this COP reads (by Policy Enforcement's contract, never re-decided): PE-1's operations
 # matching no rule are reported unaddressed situations (D-KP10).

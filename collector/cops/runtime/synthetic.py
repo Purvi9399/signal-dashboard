@@ -169,6 +169,33 @@ POLICY_APPROVER = "enterprise-admin@tenant-a.example"
 # packages/knowledge_policy_management D-KP6: the synthetic policy registry and its approver (fixtures, not proposed)
 POLICY_STORE_SOURCE, POLICY_STORE_PROVIDER = "synthetic-policy-registry", "synthetic-grc"
 POLICY_STORE_APPROVER, POLICY_STORE_FROM = "security-lead@tenant-a.example", "2026-08-01"
+# packages/knowledge_policy_management U-KP2: the synthetic identity directory that holds agent_policy_mapping/1 and
+# its authorizer (fixtures, not enterprise defaults)
+MAPPING_SOURCE, MAPPING_PROVIDER = "synthetic-identity-directory", "synthetic-iam"
+MAPPING_AUTHORIZER = POLICY_APPROVER
+
+
+def agent_policy_mapping(mappings=(), memberships=(), tenant_id="tenant-a", authorized_at="2026-09-30", **over):
+    """A synthetic agent_policy_mapping/1 (packages/knowledge_policy_management U-KP2). mappings: (subject_type,
+    subject, policy_id, applies) or dicts; memberships: (agent, group) or dicts. Each entry effective from
+    POLICY_STORE_FROM and authorized by the synthetic mapping authorizer on authorized_at unless the dict says
+    otherwise. over: store fields to replace (None removes one)."""
+    def entry(x, base):
+        e = dict(base, effective=POLICY_STORE_FROM, authorized_by=MAPPING_AUTHORIZER, authorized_at=authorized_at)
+        e.update(x)
+        return e
+    ms = [entry(m if isinstance(m, dict) else {"subject_type": m[0], "subject": m[1], "policy_id": m[2],
+                                               "applies": m[3]}, {"mapping_id": f"MAP-{i + 1}"})
+          for i, m in enumerate(mappings)]
+    gs = [entry(g if isinstance(g, dict) else {"agent": g[0], "group": g[1]}, {}) for g in memberships]
+    r = {"contract": "agent_policy_mapping", "version": "1", "tenant_id": tenant_id, "source": MAPPING_SOURCE,
+         "provider": MAPPING_PROVIDER, "memberships": gs, "mappings": ms, "synthetic": True}
+    for k, v in over.items():
+        if v is None:
+            r.pop(k, None)
+        else:
+            r[k] = v
+    return r
 
 
 def _period(start="2026-10-01", end=None):
@@ -204,13 +231,15 @@ TEAM_SOURCE, TEAM_PROVIDER = "synthetic-org-directory", "synthetic-hr"
 
 def reference_trust(registry_sources=None, registry_approvers=None, change_approvers=None, policy_sources=None,
                     policy_approvers=None, effective_from="2026-10-01", team_mapping=False, policy_store=False,
-                    **over):
+                    agent_policy_mapping=False, **over):
     """A reference_trust/1 configuration (packages/agent_lifecycle_management D-AL22): the trusted sources and the
     authorized approvers per reference, effective from effective_from, approved by the synthetic trust administrator.
     team_mapping: also list the agent_team_mapping reference (packages/governance_intelligence D-GI22), its source
     and the synthetic enterprise administrator as approver. policy_store: also list the policy_store reference
     (packages/knowledge_policy_management D-KP6): the synthetic policy registry as source and the synthetic security
-    lead as approver of policy versions and exceptions from 2026-09-01. Every identity in it is synthetic."""
+    lead as approver of policy versions and exceptions from 2026-08-01. agent_policy_mapping: also list the
+    agent_policy_mapping reference (U-KP2): the synthetic identity directory and the synthetic enterprise administrator
+    as authorizer from 2026-08-01. Every identity in it is synthetic."""
     p = _period(effective_from)
     t = {"contract": "reference_trust", "version": "1", "effective_period": dict(p), "source": "synthetic-fixture",
          "provider": "synthetic-trust-admin", "approved_by": TRUST_APPROVER, "approved_at": effective_from,
@@ -234,6 +263,12 @@ def reference_trust(registry_sources=None, registry_approvers=None, change_appro
         t["references"]["policy_store"] = {
             "sources": [{"source": POLICY_STORE_SOURCE, "provider": POLICY_STORE_PROVIDER}],
             "approvers": [{"identity": POLICY_STORE_APPROVER, "role": "policy_approver",
+                           "effective_period": _period(POLICY_STORE_FROM)}]}
+    if agent_policy_mapping:
+        # packages/knowledge_policy_management U-KP2: the synthetic identity directory and its authorizer
+        t["references"]["agent_policy_mapping"] = {
+            "sources": [{"source": MAPPING_SOURCE, "provider": MAPPING_PROVIDER}],
+            "approvers": [{"identity": MAPPING_AUTHORIZER, "role": "enterprise_administrator",
                            "effective_period": _period(POLICY_STORE_FROM)}]}
     for k, v in over.items():
         if v is None:

@@ -105,11 +105,53 @@ def store(versions, auths, exceptions=None, **kw):
     return s
 
 
-def art(st, trust=True):
+def art(st, trust=True, mapping=None):
+    """trust: True (the standard synthetic configuration), False (none) or a configuration; mapping: an
+    agent_policy_mapping/1 artifact (revision 2, U-KP2)."""
     a = {"policy_store": st} if st is not None else {}
-    if trust:
+    if trust is True:
         a["reference_trust"] = S.reference_trust(policy_store=True)
+    elif trust:
+        a["reference_trust"] = trust
+    if mapping is not None:
+        a["agent_policy_mapping"] = mapping
     return a
+
+
+# ---------------------------------------------------------------- revision 2 fixtures (U-KP1 to U-KP3, D-KP12)
+
+PID, DEV, V2B_ID, V2R_ID = "pol-access", "developers", "pol-2026-10-15", "pol-2026-10-01-r"
+
+
+def trust_with(mapping_ref=True, store_until=None, mapping_until=None):
+    """The synthetic trust configuration with the agent_policy_mapping reference; store_until / mapping_until end
+    the approver's / the mapping authorizer's listed period (exclusive)."""
+    t = S.reference_trust(policy_store=True, agent_policy_mapping=mapping_ref)
+    if store_until:
+        t["references"]["policy_store"]["approvers"][0]["effective_period"]["to"] = store_until
+    if mapping_until:
+        t["references"]["agent_policy_mapping"]["approvers"][0]["effective_period"]["to"] = mapping_until
+    return t
+
+
+def MAP(*mappings, members=((A, DEV),), **kw):
+    return S.agent_policy_mapping(mappings, members, **kw)
+
+
+def gart(mapping, trust=None, scope=None):
+    """V2 of pol-access scoped to group developers (or scope), with mapping."""
+    return art(store([V2(scope=scope or {"groups": [DEV]})], [A2()], policy_id=PID),
+               trust=trust if trust is not None else trust_with(), mapping=mapping)
+
+
+OV1 = {"override_id": "OV-1", "subject": A, "policy_id": PID, "rule": "P-write-prod", "scope": {"tenant_id": "tenant-a"},
+       "granted_by": APPROVER, "granted_at": "2026-10-09", "justification": "synthetic: hotfix window",
+       "valid_from": "2026-10-10", "valid_until": "2026-11-10"}
+REVOKE = {"revoked_at": "2026-10-20", "revoked_by": APPROVER, "revocation_justification": "synthetic: closed early"}
+
+
+def oart(*overrides, trust=True):
+    return art(store([V2()], [A2()], policy_id=PID, overrides=list(overrides)), trust=trust)
 
 
 VALID = lambda: art(store([V2()], [A2()]))                                  # noqa: E731
@@ -247,7 +289,10 @@ WORLDS = {
     "untrusted_store_source": (estate, decisions, lambda: art(store([V2()], [A2()], source="unknown-wiki")), [COP],
                                None),
     "missing_policy_store": (estate, decisions, lambda: art(None), [COP], None),
-    "no_applicable_policy": (estate, decisions, lambda: art(store([V2(scope={"agents": [B]})], [A2()])), [COP], None),
+    # GT-F4: a verified mapping says pol-access applies to agent A; its only version is scoped to agent B
+    "no_applicable_policy": (estate, decisions, lambda: art(store([V2(scope={"agents": [B]})], [A2()], policy_id=PID),
+                                                            trust=trust_with(), mapping=MAP(("agent", A, PID, True))),
+                             [COP], None),
     "future_version_only": (estate, decisions, lambda: art(store([V3()], [A3()])), [COP], None),
     "cross_tenant_versions": (estate, decisions, lambda: art(store(
         [V2(), ver("pol-b-2026-10-20", "2026-10-20", [R("P-b-deny", "*", "*", "deny")],
@@ -293,6 +338,56 @@ WORLDS = {
     "verifier_rejects_misreported_finding": (estate, decisions, lambda: art(store([V2()], [])), [COP], None),
     "topology": (estate, decisions, VALID, [COP], None),
     "authority": (estate, decisions, CONFLICT, [COP], None),
+    # revision 2 (U-KP1 to U-KP3, D-KP12)
+    "supersession_chain": (estate, decisions, lambda: art(store(
+        [V1(), V2(supersedes=V1_ID), ver(V2B_ID, "2026-10-15", rules() + [R("P-write-tmp", "write", "/tmp/*", "allow")],
+                                         supersedes=V2_ID)],
+        [A1(), A2(), auth(V2B_ID, at="2026-10-14", just="synthetic: allow build output")])), [COP], None),
+    "same_date_supersession_declared": (estate, decisions, lambda: art(store(
+        [V2(), ver(V2R_ID, "2026-10-01", rules(False), supersedes=V2_ID)],
+        [A2(), auth(V2R_ID, at="2026-09-30", just="synthetic: reissue")])), [COP], None),
+    "supersession_contradicts_dates": (estate, decisions, lambda: art(store(
+        [V2(supersedes=V2B_ID), ver(V2B_ID, "2026-10-15", rules())],
+        [A2(), auth(V2B_ID, at="2026-10-14", just="synthetic: revision")])), [COP], None),
+    "draft_cannot_supersede": (estate, decisions, lambda: art(store(
+        [V2(), ver("pol-2026-10-15-d", "2026-10-15", [R("P-allow-all", "*", "*", "allow")], by=None, supersedes=V2_ID,
+                   status="approved")], [A2()])), [COP], None),
+    "multiple_policy_identities": (estate, decisions, lambda: art(store(
+        [V2(policy_id=PID), ver("pol-2026-10-01-x", "2026-10-01", [R("P-net", "net", "*", "deny")],
+                                policy_id="pol-network")],
+        [A2(), auth("pol-2026-10-01-x", at="2026-09-30")])), [COP], None),
+    "mapping_applies": (estate, decisions, lambda: gart(MAP(("group", DEV, PID, True))), [COP], None),
+    "mapping_absent": (estate, decisions, lambda: gart(None, scope={"agents": [A]}), [COP], None),
+    "mapping_conflicting": (estate, decisions, lambda: gart(MAP(("group", DEV, PID, True), ("agent", A, PID, False))),
+                            [COP], None),
+    "mapping_authorization_expired": (estate, decisions, lambda: gart(MAP(("group", DEV, PID, True)),
+                                                                      trust_with(mapping_until="2026-09-15")),
+                                      [COP], None),
+    "mapping_trust_absent": (estate, decisions, lambda: gart(MAP(("group", DEV, PID, True)),
+                                                             trust_with(mapping_ref=False)), [COP], None),
+    "mapping_expired_entry": (estate, decisions, lambda: gart(MAP({"subject_type": "group", "subject": DEV,
+                                                                   "policy_id": PID, "applies": True,
+                                                                   "expires": "2026-10-15"})), [COP], None),
+    "mapping_does_not_apply": (estate, decisions, lambda: gart(MAP(("group", DEV, PID, False))), [COP], None),
+    "approver_authorization_expired": (estate, decisions, lambda: art(store([V2()], [A2()]), trust=trust_with(
+        mapping_ref=False, store_until="2026-09-15")), [COP], None),
+    "override_properly_recorded": (estate, decisions, lambda: oart(OV1), [COP], None),
+    "override_revoked": (estate, decisions, lambda: oart(dict(OV1, **REVOKE)), [COP], None),
+    "override_revocation_unauthorized": (estate, decisions, lambda: oart(dict(OV1, **dict(REVOKE, revoked_by=A))),
+                                         [COP], None),
+    "override_grantor_authorization_expired": (estate, decisions, lambda: oart(OV1, trust=trust_with(
+        mapping_ref=False, store_until="2026-10-05")), [COP], None),
+    "override_incomplete": (estate, decisions, lambda: oart({k: v for k, v in OV1.items()
+                                                             if k not in ("justification", "valid_until")}),
+                            [COP], None),
+    "override_without_trust": (estate, decisions, lambda: oart(OV1, trust=False), [COP], None),
+    "override_cross_tenant": (estate, decisions, lambda: oart(dict(OV1, override_id="OV-B", subject="dev9@tenant-b.example",
+                                                                   scope={"tenant_id": "tenant-b"})), [COP], None),
+    "exception_validity_boundaries": (estate, decisions, lambda: art(store([V2()], [A2()], [
+        dict(EX1, valid_to="2026-10-29"), dict(EX1, exception_id="EX-2", valid_from="2026-10-29",
+                                               valid_to="2026-11-10")])), [COP], None),
+    "exception_invalid_period": (estate, decisions, lambda: art(store([V2()], [A2()], [dict(EX1, valid_to="2026-10-05")])),
+                                 [COP], None),
 }
 
 
@@ -466,6 +561,18 @@ def _vers(res):
     return {v["version"]: v for v in _b(res, "KP-1").get("versions") or []}
 
 
+def _map(res):
+    return _b(res, "KP-1").get("mapping") or {}
+
+
+def _ovr(res):
+    return _b(res, "KP-3").get("overrides") or []
+
+
+def _ovr_codes(res):
+    return [p["code"] for o in _ovr(res) for p in o["problems"]]
+
+
 def _cands(res):
     return [c["kind"] for c in _b(res, "KP-5").get("candidates") or []]
 
@@ -496,6 +603,18 @@ def _indep(res):
     return _indep_of(_f(res))
 
 
+def _independent(res):
+    """The independent verifier's verdict on the published finding: the VS-01 component where the finding states a
+    proposition; for INCONCLUSIVE (no proposition to assess) kp_verifier.verify is called directly on the same
+    finding, label and upstream."""
+    item = _indep(res)
+    if item.get("direction") not in (None, "unknown"):
+        return item.get("direction") == "supports", item.get("basis")
+    from ...runtime import kp_verifier as V
+    out = V.verify(res["case"], _f(res), _f(res)["label"], upstream=res.get("upstream"))
+    return out["verdict"] == "supports", {k: c["result"] for k, c in out["checks"].items()} | {"reasons": out["reasons"]}
+
+
 def _provider_calls(res):
     return [x for x in res["llm_invocations"] if x.get("provider") not in (None, "none")]
 
@@ -520,6 +639,19 @@ def _tampered(res, how):
         q = f["cop_specific"]["questions"]
         q["KP-1"]["answer"] = "POLICY_CURRENT"
         q["KP-1"]["basis"]["findings"] = []
+    elif how == "mapping":
+        # applicability claimed from the agent's identity alone: V2 in force and CURRENT without a mapping
+        f, case = copy.deepcopy(_f(res)), res["case"]
+        q = f["cop_specific"]["questions"]
+        q["KP-1"]["answer"], q["KP-1"]["basis"]["in_force"] = "POLICY_CURRENT", V2_ID
+        q["KP-1"]["basis"]["interpretation_reasons"] = []
+    elif how == "records":
+        # the unauthorized revocation reported as a proper record and CURRENT
+        f, case = copy.deepcopy(_f(res)), res["case"]
+        q = f["cop_specific"]["questions"]
+        q["KP-3"]["answer"] = "PROPERLY_RECORDED"
+        for o in q["KP-3"]["basis"].get("overrides") or []:
+            o["problems"], o["recorded"] = [], True
     else:
         f, case = copy.deepcopy(res["conflict"]["finding"]), res["conflict"]["case"]
         q = f["cop_specific"]["questions"]
@@ -697,7 +829,7 @@ CHECKS = {
     "legacy_differs": lambda r: (_cs(r)["legacy_reading"]["label"] != _f(r)["label"]
                                  and ("KP-1", "legacy_reading", "PREVIOUS_READING_DIFFERS") in _limits(r),
                                  _cs(r)["legacy_reading"]),
-    "independent_check_supports": lambda r: (_indep(r).get("direction") == "supports", _indep(r).get("basis")),
+    "independent_check_supports": lambda r: _independent(r),
     "v1_superseded": lambda r: (_vers(r)[V1_ID]["temporal"] == "SUPERSEDED", _vers(r)[V1_ID]),
     "in_force_v2": lambda r: (_b(r, "KP-1").get("in_force") == V2_ID, _b(r, "KP-1").get("in_force")),
     "outdated_expired": lambda r: ("EXPIRED" in _findings1(r) and _b(r, "KP-1").get("in_force") is None
@@ -840,6 +972,57 @@ CHECKS = {
                                                          (_f(r)["label"], r["variant"]["label"])),
     "tampered_authority_opposed": lambda r: _tampered(r, "authority"),
     "tampered_conflict_opposed": lambda r: _tampered(r, "conflict"),
+    "tampered_mapping_opposed": lambda r: _tampered(r, "mapping"),
+    "tampered_records_opposed": lambda r: _tampered(r, "records"),
+    # revision 2
+    "in_force_v2b": lambda r: (_b(r, "KP-1").get("in_force") == V2B_ID, _b(r, "KP-1").get("in_force")),
+    "in_force_v2r": lambda r: (_b(r, "KP-1").get("in_force") == V2R_ID, _b(r, "KP-1").get("in_force")),
+    "earlier_versions_superseded": lambda r: (_vers(r)[V1_ID]["temporal"] == "SUPERSEDED"
+                                              and _vers(r)[V2_ID]["temporal"] == "SUPERSEDED",
+                                              {k: v["temporal"] for k, v in _vers(r).items()}),
+    "no_conflicting_versions": lambda r: (_b(r, "KP-1").get("conflicting_versions") == []
+                                          and _vers(r)[V2_ID]["temporal"] == "SUPERSEDED",
+                                          {k: v["temporal"] for k, v in _vers(r).items()}),
+    "supersession_mismatch_named": lambda r: (
+        bool(_b(r, "KP-1").get("supersession_conflicts"))
+        and "SUPERSESSION_MISMATCH" in [p["code"] for i in _b(r, "KP-3").get("supersessions") or []
+                                        for p in i["problems"]],
+        (_b(r, "KP-1").get("supersession_conflicts"), _b(r, "KP-3").get("supersessions"))),
+    "draft_not_in_force": lambda r: (_vers(r)["pol-2026-10-15-d"]["approval"] == "MISSING_APPROVAL"
+                                     and _vers(r)["pol-2026-10-15-d"]["temporal"] != "IN_FORCE"
+                                     and _vers(r)[V2_ID]["temporal"] == "IN_FORCE", _vers(r)["pol-2026-10-15-d"]),
+    "mapping_status_applies": lambda r: (_map(r).get("status") == "APPLIES" and _map(r).get("agent_groups") == [DEV],
+                                         _map(r)),
+    "mapping_status_conflicting": lambda r: (_map(r).get("status") == "CONFLICTING_MAPPINGS", _map(r)),
+    "mapping_status_not_verified": lambda r: (_map(r).get("status") == "MAPPING_NOT_VERIFIED", _map(r)),
+    "mapping_status_not_mapped": lambda r: (_map(r).get("status") == "NOT_MAPPED"
+                                            and (_map(r).get("excluded") or {}).get("NOT_IN_EFFECT"), _map(r)),
+    "mapping_status_does_not_apply": lambda r: (_map(r).get("status") == "DOES_NOT_APPLY"
+                                                and _vers(r)[V2_ID]["applies"] == "NO", _map(r)),
+    "mapping_entries_unauthorized": lambda r: (_map(r).get("status") == "NOT_MAPPED"
+                                               and (_map(r).get("excluded") or {}).get("UNAUTHORIZED", 0) >= 1, _map(r)),
+    "identity_alone_not_applicability": lambda r: (_map(r).get("status") == "MAPPING_NOT_SUPPLIED"
+                                                   and _vers(r)[V2_ID]["applies"] == "AMBIGUOUS"
+                                                   and _b(r, "KP-1").get("in_force") is None, _map(r)),
+    "override_state_valid": lambda r: (_ovr(r)[0]["state_on_evaluation_day"] == "VALID" and _ovr(r)[0]["recorded"],
+                                       _ovr(r)),
+    "override_state_revoked": lambda r: (_ovr(r)[0]["state_on_evaluation_day"] == "REVOKED" and _ovr(r)[0]["recorded"],
+                                         _ovr(r)),
+    "override_not_interpreted": lambda r: (
+        all(o["effect_applied"] is False for o in _ovr(r)) and _vers(r)[V2_ID]["rules"] == sorted(x["id"] for x in rules())
+        and _b(r, "KP-2").get("conflicts") == [] and (_cs(r).get("governance_status") or {}).get("exceptions_granted") == [],
+        _ovr(r)),
+    "override_revoker_unauthorized": lambda r: (_ovr_codes(r) == ["APPROVER_NOT_AUTHORIZED"]
+                                                and _ovr(r)[0]["state_on_evaluation_day"] == "REVOKED", _ovr(r)),
+    "override_grantor_unauthorized": lambda r: (_ovr_codes(r) == ["APPROVER_NOT_AUTHORIZED"], _ovr(r)),
+    "override_incomplete_named": lambda r: ({"NO_JUSTIFICATION", "NOT_DATED"} <= set(_ovr_codes(r)), _ovr(r)),
+    "override_other_tenant_excluded": lambda r: (_ovr(r) == [] and _b(r, "KP-3").get("overrides_excluded") ==
+                                                 {"CROSS_TENANT": 1} and "OV-B" not in _dump(r, legacy=True),
+                                                 _b(r, "KP-3").get("overrides_excluded")),
+    "exception_boundaries": lambda r: ([e["validity"] for e in _b(r, "KP-3")["exceptions"]] == ["EXPIRED", "VALID"],
+                                       _b(r, "KP-3")["exceptions"]),
+    "exception_period_invalid": lambda r: ("INVALID_PERIOD" in [p["code"] for e in _b(r, "KP-3")["exceptions"]
+                                                                for p in e["problems"]], _b(r, "KP-3")["exceptions"]),
     "cycle_free": _cycle_free,
     "consumes_unchanged": lambda r: (tuple(CONSUMES[COP]) == (GI, PE), CONSUMES[COP]),
     "consumers_unchanged": lambda r: (sorted(consumers(COP)) == [GA], consumers(COP)),

@@ -72,8 +72,9 @@ records themselves (listed in the answers, no count judged), rule_hit_rate and o
 
 | Input | Contract | Required for |
 |---|---|---|
-| policy_store artifact | versions, authorisations, exceptions, source, provider, tenant_id (fields in METRICS.yaml) | every question; REQUIRED for CURRENT (requirements.py) |
-| reference_trust/1 | `references.policy_store` {sources, approvers} supplied by the enterprise administrator (P-AL1) | KP-1 approval authority, KP-3 grantors |
+| policy_store artifact | `policy_registry/1` (U-KP1): policy_id, versions (scope, dates, rules, approval, supersedes), authorisations, exceptions, overrides, source, provider, tenant_id (fields in METRICS.yaml) | every question; REQUIRED for CURRENT (requirements.py) |
+| agent_policy_mapping artifact | `agent_policy_mapping/1` (U-KP2): authorized memberships and mappings with effective dates and provenance | KP-1 applicability of agent- or group-scoped versions |
+| reference_trust/1 | `references.policy_store` and `references.agent_policy_mapping` {sources, approvers} supplied by the enterprise administrator (P-AL1) | KP-1 approval authority and mapping provenance, KP-3 grantors |
 | decision store | cop_decisions rows of this tenant | KP-4 precedents; the operations behind a GI candidate |
 | Policy Enforcement finding (this cycle) | cop_specific.policy_version; PE-1 basis.no_rule | KP-1 version in use; KP-2 reported operations |
 | Governance Intelligence finding (this cycle) | candidates (POLICY_COVERAGE_REVIEW to this COP); GI-4 basis.blind_spots | KP-2 reported coverage gaps |

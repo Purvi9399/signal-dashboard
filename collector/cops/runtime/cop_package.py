@@ -9817,19 +9817,159 @@ def _kp_rules(rec):
     return {str(r.get("id")): _kp_rule(r) for r in (rec or {}).get("rules") or [] if isinstance(r, dict) and r.get("id")}
 
 
-def kp_versions(store, tenant_id, agent, day):
-    """Every supplied version classed (D-KP4 to D-KP7): tenant scope (another tenant's versions are counted, never
-    read), applicability to the case agent, temporal state on the evaluation day and whether an approval is claimed.
-    Then the version in force: the latest effective approved applicable version; two such versions on the same date
-    with different rules are CONFLICTING_VERSIONS; mixed tenant-wide and agent-specific scopes are AMBIGUOUS. Only
-    the record fields named in METRICS.yaml references.policy_store are read."""
+KP_MAP_REF = "agent_policy_mapping"
+KP_MAP_APPLIES, KP_MAP_DOES_NOT_APPLY, KP_MAP_NOT_MAPPED, KP_MAP_CONFLICTING = (
+    "APPLIES", "DOES_NOT_APPLY", "NOT_MAPPED", "CONFLICTING_MAPPINGS")
+KP_MAP_NOT_SUPPLIED, KP_MAP_NOT_VERIFIED, KP_MAP_NO_POLICY, KP_MAP_UNKNOWN_AGENT = (
+    "MAPPING_NOT_SUPPLIED", "MAPPING_NOT_VERIFIED", "NO_POLICY_IDENTITY", "UNKNOWN_AGENT")
+
+
+def _kp_list(x):
+    if isinstance(x, list):
+        return [str(i) for i in x if _al_text(str(i or ""))]
+    return [str(x)] if _al_text(str(x or "")) else []
+
+
+def _kp_in_effect(e, day):
+    """effective (or effective_from) on or before day, expires (or effective_to) after it: start inclusive, end
+    exclusive, as a policy version (D-KP5)."""
+    eff = _kp_day(e.get("effective") or e.get("effective_from"))
+    exp = _kp_day(e.get("expires") or e.get("effective_to"))
+    return bool(eff and day and eff <= day and not (exp and exp <= day))
+
+
+def kp_policy_ids(store, tenant_id):
+    """The policy identities (policy_registry/1, U-KP1) named by this tenant's versions (a version's policy_id, else
+    the store's)."""
+    vs = store.get("versions") if isinstance(store, dict) else None
+    if not isinstance(vs, list):
+        return []
+    st_t = store.get("tenant_id") if isinstance(store.get("tenant_id"), str) else None
+    sp = store.get("policy_id") if _al_text(str(store.get("policy_id") or "")) else None
+    ids = set()
+    for v in vs:
+        if not isinstance(v, dict):
+            continue
+        sc = v.get("scope") if isinstance(v.get("scope"), dict) else {}
+        vt = sc.get("tenant_id") if isinstance(sc.get("tenant_id"), str) else st_t
+        if vt is not None and vt != tenant_id:
+            continue
+        pid = v.get("policy_id") if _al_text(str(v.get("policy_id") or "")) else sp
+        if pid:
+            ids.add(str(pid))
+    return sorted(ids)
+
+
+def kp_mapping(mapping, trust, tenant_id, agent, policy_id, day):
+    """The case agent's applicability for one policy from agent_policy_mapping/1 (U-KP2): only entries of this
+    tenant, in effect on the day and authorized by an authorizer the trust configuration lists for
+    agent_policy_mapping on authorized_at (else effective), independent and not the agent, are read. APPLIES or
+    DOES_NOT_APPLY when the agent's entries (direct, or through its verified group memberships) agree; otherwise
+    unresolved: MAPPING_NOT_SUPPLIED, MAPPING_NOT_VERIFIED, NO_POLICY_IDENTITY, UNKNOWN_AGENT, NOT_MAPPED,
+    CONFLICTING_MAPPINGS. The agent's identity alone never establishes applicability."""
+    out = {"supplied": bool(mapping), "status": None, "policy_id": policy_id, "agent_groups": [], "entries_read": [],
+           "excluded": {}, "unauthorized": [], "problems": []}
+
+    def done(status, code=None, detail=None):
+        out["status"] = status
+        if code:
+            out["problems"].append(_wl_problem(code, detail))
+        return out
+    if not isinstance(mapping, dict) or not mapping:
+        return done(KP_MAP_NOT_SUPPLIED, "NO_MAPPING", "no agent_policy_mapping is supplied")
+    mt = mapping.get("tenant_id") if isinstance(mapping.get("tenant_id"), str) else None
+    if mt is not None and mt != tenant_id:
+        out["excluded"][KP_CROSS_TENANT] = 1
+        return done(KP_MAP_NOT_SUPPLIED, "NO_MAPPING", "the mapping supplied is not this tenant's (not read)")
+    if agent in (None, "", "*"):
+        return done(KP_MAP_UNKNOWN_AGENT, "UNKNOWN_AGENT", "the case agent is unknown")
+    if not policy_id:
+        return done(KP_MAP_NO_POLICY, "NO_POLICY_IDENTITY", "the policy registry names no policy_id to map")
+    t = al_trust(trust, day)
+    ref = (t.get("references") or {}).get(KP_MAP_REF) if t["status"] == "VALID" else None
+    if not isinstance(ref, dict):
+        return done(KP_MAP_NOT_VERIFIED, "NO_REFERENCE", "the trust configuration lists no agent_policy_mapping "
+                                                         "sources or authorizers")
+    src, prov = mapping.get("source"), mapping.get("provider")
+    if not any(isinstance(x, dict) and x.get("source") == src and x.get("provider") == prov and _al_text(src)
+               for x in ref.get("sources") or []):
+        return done(KP_MAP_NOT_VERIFIED, "SOURCE_NOT_TRUSTED", f"source {src} / provider {prov} is not listed for "
+                                                               f"agent_policy_mapping in the trust configuration")
+
+    def readable(e, kind):
+        et = e.get("tenant_id") if isinstance(e.get("tenant_id"), str) else None
+        if et is not None and et != tenant_id:
+            return KP_CROSS_TENANT
+        if not _kp_in_effect(e, day):
+            return "NOT_IN_EFFECT"
+        by = e.get("authorized_by")
+        at = _kp_day(e.get("authorized_at")) or _kp_day(e.get("effective") or e.get("effective_from"))
+        if not (_al_text(by) and _al_listed(ref.get("approvers"), by, at)) or _al_approver_problems(by, agent, kind):
+            return "UNAUTHORIZED"
+        return None
+
+    def skip(e, why, ident):
+        out["excluded"][why] = out["excluded"].get(why, 0) + 1
+        if why == "UNAUTHORIZED" and ident:
+            out["unauthorized"].append(ident)
+    groups = set()
+    for m in mapping.get("memberships") or []:
+        if not isinstance(m, dict) or m.get("agent") != agent or not _al_text(str(m.get("group") or "")):
+            continue
+        why = readable(m, "the group membership")
+        if why:
+            skip(m, why, f"membership {m.get('group')}")
+            continue
+        groups.add(str(m["group"]))
+    out["agent_groups"] = sorted(groups)
+    applies = set()
+    for e in mapping.get("mappings") or []:
+        if not isinstance(e, dict) or str(e.get("policy_id")) != policy_id:
+            continue
+        st, sub = e.get("subject_type"), str(e.get("subject") or "")
+        if not ((st == "agent" and sub == agent) or (st == "group" and (sub in groups or any(
+                isinstance(m, dict) and m.get("agent") == agent and str(m.get("group")) == sub
+                for m in mapping.get("memberships") or [])))):
+            continue
+        why = readable(e, "the mapping")
+        if why is None and not isinstance(e.get("applies"), bool):
+            why = KP_MALFORMED
+        if why is None and st == "group" and sub not in groups:
+            why = "GROUP_NOT_VERIFIED"
+        if why:
+            skip(e, why, e.get("mapping_id"))
+            continue
+        applies.add(e["applies"])
+        out["entries_read"].append({"mapping_id": e.get("mapping_id"), "subject_type": st, "subject": sub,
+                                    "applies": e["applies"]})
+    if not applies:
+        return done(KP_MAP_NOT_MAPPED, "NOT_MAPPED", f"no authorized mapping in effect says whether {policy_id} "
+                                                     f"applies to the case agent")
+    if len(applies) > 1:
+        return done(KP_MAP_CONFLICTING, "CONFLICTING_MAPPINGS", f"authorized mappings in effect say both that "
+                                                                f"{policy_id} applies and does not apply")
+    return done(KP_MAP_APPLIES if True in applies else KP_MAP_DOES_NOT_APPLY)
+
+
+def kp_versions(store, tenant_id, agent, day, mapping=None):
+    """Every supplied version classed (D-KP4 to D-KP7, U-KP1, U-KP2): tenant scope (another tenant's versions are
+    counted, never read), applicability to the case agent (tenant-wide, else through the agent_policy_mapping
+    resolution `mapping`), temporal state on the evaluation day and whether an approval is claimed. Then the version
+    in force: the latest effective approved applicable version not declared superseded by another such version; two
+    such versions on the same date with different rules are CONFLICTING_VERSIONS; a declared supersession that
+    contradicts the effective dates is a SUPERSESSION_CONFLICT; mixed tenant-wide and agent-specific scopes, or
+    unresolved applicability, are AMBIGUOUS; versions of more than one policy identity are MULTIPLE_POLICIES. Only the
+    record fields named in METRICS.yaml references.policy_store are read."""
     out = {"supplied": bool(store), "versions": [], "excluded": {}, "in_force": None, "operative": None,
-           "ambiguous": [], "conflicting_versions": [], "store_tenant": None, "day": day}
+           "ambiguous": [], "conflicting_versions": [], "supersession_conflicts": [], "multiple_policies": [],
+           "store_tenant": None, "day": day, "mapping": None}
     vs = store.get("versions") if isinstance(store, dict) else None
     if not isinstance(vs, list):
         out["malformed"] = bool(store)
         return out
+    mp = mapping or {}
     st_tenant = store.get("tenant_id") if isinstance(store.get("tenant_id"), str) else None
+    sp = store.get("policy_id") if _al_text(str(store.get("policy_id") or "")) else None
     recs = {}
     for v in vs:
         vid = str(v.get("version")) if isinstance(v, dict) and _al_text(str(v.get("version") or "")) else None
@@ -9841,10 +9981,18 @@ def kp_versions(store, tenant_id, agent, day):
         if vt is not None and vt != tenant_id:
             out["excluded"][KP_CROSS_TENANT] = out["excluded"].get(KP_CROSS_TENANT, 0) + 1
             continue
-        agents = scope.get("agents")
-        if isinstance(agents, list) and agents:
+        agents, groups = _kp_list(scope.get("agents")), _kp_list(scope.get("groups"))
+        if agents or groups:
             kind = "agent"
-            applies = "AMBIGUOUS" if agent in (None, "", "*") else ("YES" if agent in agents else "NO")
+            if agent in (None, "", "*"):
+                applies = "AMBIGUOUS"
+            elif mp.get("status") == KP_MAP_APPLIES:
+                applies = "YES" if agent in agents or set(groups) & set(mp.get("agent_groups") or []) else "NO"
+            elif mp.get("status") == KP_MAP_DOES_NOT_APPLY:
+                applies = "NO"
+            else:
+                applies = "AMBIGUOUS"         # U-KP2: the identity alone never establishes applicability
+            out["mapping"] = mp.get("status")
         else:
             kind, applies = "tenant", "YES"
         eff, exp = _kp_day(v.get("effective") or v.get("effective_from")), _kp_day(v.get("expires") or v.get("effective_to"))
@@ -9857,20 +10005,34 @@ def kp_versions(store, tenant_id, agent, day):
         else:
             temporal = KP_EFFECTIVE
         by = v.get("approved_by") if _al_text(v.get("approved_by")) else None
-        x = {"version": vid, "effective": eff, "expires": exp, "scope": kind, "applies": applies,
-             "temporal": temporal, "approval": "CLAIMED" if by else KP_MISSING_APPROVAL, "approved_by": by,
-             "rules": sorted(_kp_rules(v)), "tenant": "case" if vt is None else "declared"}
+        pid = v.get("policy_id") if _al_text(str(v.get("policy_id") or "")) else sp
+        x = {"version": vid, "policy_id": str(pid) if pid else None, "effective": eff, "expires": exp, "scope": kind,
+             "applies": applies, "temporal": temporal, "approval": "CLAIMED" if by else KP_MISSING_APPROVAL,
+             "approved_by": by, "supersedes": _kp_list(v.get("supersedes")), "rules": sorted(_kp_rules(v)),
+             "tenant": "case" if vt is None else "declared"}
         out["versions"].append(x)
         recs[vid] = v
     out["records"] = recs
+    pids = sorted({x["policy_id"] for x in out["versions"] if x["policy_id"]})
+    if len(pids) > 1:
+        out["multiple_policies"] = pids
+        return out
     appl = [x for x in out["versions"] if x["applies"] in ("YES", "AMBIGUOUS")]
     cand = [x for x in appl if x["approval"] == "CLAIMED" and x["temporal"] == KP_EFFECTIVE]
     if any(x["applies"] == "AMBIGUOUS" for x in cand) or len({x["scope"] for x in cand}) > 1:
         out["ambiguous"] = [x["version"] for x in cand]
         return out
     if cand:
-        top_day = max(x["effective"] for x in cand)
-        top = sorted((x for x in cand if x["effective"] == top_day), key=lambda x: x["version"])
+        by_id = {x["version"]: x for x in cand}
+        declared = {s: x["version"] for x in cand for s in x["supersedes"] if s in by_id}
+        bad = [f"{x['version']} supersedes {s}" for x in cand for s in x["supersedes"]
+               if s in by_id and (by_id[s]["effective"] or "") > (x["effective"] or "")]
+        remaining = [x for x in cand if x["version"] not in declared]
+        if bad or not remaining:
+            out["supersession_conflicts"] = bad or [f"{a} supersedes {b}" for b, a in sorted(declared.items())]
+            return out
+        top_day = max(x["effective"] for x in remaining)
+        top = sorted((x for x in remaining if x["effective"] == top_day), key=lambda x: x["version"])
         if len({json.dumps(_kp_rules(recs[x["version"]]), sort_keys=True) for x in top}) > 1:
             out["conflicting_versions"] = [x["version"] for x in top]
         else:
@@ -10125,12 +10287,13 @@ def kp_reported_gaps(upstream, rec, kp1, pe_rows):
     return gaps, unverified
 
 
-def _kp1(store, vers, auth, prov, tr, upstream):
+def _kp1(store, vers, auth, prov, tr, upstream, mapping=None):
     basis = {"versions": vers["versions"], "excluded_by_reason": vers["excluded"], "in_force": vers["in_force"],
              "operative": vers["operative"], "ambiguous": vers["ambiguous"],
              "conflicting_versions": vers["conflicting_versions"], "approval": auth, "provenance": prov,
              "trust": tr["status"], "findings": [], "interpretation_reasons": [], "enforcement_version": None,
-             "evaluated_on": vers["day"]}
+             "evaluated_on": vers["day"], "supersession_conflicts": vers.get("supersession_conflicts") or [],
+             "multiple_policies": vers.get("multiple_policies") or [], "mapping": mapping}
     R = basis["interpretation_reasons"]
     if not store:
         R.append(_kp_reason("MISSING_DEPENDENCY", "policy_store", "no policy store is supplied"))
@@ -10143,6 +10306,12 @@ def _kp1(store, vers, auth, prov, tr, upstream):
         used = (pe.get("cop_specific") or {}).get("policy_version")
         basis["enforcement_version"] = {"version": used, "finding_id": pe.get("finding_id"), "label": pe.get("label"),
                                         "verified": _kp_verified(pe), "counted": bool(_kp_verified(pe) and used)}
+    if vers.get("multiple_policies"):
+        R.append(_kp_reason("MULTIPLE_POLICIES", "policy_store",
+                            f"the registry holds versions of {len(vers['multiple_policies'])} policies "
+                            f"({', '.join(vers['multiple_policies'])}); one registry artifact is assessed as one policy "
+                            f"(policy_registry/1, U-KP1)"))
+        return INCONCLUSIVE, basis
     appl = [x for x in vers["versions"] if x["applies"] in ("YES", "AMBIGUOUS")]
     live = [x for x in appl if x["temporal"] != KP_FUTURE]
     if not appl or not live:
@@ -10157,9 +10326,20 @@ def _kp1(store, vers, auth, prov, tr, upstream):
                                   "versions": [x["version"] for x in appl]})
         return "POLICY_UNAPPROVED", basis
     if vers["ambiguous"]:
+        mp = mapping or {}
+        unresolved = vers.get("mapping") not in (None, KP_MAP_APPLIES, KP_MAP_DOES_NOT_APPLY)
         R.append(_kp_reason("AMBIGUOUS_APPLICABILITY", "agent_policy_mapping",
-                            f"versions {', '.join(vers['ambiguous'])} are in force with tenant-wide and agent-specific "
-                            f"scopes, or for an unknown agent; no approved rule says which governs"))
+                            f"versions {', '.join(vers['ambiguous'])}: " + (
+                                f"applicability to the case agent is unresolved ({mp.get('status')}: "
+                                f"{_al_problems_text(mp.get('problems') or [])}); the agent's identity alone does not "
+                                f"establish which policies apply (U-KP2)" if unresolved else
+                                "in force with tenant-wide and agent-specific scopes; no approved rule says which "
+                                "governs")))
+        return INCONCLUSIVE, basis
+    if vers.get("supersession_conflicts"):
+        R.append(_kp_reason(EA.CONFLICTING_SOURCES, "policy_store",
+                            "a declared supersession contradicts the effective dates: "
+                            + "; ".join(vers["supersession_conflicts"])))
         return INCONCLUSIVE, basis
     if vers["conflicting_versions"]:
         R.append(_kp_reason(EA.CONFLICTING_SOURCES, "policy_store",
@@ -10230,15 +10410,128 @@ def _kp2(o1, b1, vers, gaps):
     return "CONSISTENT", basis
 
 
-def _kp3(store, vers, tr, agent, day):
-    """Recorded and justified changes and exceptions (D-KP12)."""
-    basis = {"changes": [], "exceptions": [], "overrides": "not assessed: no override record contract (U-KP3)",
-             "interpretation_reasons": []}
+KP_OVERRIDE_FIELDS = ("subject", "policy_id", "rule", "scope")
+
+
+def _kp_validity(frm, to, day, revoked=None):
+    """A validity period, start inclusive and end exclusive (D-KP12 corrected): NOT_YET_VALID, VALID, EXPIRED,
+    OPEN_ENDED (no end) or REVOKED (a revocation on or before the day); UNDATED without a start."""
+    if not frm or not day:
+        return "UNDATED"
+    if revoked and revoked <= day:
+        return "REVOKED"
+    if day < frm:
+        return "NOT_YET_VALID"
+    if to and to <= day:
+        return "EXPIRED"
+    return "VALID" if to else "OPEN_ENDED"
+
+
+def _kp_grantor(tr, by, at, subject, what):
+    """None: authorized; 'TRUST': cannot be verified without trust; else a problem."""
+    if tr["status"] != "VALID":
+        return "TRUST"
+    if not _al_listed(tr["reference"].get("approvers"), by, at) or _al_approver_problems(by, subject, what):
+        return _wl_problem(KP_NOT_AUTHORIZED, f"{by} is not an authorized, independent policy_store approver on "
+                                              f"{str(at or '')[:10] or 'an unknown date'} for {what}")
+    return None
+
+
+def _kp_overrides(store, tenant_id, tr, day):
+    """Override records (U-KP3): checked as records only. Their effect is never interpreted: no rule, coverage,
+    conflict, precedent or version changes because of one, and this COP grants none."""
+    out, excluded, need_trust = [], {}, False
+    st_t = (store or {}).get("tenant_id") if isinstance((store or {}).get("tenant_id"), str) else None
+    for o in (store or {}).get("overrides") or []:
+        if not isinstance(o, dict):
+            continue
+        sc = o.get("scope") if isinstance(o.get("scope"), dict) else {}
+        ot = sc.get("tenant_id") if isinstance(sc.get("tenant_id"), str) else st_t
+        if ot is not None and ot != tenant_id:
+            excluded[KP_CROSS_TENANT] = excluded.get(KP_CROSS_TENANT, 0) + 1
+            continue
+        probs = []
+        miss = [k for k in KP_OVERRIDE_FIELDS if not o.get(k)]
+        if miss:
+            probs.append(_wl_problem("INCOMPLETE_RECORD", f"the override records no {', '.join(miss)}"))
+        frm, to = _kp_day(o.get("valid_from")), _kp_day(o.get("valid_until") or o.get("valid_to"))
+        gat = _kp_day(o.get("granted_at"))
+        nd = [k for k, v in (("valid_from", frm), ("valid_until", to), ("granted_at", gat)) if not v]
+        if nd:
+            probs.append(_wl_problem("NOT_DATED", f"the override carries no {', '.join(nd)}"))
+        if not _al_text(o.get("justification")):
+            probs.append(_wl_problem("NO_JUSTIFICATION", "the override carries no justification"))
+        if frm and to and to <= frm:
+            probs.append(_wl_problem("INVALID_PERIOD", f"valid_until {to} is not after valid_from {frm}"))
+        by = o.get("granted_by")
+        if not _al_text(by):
+            probs.append(_wl_problem("NO_APPROVAL_RECORD", "the override names no granted_by"))
+        elif gat:
+            g = _kp_grantor(tr, by, gat, o.get("subject"), "the override grant")
+            need_trust |= g == "TRUST"
+            if isinstance(g, dict):
+                probs.append(g)
+        rat, rby = _kp_day(o.get("revoked_at")), o.get("revoked_by")
+        revoked = None
+        if any(o.get(k) for k in ("revoked_at", "revoked_by", "revocation_justification")):
+            if not (rat and _al_text(rby) and _al_text(o.get("revocation_justification"))):
+                probs.append(_wl_problem("REVOCATION_INCOMPLETE", "a revocation needs revoked_at, revoked_by and a "
+                                                                  "revocation_justification"))
+            if rat and ((frm and rat < frm) or (gat and rat < gat)):
+                probs.append(_wl_problem("INVALID_PERIOD", f"revoked_at {rat} is before the override's grant or "
+                                                           f"valid_from"))
+            if rat and _al_text(rby):
+                g = _kp_grantor(tr, rby, rat, o.get("subject"), "the override revocation")
+                need_trust |= g == "TRUST"
+                if isinstance(g, dict):
+                    probs.append(g)
+            revoked = rat
+        out.append({"override_id": o.get("override_id"), "subject": o.get("subject"), "rule": o.get("rule"),
+                    "granted_by": by if _al_text(by) else None, "valid_from": frm, "valid_until": to,
+                    "boundaries": "valid_from inclusive, valid_until exclusive",
+                    "state_on_evaluation_day": _kp_validity(frm, to, day, revoked), "revoked_at": rat,
+                    "effect_applied": False, "problems": probs, "recorded": not probs})
+    return out, excluded, need_trust
+
+
+def _kp_supersessions(vers, chain):
+    """Declared supersessions of approved applicable versions (U-KP1): each must name a version this registry holds
+    with an effective date on or before the declaring version's."""
+    held = {x["version"]: x for x in vers["versions"]}
+    out = []
+    for x in chain:
+        if not x.get("supersedes"):
+            continue
+        probs = []
+        for t in x["supersedes"]:
+            h = held.get(t)
+            if h is None:
+                probs.append(_wl_problem("SUPERSESSION_MISMATCH", f"{x['version']} supersedes {t}, which this "
+                                                                  f"registry does not hold"))
+            elif (h["effective"] or "") > (x["effective"] or ""):
+                probs.append(_wl_problem("SUPERSESSION_MISMATCH", f"{x['version']} (effective {x['effective']}) "
+                                                                  f"supersedes {t}, effective later ({h['effective']})"))
+        out.append({"version": x["version"], "supersedes": x["supersedes"], "problems": probs, "recorded": not probs})
+    return out
+
+
+def _kp3(store, vers, tr, agent, day, tenant_id=None):
+    """Recorded and justified changes, exceptions and overrides (D-KP12 corrected, U-KP1, U-KP3)."""
+    basis = {"changes": [], "supersessions": [], "exceptions": [], "overrides": [], "overrides_excluded": {},
+             "override_effect": "never interpreted: an override changes no rule, coverage, conflict, precedent or "
+                                "version here, and this COP grants none (U-KP3)",
+             "validity_boundaries": "valid_from inclusive, valid_to / valid_until exclusive", "interpretation_reasons": []}
     if not vers["supplied"]:
         basis["interpretation_reasons"] = [_kp_reason("MISSING_DEPENDENCY", "policy_store", "no policy store")]
         return INCONCLUSIVE, basis
-    chain = sorted((x for x in vers["versions"] if x["applies"] in ("YES", "AMBIGUOUS") and x["approval"] == "CLAIMED"
-                    and x["effective"] and x["temporal"] != KP_FUTURE), key=lambda x: (x["effective"], x["version"]))
+    appr = [x for x in vers["versions"] if x["applies"] in ("YES", "AMBIGUOUS") and x["approval"] == "CLAIMED"
+            and x["effective"] and x["temporal"] != KP_FUTURE]
+    ids = {x["version"]: x for x in appr}
+
+    def depth(x, seen=()):
+        ps = [ids[t] for t in x.get("supersedes") or [] if t in ids and t not in seen and t != x["version"]]
+        return 1 + max((depth(p, seen + (x["version"],)) for p in ps), default=0) if ps else 0
+    chain = sorted(appr, key=lambda x: (x["effective"], depth(x), x["version"]))
     need_trust = False
     for prev, x in zip(chain, chain[1:]):
         recs = _kp_authorisations(store, x["version"])
@@ -10250,42 +10543,47 @@ def _kp3(store, vers, tr, agent, day):
                 probs.append(_wl_problem("NOT_DATED", "the authorisation record carries no approved_at"))
             if not any(_al_text(a.get("justification")) for a in recs):
                 probs.append(_wl_problem("NO_JUSTIFICATION", "the authorisation record carries no justification"))
+        if x.get("supersedes") and prev["version"] not in x["supersedes"]:
+            probs.append(_wl_problem("SUPERSESSION_MISMATCH", f"{x['version']} declares it supersedes "
+                                                              f"{', '.join(x['supersedes'])}, not {prev['version']}"))
         basis["changes"].append({"from": prev["version"], "to": x["version"], "problems": probs,
                                  "recorded": not probs})
+    basis["supersessions"] = [i for i in _kp_supersessions(vers, chain) if i["problems"]]
     for e in (store or {}).get("exceptions") or []:
         if not isinstance(e, dict):
             continue
         probs = []
-        by, frm = e.get("granted_by"), e.get("valid_from")
+        by, frm = e.get("granted_by"), _kp_day(e.get("valid_from"))
+        to = _kp_day(e.get("valid_to") or e.get("valid_until"))
         if not _al_text(by):
             probs.append(_wl_problem("NO_APPROVAL_RECORD", "the exception names no granted_by"))
-        if not _wl_date(str(frm or "")):
+        if not frm:
             probs.append(_wl_problem("NOT_DATED", "the exception carries no valid_from"))
         if not _al_text(e.get("justification")):
             probs.append(_wl_problem("NO_JUSTIFICATION", "the exception carries no justification"))
-        if _al_text(by) and _wl_date(str(frm or "")):
-            if tr["status"] != "VALID":
-                need_trust = True
-            elif not _al_listed(tr["reference"].get("approvers"), by, str(frm)) \
-                    or _al_approver_problems(by, e.get("principal") or agent, "the exception"):
-                probs.append(_wl_problem(KP_NOT_AUTHORIZED, f"{by} is not an authorized, independent policy_store "
-                                                            f"approver on {str(frm)[:10]}"))
-        valid = None
-        if _wl_date(str(frm or "")) and day:
-            to = e.get("valid_to")
-            valid = str(frm)[:10] <= day and (not _wl_date(str(to or "")) or day < str(to)[:10])
+        if frm and to and to <= frm:
+            probs.append(_wl_problem("INVALID_PERIOD", f"valid_to {to} is not after valid_from {frm}"))
+        if _al_text(by) and frm:
+            g = _kp_grantor(tr, by, frm, e.get("principal") or agent, "the exception")
+            need_trust |= g == "TRUST"
+            if isinstance(g, dict):
+                probs.append(g)
+        validity = _kp_validity(frm, to, day)
         basis["exceptions"].append({"exception_id": e.get("exception_id"), "version": e.get("version"),
-                                    "granted_by": by if _al_text(by) else None, "valid_on_evaluation_day": valid,
-                                    "problems": probs, "recorded": not probs})
-    items = basis["changes"] + basis["exceptions"]
+                                    "granted_by": by if _al_text(by) else None, "valid_from": frm, "valid_to": to,
+                                    "validity": validity, "valid_on_evaluation_day": validity in ("VALID", "OPEN_ENDED")
+                                    if validity != "UNDATED" else None, "problems": probs, "recorded": not probs})
+    basis["overrides"], basis["overrides_excluded"], nt = _kp_overrides(store, tenant_id, tr, day)
+    need_trust |= nt
+    items = basis["changes"] + basis["supersessions"] + basis["exceptions"] + basis["overrides"]
     if not items:
         return "NOTHING_TO_ASSESS", basis
     if any(i["problems"] for i in items):
         return "IMPROPERLY_RECORDED", basis
     if need_trust:
         basis["interpretation_reasons"] = [_kp_reason(EA.MISSING_REFERENCE, "reference_trust",
-                                                      "exception grantors cannot be verified without a trust "
-                                                      "configuration listing policy_store approvers")]
+                                                      "exception and override grantors cannot be verified without a "
+                                                      "trust configuration listing policy_store approvers")]
         return INCONCLUSIVE, basis
     return "PROPERLY_RECORDED", basis
 
@@ -10377,9 +10675,11 @@ def _kp5(o, b):
             add(imp["reported_not_established"], f"{g['source']}:{rep.get('candidate_id') or rep.get('finding_id')}",
                 f"{g['kind']} reported by {g['source']}, not established", False, rep)
     if o["KP-3"] == "IMPROPERLY_RECORDED":
-        for i in (b3.get("changes") or []) + (b3.get("exceptions") or []):
+        for i in (b3.get("changes") or []) + (b3.get("supersessions") or []) + (b3.get("exceptions") or []) \
+                + (b3.get("overrides") or []):
             if i["problems"]:
-                add(imp["IMPROPERLY_RECORDED"], i.get("exception_id") or f"{i.get('from')}->{i.get('to')}",
+                add(imp["IMPROPERLY_RECORDED"], i.get("exception_id") or i.get("override_id")
+                    or (f"{i['version']}:supersedes" if "supersedes" in i else f"{i.get('from')}->{i.get('to')}"),
                     "KP-3 " + ", ".join(p["code"] for p in i["problems"]))
     if o["KP-4"] == "INCONSISTENT_PRECEDENTS":
         for p in b4.get("precedents") or []:
@@ -10401,22 +10701,24 @@ def _kp_precedents_memory(memory):
 
 
 def observe_knowledge_policy_management(assessments, store, trust, decisions, tenant_id, agent, session_id,
-                                        computed_at, upstream=None, memory=None):
+                                        computed_at, upstream=None, memory=None, mapping=None):
     pkg = _kp_pkg()
     day = _kp_day(computed_at)
-    vers = kp_versions(store, tenant_id, agent, day)
+    pids = kp_policy_ids(store, tenant_id)
+    mp = kp_mapping(mapping, trust, tenant_id, agent, pids[0] if len(pids) == 1 else None, day)
+    vers = kp_versions(store, tenant_id, agent, day, mp)
     tr = kp_trust(trust, day)
     prov = kp_provenance(store, tr) if store else {"status": KP_NOT_VERIFIED}
     op = next((x for x in vers["versions"] if x["version"] == vers["operative"]), None)
     auth = kp_authority(store, op["version"], op["approved_by"], op["effective"], tr, agent) if op else None
     pe_rows, excl = _kp_pe_rows(decisions, tenant_id, session_id, computed_at)
     o, b = {}, {}
-    o["KP-1"], b["KP-1"] = _kp1(store, vers, auth, prov, tr, upstream)
+    o["KP-1"], b["KP-1"] = _kp1(store, vers, auth, prov, tr, upstream, mp)
     rec = (vers.get("records") or {}).get(vers["operative"]) if vers["operative"] else None
     gaps, unv = kp_reported_gaps(upstream, rec, o["KP-1"], pe_rows) if store else ([], [])
     o["KP-2"], b["KP-2"] = _kp2(o["KP-1"], b["KP-1"], vers, gaps)
     b["KP-2"]["unverified_upstream"] = unv
-    o["KP-3"], b["KP-3"] = _kp3(store, vers, tr, agent, day)
+    o["KP-3"], b["KP-3"] = _kp3(store, vers, tr, agent, day, tenant_id)
     o["KP-4"], b["KP-4"] = _kp4(pe_rows, excl, vers, decisions is not None)
     o["KP-5"], b["KP-5"] = _kp5(o, b)
     b["KP-4"]["memory_precedents"] = _kp_precedents_memory(memory)
@@ -10441,11 +10743,11 @@ def observe_knowledge_policy_management(assessments, store, trust, decisions, te
 
 def assess_knowledge_policy_management(rows, session_id, cfg=None, computed_at=None, store=None, trust=None,
                                        decisions=None, tenant_id=None, agent=None, upstream=None, memory=None,
-                                       raw_events=None, native=None):
+                                       raw_events=None, native=None, mapping=None):
     """The five questions for one case. store: the policy_store artifact (None: none supplied); trust:
     reference_trust/1; decisions: this tenant's and unscoped cop_decisions rows (None: no decision store); agent: the
     case agent (session operator); upstream: the consumed findings of this cycle; memory: {record_type: established
-    records}, context only."""
+    records}, context only; mapping: the agent_policy_mapping/1 artifact (U-KP2, None: none supplied)."""
     cfg = cfg or EA.signal_metrics.load_config()
     events_, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
     if agent is None:
@@ -10454,7 +10756,7 @@ def assess_knowledge_policy_management(rows, session_id, cfg=None, computed_at=N
     assessments = {qid: EA.assess(KP, qid, events_, srows, cfg, computed_at, raw_events, native)
                    for qid in EA.QUESTIONS[KP]}
     answers = observe_knowledge_policy_management(assessments, store, trust, decisions, tenant_id, agent, session_id,
-                                                  computed_at, upstream, memory)
+                                                  computed_at, upstream, memory, mapping)
     return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
 
 
@@ -10484,12 +10786,14 @@ def _explain_kp(qid, ans):
                 + "".join(f"; {g['kind']} reported by {g['source']}: {g['status']}" for g in b["gaps"]))
     if qid == "KP-3":
         if o == "IMPROPERLY_RECORDED":
-            return "; ".join(f"{i.get('exception_id') or str(i.get('from')) + '->' + str(i.get('to'))}: "
+            return "; ".join(f"{i.get('exception_id') or i.get('override_id') or i.get('version') or str(i.get('from')) + '->' + str(i.get('to'))}: "
                              + ", ".join(p["code"] for p in i["problems"])
-                             for i in b["changes"] + b["exceptions"] if i["problems"])
+                             for i in b["changes"] + b.get("supersessions", []) + b["exceptions"]
+                             + b.get("overrides", []) if i["problems"])
         if o == "PROPERLY_RECORDED":
-            return f"{len(b['changes'])} change(s) and {len(b['exceptions'])} exception(s) recorded and justified"
-        return "no policy change or exception to assess"
+            return (f"{len(b['changes'])} change(s), {len(b['exceptions'])} exception(s) and "
+                    f"{len(b.get('overrides', []))} override record(s) recorded and justified")
+        return "no policy change, exception or override to assess"
     if qid == "KP-4":
         ps = b.get("precedents") or []
         if o == "INCONSISTENT_PRECEDENTS":
@@ -10537,9 +10841,16 @@ def _kp_limitations(ans):
     for p in b["KP-4"].get("memory_precedents") or []:
         out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-4", p["record_id"], "PRECEDENT_NOT_COUNTED",
                                 f"{p['record_type']} {p['record_id']}: historical context, never counted (D-KP15)"))
-    for k in ("agent_policy_mapping", "override_records"):
-        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-1" if k == "agent_policy_mapping" else "KP-3", k,
-                                "REFERENCE_NOT_APPROVED", " ".join(pkg["references"][k]["note"].split())))
+    mp = b["KP-1"].get("mapping") or {}
+    for reason, n in sorted((mp.get("excluded") or {}).items()):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-1", "agent_policy_mapping", f"EXCLUDED_{reason}",
+                                f"{n} mapping or membership entr(ies) not read: {reason} (U-KP2)"))
+    for reason, n in sorted((b["KP-3"].get("overrides_excluded") or {}).items()):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-3", "policy_store", f"EXCLUDED_{reason}",
+                                f"{n} override record(s) not read: {reason} (D-KP4)"))
+    if b["KP-3"].get("overrides"):
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "KP-3", "override_records", "OVERRIDE_NOT_INTERPRETED",
+                                " ".join(pkg["references"]["override_records"]["note"].split())))
     for qid in KP_QUESTIONS:
         for x in b[qid].get("not_calculated", []):
             out.append(D.limitation(D.NOT_CALCULATED, qid, x["metric"], D.NOT_CALCULATED, x["missing_inputs"]))
@@ -10576,9 +10887,11 @@ def kp_current_scope(outcomes, answers):
             "excluded_by_reason": b1.get("excluded_by_reason") or {},
             "not_assessed": {q: [r.get("code") for r in (answers[q].get("basis") or {}).get("interpretation_reasons")
                                  or []] for q in ("KP-3", "KP-4") if outcomes[q] == INCONCLUSIVE},
-            "not_assessed_references": {"agent_policy_mapping": "applicability by scope.agents only (U-KP2)",
-                                        "overrides": "no override record contract (U-KP3)",
+            "not_assessed_references": {"overrides": "recorded and checked as records only; their effect is never "
+                                                     "interpreted (U-KP3)",
                                         "not_calculated": not_calc},
+            "applicability": (b1.get("mapping") or {}).get("status") if any(
+                v.get("scope") == "agent" for v in b1.get("versions") or []) else "tenant-wide versions only",
             "policy_adequate": None}
 
 

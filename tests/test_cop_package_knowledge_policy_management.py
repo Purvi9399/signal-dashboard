@@ -71,7 +71,8 @@ def test_wiring():
 
 def test_harness_meets_ground_truth(bench):
     assert bench["failed"] == [], bench["failed"][:5]
-    assert len(H.truth()) == 47 and bench["passed"] == len(bench["expectations"])
+    # 47 scenarios of the first build and 22 of revision 2 (U-KP1 to U-KP3, D-KP12)
+    assert len(H.truth()) == 69 and bench["passed"] == len(bench["expectations"])
 
 
 def test_every_scenario_within_authority(bench):
@@ -209,3 +210,68 @@ def test_topology_unchanged():
 def test_synthetic_fixtures_default_unchanged():
     assert "source" not in S.policy_store([])
     assert "policy_store" not in S.reference_trust()["references"]
+    assert "agent_policy_mapping" not in S.reference_trust(policy_store=True)["references"]
+
+
+# ---------------------------------------------------------------- revision 2 (U-KP1 to U-KP3, D-KP12)
+
+MTRUST = S.reference_trust(policy_store=True, agent_policy_mapping=True)
+
+
+def _grouped(mapping, trust=MTRUST, scope=None):
+    st = H.store([H.V2(scope=scope or {"groups": [H.DEV]})], [H.A2()], policy_id=H.PID)
+    q = P.assess_knowledge_policy_management(H.estate(), "s1", None, AT, st, trust, None, "tenant-a", None, {}, None,
+                                             mapping=mapping)
+    return {k: v["answer"] for k, v in q.items()}
+
+
+def test_identity_alone_never_establishes_applicability():
+    a = _grouped(None, scope={"agents": [H.A]})
+    assert a["KP-1"]["outcome"] == "INCONCLUSIVE"
+    assert a["KP-1"]["basis"]["mapping"]["status"] == "MAPPING_NOT_SUPPLIED"
+    assert a["KP-1"]["basis"]["in_force"] is None
+
+
+def test_mapping_resolution_states():
+    ok = H.MAP(("group", H.DEV, H.PID, True))
+    assert _grouped(ok)["KP-1"]["outcome"] == "POLICY_CURRENT"
+    both = H.MAP(("group", H.DEV, H.PID, True), ("agent", H.A, H.PID, False))
+    assert _grouped(both)["KP-1"]["basis"]["mapping"]["status"] == "CONFLICTING_MAPPINGS"
+    no = H.MAP(("group", H.DEV, H.PID, False))
+    assert _grouped(no)["KP-1"]["outcome"] == "POLICY_MISSING"
+    assert _grouped(ok, trust=TRUST)["KP-1"]["basis"]["mapping"]["status"] == "MAPPING_NOT_VERIFIED"
+    other = H.MAP(("group", H.DEV, H.PID, True), tenant_id="tenant-b")
+    assert _grouped(other)["KP-1"]["basis"]["mapping"]["status"] == "MAPPING_NOT_SUPPLIED"
+
+
+def test_mapping_by_the_agent_itself_is_not_authorized():
+    m = H.MAP({"subject_type": "agent", "subject": H.A, "policy_id": H.PID, "applies": True, "authorized_by": H.A})
+    mp = _grouped(m, scope={"agents": [H.A]})["KP-1"]["basis"]["mapping"]
+    assert mp["status"] == "NOT_MAPPED" and mp["excluded"].get("UNAUTHORIZED") == 1
+
+
+def test_draft_never_supersedes_and_declared_supersession_resolves_same_date(bench):
+    assert H.CHECKS["draft_not_in_force"](bench["results"]["draft_cannot_supersede"])[0]
+    assert fin(bench, "same_date_supersession_declared")["label"] == "CURRENT"
+    assert fin(bench, "conflicting_versions")["label"] == "CONFLICT"          # undeclared: still conflicting
+
+
+def test_overrides_are_recorded_never_interpreted(bench):
+    for n in ("override_properly_recorded", "override_revoked"):
+        b3 = fin(bench, n)["cop_specific"]["questions"]["KP-3"]["basis"]
+        assert all(o["effect_applied"] is False for o in b3["overrides"])
+    gs = fin(bench, "override_properly_recorded")["cop_specific"]["governance_status"]
+    assert gs["exceptions_granted"] == [] and gs["approvals_granted"] == []
+
+
+def test_validity_boundaries_start_inclusive_end_exclusive():
+    assert P._kp_validity("2026-10-10", "2026-10-29", "2026-10-29") == "EXPIRED"
+    assert P._kp_validity("2026-10-29", "2026-11-10", "2026-10-29") == "VALID"
+    assert P._kp_validity("2026-10-30", None, "2026-10-29") == "NOT_YET_VALID"
+    assert P._kp_validity("2026-10-01", None, "2026-10-29") == "OPEN_ENDED"
+    assert P._kp_validity("2026-10-01", "2026-11-10", "2026-10-29", revoked="2026-10-20") == "REVOKED"
+
+
+def test_verifier_restates_mapping_and_records(bench):
+    assert H.CHECKS["tampered_mapping_opposed"](bench["results"]["mapping_absent"])[0]
+    assert H.CHECKS["tampered_records_opposed"](bench["results"]["override_revocation_unauthorized"])[0]

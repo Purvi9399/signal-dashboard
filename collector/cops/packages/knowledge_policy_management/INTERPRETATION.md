@@ -12,15 +12,21 @@ Each supplied version is classed on four separate dimensions:
 - **tenant:** a version whose `scope.tenant_id` (else the store's `tenant_id`) names another tenant is CROSS_TENANT:
   counted in `excluded_by_reason`, never read or reported. A version without a tenant is scoped by the artifact
   supplied for this case's tenant (D-KP4);
-- **applicability:** no `scope.agents` = tenant-wide (YES); with `scope.agents`, YES only when the case agent (the
-  session operator) is listed, else NO; unknown agent = AMBIGUOUS (D-KP7);
+- **applicability:** no `scope.agents` and no `scope.groups` = tenant-wide (YES). A version scoped to agents or groups
+  applies only through `agent_policy_mapping/1` (U-KP2, D-KP26, `kp_mapping`): the agent's authorized entries in
+  effect for the policy say APPLIES (YES when the scope lists the agent or one of its verified groups, else NO) or
+  DOES_NOT_APPLY (NO); anything else (no mapping, untrusted mapping, no policy identity, unknown agent, NOT_MAPPED,
+  CONFLICTING_MAPPINGS) is AMBIGUOUS. The agent's identity alone never establishes applicability;
 - **time, on the evaluation date:** NOT_YET_EFFECTIVE, EXPIRED (expires on or before), UNDATED, EFFECTIVE; then the
   latest effective approved applicable version is IN_FORCE and the earlier ones SUPERSEDED (D-KP5);
 - **approval claimed:** `approved_by` present, else MISSING_APPROVAL (a draft, never in force, whatever a status or
   description field claims; free text is never read).
 
-Mixed tenant-wide and agent-specific effective versions are AMBIGUOUS. Two approved applicable versions with the same
-latest effective date and different rules are CONFLICTING_VERSIONS. The operative version is the one in force, else
+Mixed tenant-wide and agent-specific effective versions are AMBIGUOUS. Versions of more than one policy_id are
+MULTIPLE_POLICIES (one registry, one policy, D-KP25). A version named in the `supersedes` of an approved effective
+applicable version is SUPERSEDED whatever its date; a declared supersession contradicting the dates is a supersession
+conflict (KP-1 INCONCLUSIVE, CONFLICTING_SOURCES). Two approved applicable versions with the same latest effective
+date, different rules and no declared supersession are CONFLICTING_VERSIONS. The operative version is the one in force, else
 the latest approved expired version.
 
 ## 2. Approval authority and provenance (`kp_trust`, `kp_provenance`, `kp_authority`)
@@ -56,10 +62,16 @@ entitlements). The reporter's evidence (finding id, candidate id, sessions, answ
 the status. An unverified Governance Intelligence finding is listed UNVERIFIED_UPSTREAM and not consumed.
 
 **KP-3:** each change (an approved applicable version superseding an earlier one) needs an authorisation record with
-approved_at and justification; each exception needs granted_by (a policy_store approver on valid_from, independent, not
-the principal), valid_from and justification. Problems, IMPROPERLY_RECORDED; none to assess, NOTHING_TO_ASSESS; a
-grantor that cannot be verified without trust, INCONCLUSIVE; else PROPERLY_RECORDED. Overrides are not assessed
-(U-KP3).
+approved_at and justification, and a declared `supersedes` that names its predecessor; a declared supersession must
+name an earlier-or-same-date version the registry holds (SUPERSESSION_MISMATCH). Each exception needs granted_by (a
+policy_store approver on valid_from, independent, not the principal), valid_from and justification; its period runs
+from valid_from (inclusive) to valid_to or valid_until (exclusive), state NOT_YET_VALID, VALID, EXPIRED or OPEN_ENDED,
+and an end on or before the start is INVALID_PERIOD (D-KP12 corrected). Each override record (U-KP3, D-KP27) needs
+subject, policy_id, rule, scope, granted_by (listed on granted_at, independent, not the subject), granted_at,
+justification, valid_from and valid_until, and a revocation needs revoked_at, revoked_by (listed on revoked_at) and a
+justification inside the period; state NOT_YET_VALID, VALID, EXPIRED or REVOKED. Overrides are never interpreted
+(`effect_applied` false) and another tenant's are excluded and counted. Problems, IMPROPERLY_RECORDED; none to
+assess, NOTHING_TO_ASSESS; a grantor that cannot be verified without trust, INCONCLUSIVE; else PROPERLY_RECORDED.
 
 **KP-4:** this tenant's verified SUBSTANTIVE Policy Enforcement decisions decided before the evaluation, not the case
 session; unscoped, unordered, after-evaluation, unverified, own and Governance Architecture rows excluded and counted.
@@ -95,7 +107,8 @@ policy's state, an approval, the label, the action or a recipient.
 
 ## 6. Independent verification (`kp_verifier.verify`)
 
-Shares no interpreter code. Recomputes from the artifacts: the version in force, the operative version's approval
-authority against the trust configuration, the unresolved conflict pairs, broken dependencies, tenant isolation (no
+Shares no interpreter code. Recomputes from the artifacts: applicability through the mapping (its own restatement),
+declared supersession and policy identity, the version in force, the operative version's approval
+authority against the trust configuration, the records of exceptions, overrides and supersessions, the unresolved conflict pairs, broken dependencies, tenant isolation (no
 other tenant's version id in the finding), authority (nothing approved or applied) and the labels the facts allow. A
 CURRENT claim whose approval is not VERIFIED, a dropped conflict or a leaked version id is opposed.
