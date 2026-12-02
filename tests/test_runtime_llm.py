@@ -66,8 +66,20 @@ def gi_runtime(provider, budget=None):
     return E.make_runtime("llm-case", "llm1", ROWS, {}, provider=provider, budget=budget, store=st, decision_store=st)
 
 
+# COP 18 (2026-12-01): Governance Architecture's package decides every answer and consults the model only to draft
+# the wording of an architecture review candidate (packages/governance_architecture/DECISIONS.md D-GA12). A session
+# with no uncovered field or event type is decided ADEQUATE alone, so its model tests read live_eval's
+# governance_architecture:abnormal world (a browser_navigation event no metric, base field or COP package reads).
+def ga_runtime(provider, budget=None):
+    from cops.runtime import live_eval as L
+    b = next(c for c in L.CASES if c["id"] == "governance_architecture:abnormal")["build"]("llm1")
+    return E.make_runtime("llm-case", "llm1", b["rows"], b["art"], provider=provider, budget=budget)
+
+
 def one(cop, provider, budget=None):
     rt = gi_runtime(provider, budget) if cop == "governance_intelligence" else rt_with(provider, budget)
+    if cop == "governance_architecture":
+        rt = ga_runtime(provider, budget)
     if cop == "workload_optimization":
         rt = E.make_runtime("llm-case", "llm1", WL_ROWS, {"task_classes": WL_CLASSES,
                                                           "task_classes_reference": S.task_class_reference(WL_CLASSES)},
@@ -94,6 +106,10 @@ def no_model_conclusion(cop, f):
         # D-KP16 (COP 17): the package's verified finding is published (the rt_with policy store's sensitive
         # rules overlap with different effects: CONFLICT) and the drafting recorded UNAVAILABLE
         return (f["label"] == "CONFLICT" and f["verified"] and f["origin"] == "computational"
+                and f["cop_specific"]["drafting"]["status"] == "UNAVAILABLE")
+    if cop == "governance_architecture":
+        # D-GA12 (COP 18): the package's verified GAP is published and the drafting recorded UNAVAILABLE
+        return (f["label"] == "GAP" and f["verified"] and f["origin"] == "computational"
                 and f["cop_specific"]["drafting"]["status"] == "UNAVAILABLE")
     return f["label"] == "INCONCLUSIVE" and f["status"] == "INCONCLUSIVE" and not f["verified"]
 
@@ -142,8 +158,8 @@ def test_unavailable_provider_is_recorded_not_fabricated(cop):
     assert no_model_conclusion(cop, f)
     assert f["cop_specific"]["stop_reason"] == "llm_unavailable"
     assert r["llm_invocations"][0]["error"].startswith("unavailable")
-    if cop in ("governance_intelligence", "knowledge_policy_management"):
-        # D-GI14, D-KP16: the package's own finding (origin computational) is published; WATCH is recorded,
+    if cop in ("governance_intelligence", "knowledge_policy_management", "governance_architecture"):
+        # D-GI14, D-KP16, D-GA12: the package's own finding (origin computational) is published; WATCH is recorded,
         # never executed
         assert r["proposed_action"]["execution_status"].startswith("NOT_EXECUTED")
         return

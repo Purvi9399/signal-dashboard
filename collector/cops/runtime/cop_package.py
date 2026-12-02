@@ -11218,7 +11218,9 @@ def _ga1(at, case_rows):
     basis["unclean"] = {k: v for k, v in ans.items() if v not in AT_CLEAN}
     basis["untraced"] = list(_ga_basis(at, "AT-4").get("not_traced") or [])
     basis["evidence_quality"] = GA_EVIDENCE if basis["unclean"] else None
-    return ("PARTIALLY_VISIBLE" if basis["unclean"] or basis["untraced"] else "VISIBLE"), basis
+    # the answers decide (GROUND_TRUTH.yaml GA-1); AT-4's untraced items are recorded (they include metrics Audit &
+    # Traceability names as not built, AT_NOT_BUILT, which are not evidence missing from this case)
+    return ("PARTIALLY_VISIBLE" if basis["unclean"] else "VISIBLE"), basis
 
 
 def _ga2(a, cov, latent, mechanisms):

@@ -90,9 +90,11 @@ def test_deterministic_cops_make_no_model_calls():
     # decision history, so it decides INCONCLUSIVE alone
     # Knowledge & Policy Management's decides every answer and drafts only KP-5 wording (COP 17, D-KP16); this case
     # supplies no policy store, so it decides INCONCLUSIVE alone
+    # Governance Architecture's decides every answer and drafts only candidate wording (COP 18, D-GA12); this case
+    # observes no uncovered field or event type, so it decides alone
     assert decided == {"anomaly_detection", "classification_tagging", "risk_mitigation", "incident_response",
                        "workflow_orchestration", "workload_optimization", "governance_intelligence",
-                       "knowledge_policy_management"}
+                       "knowledge_policy_management", "governance_architecture"}
     assert all(out["cops"][k]["llm_calls"] == 0 for k in decided)
     assert all(out["cops"][k]["llm_calls"] >= 1 for k in set(LLM_COPS) - decided)
 

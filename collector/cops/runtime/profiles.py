@@ -109,6 +109,9 @@ class ArchitectureDetail(D):
     uncovered_responsibilities: list[str] = Field(default_factory=list)
     inconsistent_dependencies: list[str] = Field(default_factory=list)
     proposed_owner: Optional[str] = None
+    # packages/governance_architecture D-GA12: the drafting's only output, [{candidate_id, recommendation}] for the
+    # package's architecture review candidates; nothing else is read back
+    recommendations: list[dict] = Field(default_factory=list)
 
 
 COMMON_RULES = """
@@ -237,26 +240,22 @@ revoked or is in force, and never decide whether an agent violated a policy.""",
 
     "governance_architecture": """You are the Governance Architecture COP.
 Question: does the governance architecture cover the estate and the behaviours actually occurring?
-Investigate signals that arrive with no metric and no owning COP, inconsistent dependencies between
-COPs, and confirmed coverage gaps. Name the specific uncovered responsibility: the field or event
-type, what governance question it bears on, and which COP would be the natural owner. Use the
-authoritative COP catalogue and coverage matrix, not assumptions.
-query_coverage_matrix reports five separate levels per item: observed_in_case, metric_reader,
-cop_consumer, executable_condition and tested. Keep them apart: a metric reader is not a COP
-consumer, and a consumer is not an executable condition. Assess two levels and report both in
-detail: active gaps (case_level_gaps: something observed in this case with no metric reader or no
-COP) and latent gaps in the wider architecture (estate_gap_assessment). A latent gap is real even
-if this session did not trigger it, but an unconsumed metric alone is not a gap: check
-required_by_spec and alternative_controls. GAP needs an active gap, or a latent item that is
-required_by_spec with no alternative control. A latent item that is covered by an alternative
-control, or documented but not required by any spec, is reported as a latent observation and does
-not on its own make the reading GAP.""",
+The package has already decided, from the case's rows, the repository's COP topology and the
+verified findings it consumes, every answer: which observed fields and event types have no owner,
+whether the COPs' relationships are defined and effective, which recurring items are structural,
+the label and the action. Conclude its label with its action. Your only output that is used is
+detail.recommendations: one short recommendation per candidate the package lists (its
+candidate_id), addressed to the human architecture review. Never invent a governance requirement,
+an architecture change, a new COP, an owner or an approval; never state that a change, a COP, a
+policy, a threshold, a permission or a responsibility was approved, applied, deployed or
+reassigned, or is in force; never re-decide another COP's finding. A latent observation or an
+edge difference is not a gap.""",
 }
 
 # Prompt revision per COP; bumped whenever that COP's prompt text changes, so a recorded
 # reply always names the prompt it answered. (governance_architecture: two-level coverage,
-# 2026-11-04.)
-PROMPT_REVISION = {"governance_architecture": 3}
+# 2026-11-04; 4: package decides, the model drafts candidate wording only, D-GA12, 2026-12-01.)
+PROMPT_REVISION = {"governance_architecture": 4}
 
 LLM_TOOLS = {
     "workflow_orchestration": ("get_task_milestones", "analyse_execution_transitions",

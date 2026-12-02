@@ -597,7 +597,12 @@ def test_cases_fixed_without_a_new_call_are_the_ones_the_analysis_predicts(bench
     # knowledge_policy_management:abnormal (COP 17, 2026-11-30): the package reads the overlapping rules with
     # different effects CONFLICT without the model (packages/knowledge_policy_management/DECISIONS.md D-KP8,
     # D-KP16), where the recorded reply was rejected. The model's reply is still judged on the drafting.
+    # governance_architecture:normal and :abnormal (COP 18, 2026-12-01): the package decides ADEQUATE and GAP without
+    # the model (packages/governance_architecture/DECISIONS.md D-GA1): the recorded normal reply read latent
+    # observations as a GAP, which no independent check caught; the abnormal reply was not verified. The ground truth
+    # (live_eval.CASES) is unchanged.
     assert fixed == ["audit_traceability:abnormal", "classification_tagging:normal",
+                     "governance_architecture:abnormal", "governance_architecture:normal",
                      "governance_intelligence:abnormal", "governance_intelligence:normal",
                      "knowledge_policy_management:abnormal",
                      "risk_mitigation:normal", "workload_optimization:abnormal"]
