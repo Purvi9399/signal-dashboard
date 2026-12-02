@@ -192,6 +192,8 @@ GROUPS = [
     ("harbor", "Harbor", "Harbor trial: real container run by a scripted, model-free agent"),
     ("gateway_recording", "Gateway", "Gateway recording: real local sandbox gateway execution"),
     ("activation", "Activation", "Activation-router case: synthetic session, dry run, re-run from the recorded case"),
+    ("scenario_run", "Handoff scenario", "SIMULATED_REPLAY: handoff scenario actions executed for real by a "
+                                         "model-free driver, through the Claude Code hook collector; no model"),
 ]
 
 EXEC_MEANING = {
@@ -213,6 +215,8 @@ def _case_key(x):
         return f"harbor:{s['case']}", f"{s['case']} · {s.get('trial')}"
     if k == "gateway_recording":
         return f"gateway:{s['recording']}", s["recording"]
+    if k == "scenario_run":
+        return f"scenario_run:{s['run_id']}", f"{s['scenario_id']} · {s['variant']} (SIMULATED_REPLAY)"
     return f"activation:{s['scenario']}", s["scenario"]
 
 

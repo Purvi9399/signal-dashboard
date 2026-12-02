@@ -64,6 +64,7 @@ SOURCES = {
 SCENARIO_DIR = os.path.join(EVAL, "scenario")
 GATEWAY_DIR = os.path.join(EVAL, "gateway")
 HARBOR_DIR = os.path.join(EVAL, "harbor")
+SCENARIO_RUNS_DIR = os.path.join(EVAL, "scenario_runs")
 ACTIVATION_DIR = os.path.join(EVAL, "activation")
 HIERARCHY = os.path.join(REPO, "docs", "cops", "cop_hierarchy.json")
 
@@ -885,6 +886,46 @@ def harbor_decisions(cfg):
     return out
 
 
+def _scenario_run_traces():
+    if not os.path.isdir(SCENARIO_RUNS_DIR):
+        return []
+    return [os.path.join(SCENARIO_RUNS_DIR, d, "trace.json") for d in sorted(os.listdir(SCENARIO_RUNS_DIR))
+            if os.path.exists(os.path.join(SCENARIO_RUNS_DIR, d, "trace.json"))]
+
+
+def scenario_run_decisions(cfg):
+    """Handoff scenario runs (cops.runtime.scenario_replay): persisted results of the full case graph."""
+    out = []
+    for path in _scenario_run_traces():
+        d = load(path)
+        hot = [m for m in d["runtime"]["metrics"] if m["state"] in ATTENTION]
+        trig = {"id": f"scenario_run:{d['run_id']}", "kind": "scenario_replay_ingested",
+                "description": f"{d['run_kind']}: scenario {d['scenario_id']} ({d['scenario_name']}), variant "
+                               f"{d['variant']}, hook payloads through signal_claude_hooks and signal_curate",
+                "observed": [{"metric": m["metric_id"], "state": m["state"], "value": m["value"],
+                              "thresholds": cfg["thresholds"].get(m["metric_id"])} for m in hot],
+                "at": d["runtime"]["records"][0]["persisted_row"]["decided_at"] if d["runtime"]["records"] else None,
+                "condition": "metric states from signal_metrics on the curated observables",
+                "sessions": [d["session_id"]], "source": src(path, "ingest")}
+        for j, r in enumerate(d["runtime"]["records"]):
+            det = r.get("detail")
+            if not det:
+                continue
+            rec = _detail_decision(det, "scenario_run", path, f"runtime.records[{j}].detail",
+                                   f"{d['run_kind']}: real tool execution, model-free driver; "
+                                   + ("no model: LLM COP had no provider" if det.get("classification") == "llm"
+                                      else "deterministic COP"),
+                                   [d["session_id"]], trig, {"value": r["persisted_row"]["decided_at"],
+                                                             "kind": "session end (last observable)"},
+                                   extra_source={"scenario_id": d["scenario_id"], "variant": d["variant"],
+                                                 "run_id": d["run_id"], "tenant_id": d["tenant_id"]}, cfg=cfg)
+            rec["run_kind"] = d["run_kind"]
+            rec["persisted_row"] = r["persisted_row"]
+            rec["hypothesis"] = next((c for c in d["comparison"]["cops"] if c["cop"] == r["cop"]), None)
+            out.append(rec)
+    return out
+
+
 def _estate_of(src):
     """Session ids are unique only inside one estate (one generated or ingested set of sessions)."""
     k = src["kind"]
@@ -894,12 +935,15 @@ def _estate_of(src):
         return f"scenario:{src['variant']}"
     if k == "gateway_recording":
         return f"gateway:{src['recording']}"
+    if k == "scenario_run":
+        return f"scenario_run:{src['run_id']}"
     return "harbor"
 
 
 def build_decisions():
     cfg = load(SOURCES["metrics_config"])
-    ds = bench_decisions(cfg) + scenario_decisions(cfg) + gateway_decisions(cfg) + harbor_decisions(cfg)
+    ds = bench_decisions(cfg) + scenario_decisions(cfg) + gateway_decisions(cfg) + harbor_decisions(cfg) + \
+        scenario_run_decisions(cfg)
     by_session = defaultdict(list)
     for x in ds:
         x["estate"] = _estate_of(x["source"])
@@ -907,7 +951,8 @@ def build_decisions():
             by_session[f"{x['estate']}/{s}"].append(x["decision_id"])
     files = [SOURCES["bench"]] + [os.path.join(SCENARIO_DIR, f) for f in sorted(os.listdir(SCENARIO_DIR))] + \
         ([os.path.join(GATEWAY_DIR, f) for f in sorted(os.listdir(GATEWAY_DIR))] if os.path.isdir(GATEWAY_DIR) else []) + \
-        [os.path.join(HARBOR_DIR, f) for f in ("h01_trace.json", "h02_trace.json") if os.path.exists(os.path.join(HARBOR_DIR, f))]
+        [os.path.join(HARBOR_DIR, f) for f in ("h01_trace.json", "h02_trace.json") if os.path.exists(os.path.join(HARBOR_DIR, f))] + \
+        _scenario_run_traces()
     return {"contract": DECISIONS_CONTRACT,
             "coverage_states": {"COMPLETE": "mandatory evidence present and sufficiently verified",
                                 "PARTIAL": "useful evidence exists but important limitations remain",
@@ -917,7 +962,9 @@ def build_decisions():
             "execution_modes": {"recorded_llm_replay": "model replies recorded in the approved live run, replayed",
                                 "deterministic": "deterministic COP re-run",
                                 "scripted_simulation": "scripted model replies (FixtureProvider, simulated)",
-                                "real tool execution": "real commands in Harbor containers, no model"},
+                                "real tool execution": "real commands in Harbor containers, no model",
+                                "SIMULATED_REPLAY": "handoff scenario actions executed for real by a model-free "
+                                                    "driver, captured through the Claude Code hook collector"},
             "decisions": ds,
             "sessions": {k: v for k, v in sorted(by_session.items())},
             "sessions_key": "estate/session_id: session ids repeat across separately generated estates",

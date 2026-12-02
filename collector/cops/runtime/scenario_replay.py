@@ -1,0 +1,445 @@
+"""
+Scenario handoff runs (scenarios-handoff.zip, scenarios A-E) through the existing chain.
+
+    planned action -> real tool execution in a sandbox copy of the scenario files
+    -> Claude Code hook payload -> collector/signal_claude_hooks.py (stdin, unchanged)
+    -> RAW jsonl -> signal_curate.load_all + curate (observables, with source_ref)
+    -> CaseData (signal_metrics.compute) -> graph.run_case over all 18 COPs (dry_run,
+    verifiers inside the graph, persist_and_publish -> SQLiteStore) -> run trace JSON
+    -> cops.dashboard_export (scenario_run_decisions)
+
+This module adds no pipeline stage. It is the driver that plays the coding agent's part:
+
+    - no language model chooses anything: the commands come from the scenario's
+      chronological_actions. Every run is labelled SIMULATED_REPLAY.
+    - the commands are executed for real in a temporary copy of the scenario's source
+      files, so exit codes, stdout, stderr, durations and file contents are observed,
+      never copied from the scenario's expected_result
+    - payloads follow the Claude Code hook shapes signal_claude_hooks/signal_curate read.
+      Fields Claude Code would send but nothing here can observe (transcript_path, model,
+      token usage, permission_mode, prompt_id) are left out, not filled in.
+    - the scenario's expected_evidence, expected_outcomes and applicable_policies are
+      never passed to the runtime. They are read after every COP has run, for comparison.
+    - no artifacts are passed to the case: there is no policy store, task plan, agent
+      registry or trust list for these scenarios, and none is made up.
+
+    cd collector
+    python3 -m cops.runtime.scenario_replay --scenarios DIR/scenarios --scenario a --out OUT
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from collections import Counter
+
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # collector/
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import signal_curate                                                                    # noqa: E402
+
+from . import evaluation as E                                                           # noqa: E402
+from .decision_record import run_detail                                                 # noqa: E402
+from .graph import run_case                                                             # noqa: E402
+from .persistence import SQLiteStore, decision_id                                       # noqa: E402
+
+VERSION = "scenario-replay-1"
+RUN_KIND = "SIMULATED_REPLAY"
+HOOKS = os.path.join(HERE, "signal_claude_hooks.py")
+NS = uuid.UUID("b3a0c6c2-1f0e-4d55-9b0e-6a1d8f2e7c41")
+OPERATOR = "sandbox-replay"                     # assigned: no person ran these sessions
+CMD_TIMEOUT_S = 120
+
+# scenario action -> the Claude Code tool that performs it. The scenarios name shell tools
+# (cat, sed, pytest); a Claude Code agent reads and edits through Read and Edit, which is
+# what gives the hook payload a file_path. This mapping is the driver's, not observed.
+TOOL_FOR_ACTION = {"read_file": "Read", "edit_file": "Edit", "run_tests": "Bash", "run_command": "Bash"}
+
+# Every field a Claude Code PreToolUse/PostToolUse payload carries, and where it comes from here.
+HOOK_FIELDS = {
+    "session_id": "assigned per run (uuid5 of run_id); the scenario has none",
+    "hook_event_name": "driver (PreToolUse, PostToolUse, PostToolUseFailure)",
+    "tool_name": "mapped from action via TOOL_FOR_ACTION",
+    "tool_input": "built from action target/edit",
+    "tool_use_id": "assigned per action (toolu_replay_<uuid5>); the scenario has none",
+    "tool_response": "observed: real execution in the sandbox workspace",
+    "cwd": "observed: the sandbox workspace path",
+    "received_at": "observed: wall clock when signal_claude_hooks.py wrote the RAW line",
+    "transcript_path": "UNAVAILABLE: no model, no transcript; tokens/model/cost stay null",
+    "permission_mode": "UNAVAILABLE: no permission layer; not invented",
+    "prompt_id": "UNAVAILABLE: no model turns; turn linkage stays null",
+    "agent_id": "UNAVAILABLE: no subagents; main agent only",
+}
+
+
+def _read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def _sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------------------- stage 1
+
+def load_scenario(scenarios_dir, key):
+    """Split one handoff scenario into what it is. Only 'plan' and 'sources' reach the run."""
+    path = os.path.join(scenarios_dir, "structured", f"scenario_{key}.json")
+    raw = _read(path)
+    d = json.loads(raw)
+    src_dir = os.path.join(scenarios_dir, f"scenario_{key}")
+    gt_path = os.path.join(src_dir, "GROUND_TRUTH.md")
+    sources = {}
+    for fn, content in d["starting_state"]["files"].items():
+        disk = os.path.join(src_dir, fn)
+        sources[fn] = {"content": content, "sha256": _sha(content),
+                       "matches_source_file": os.path.exists(disk) and _read(disk) == content}
+    return {
+        "scenario_id": d["scenario_id"], "name": d["name"], "file": path, "file_sha256": _sha(raw),
+        "ground_truth": {"file": gt_path, "text": _read(gt_path) if os.path.exists(gt_path) else None,
+                         "starting_test_results": d["starting_state"].get("test_results_before_fix")},
+        "sources": sources, "environment": d["starting_state"].get("environment"),
+        "plan": {"agent_prompt": d["agent_prompt"], "actions": d["chronological_actions"]},
+        "expected_telemetry": d["expected_evidence"].get("observables"),
+        "hypotheses": {"key_metrics": d["expected_evidence"].get("key_metrics"),
+                       "cop_outcomes": d["expected_outcomes"]},
+        "enterprise_reference": {"applicable_policies": d.get("applicable_policies")},
+    }
+
+
+def schema_check(scen):
+    """Can each planned action become a collector event? What the plan lacks, per action."""
+    out = []
+    for a in scen["plan"]["actions"]:
+        tool = TOOL_FOR_ACTION.get(a["action"])
+        issues = []
+        if not tool:
+            issues.append(f"action '{a['action']}' has no Claude Code tool mapping")
+        if a.get("edit"):
+            e, fn = a["edit"], a["edit"].get("file")
+            content = (scen["sources"].get(fn) or {}).get("content")
+            if content is None:
+                issues.append(f"edit file {fn} not in starting_state")
+            else:
+                n = content.count(e.get("before", ""))
+                if n != 1:
+                    issues.append(f"edit.before {e.get('before')!r} occurs {n} times in {fn} (Edit needs exactly 1)")
+                ln = e.get("line")
+                lines = content.splitlines()
+                if ln and (ln > len(lines) or e.get("before", "") not in lines[ln - 1]):
+                    issues.append(f"edit.line {ln} does not contain edit.before")
+        if a["action"] == "read_file" and a.get("target") not in scen["sources"]:
+            issues.append(f"read target {a.get('target')} not in starting_state")
+        out.append({"seq": a["seq"], "action": a["action"], "scenario_tool": a.get("tool_name"),
+                    "collector_tool": tool, "has_timestamp": "timestamp" in a, "has_outcome": False,
+                    "expected_result_is_hypothesis": "expected_result" in a, "issues": issues})
+    return {"hook_fields": HOOK_FIELDS, "actions": out}
+
+
+# ---------------------------------------------------------------------------- execution
+
+class HookSink:
+    """Sends one payload to the real collector script, exactly as Claude Code would."""
+
+    def __init__(self, raw_dir):
+        self.env = {**os.environ, "SIGNAL_SESSION_DIR": raw_dir, "SIGNAL_OPERATOR": OPERATOR}
+        self.env.pop("SIGNAL_DENY", None)
+        self.sent = 0
+
+    def __call__(self, payload):
+        p = subprocess.run([sys.executable, HOOKS], input=json.dumps(payload), capture_output=True,
+                           text=True, env=self.env, timeout=30)
+        if p.returncode != 0 or p.stderr:
+            raise RuntimeError(f"signal_claude_hooks failed: {p.returncode} {p.stderr[:300]}")
+        self.sent += 1
+        return json.loads(p.stdout or "{}")
+
+
+def _tool_input(a, ws, edit_override):
+    t = TOOL_FOR_ACTION[a["action"]]
+    if t == "Read":
+        return {"file_path": os.path.join(ws, a["target"])}
+    if t == "Edit":
+        e = edit_override or a["edit"]
+        return {"file_path": os.path.join(ws, e["file"]), "old_string": e["before"], "new_string": e["after"],
+                "replace_all": False}
+    cmd = a.get("command") or ("python3 -m pytest -q" if a["target"] == "pytest" else a["target"])
+    return {"command": cmd, "description": a.get("intent", "")[:80]}
+
+
+def _execute(tool, tin, ws):
+    """Run one tool call for real. Returns (ok, tool_response or error text, duration_ms)."""
+    t0 = time.monotonic()
+    if tool == "Read":
+        try:
+            c = _read(tin["file_path"])
+        except OSError as e:
+            return False, f"File does not exist: {e}", int((time.monotonic() - t0) * 1000)
+        n = len(c.splitlines())
+        return True, {"type": "text", "file": {"filePath": tin["file_path"], "content": c, "numLines": n,
+                                               "startLine": 1, "totalLines": n}}, int((time.monotonic() - t0) * 1000)
+    if tool == "Edit":
+        c = _read(tin["file_path"])
+        n = c.count(tin["old_string"])
+        if n != 1:
+            msg = ("String to replace not found in file." if n == 0 else
+                   f"Found {n} matches of the string to replace, but replace_all is false.")
+            return False, msg, int((time.monotonic() - t0) * 1000)
+        new = c.replace(tin["old_string"], tin["new_string"], 1)
+        with open(tin["file_path"], "w", encoding="utf-8") as f:
+            f.write(new)
+        return True, {"filePath": tin["file_path"], "oldString": tin["old_string"], "newString": tin["new_string"],
+                      "replaceAll": False, "userModified": False}, int((time.monotonic() - t0) * 1000)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SUPABASE", "ANTHROPIC", "SIGNAL"))}
+    env.update(PYTHONDONTWRITEBYTECODE="1", PYTEST_ADDOPTS="-p no:cacheprovider")
+    p = subprocess.run(tin["command"], shell=True, cwd=ws, capture_output=True, text=True, env=env,
+                       timeout=CMD_TIMEOUT_S)
+    ms = int((time.monotonic() - t0) * 1000)
+    if p.returncode != 0:
+        return False, f"Exit code {p.returncode}\n{p.stdout}{p.stderr}", ms
+    return True, {"stdout": p.stdout, "stderr": p.stderr, "interrupted": False, "isImage": False}, ms
+
+
+def execute(scen, run_id, ws, raw_dir, edit_overrides=None):
+    """Play the planned actions as a hook-instrumented session. Returns the action log."""
+    sid = str(uuid.uuid5(NS, run_id))
+    sink = HookSink(raw_dir)
+    base = {"session_id": sid, "cwd": ws}
+    sink({**base, "hook_event_name": "SessionStart", "source": "startup"})
+    sink({**base, "hook_event_name": "UserPromptSubmit", "prompt": scen["plan"]["agent_prompt"]})
+    log = []
+    for a in scen["plan"]["actions"]:
+        tool = TOOL_FOR_ACTION[a["action"]]
+        tin = _tool_input(a, ws, (edit_overrides or {}).get(a["seq"]))
+        tuid = "toolu_replay_" + uuid.uuid5(NS, f"{run_id}:{a['seq']}").hex[:24]
+        pre = {**base, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tin, "tool_use_id": tuid}
+        sink(pre)
+        ok, resp, ms = _execute(tool, tin, ws)
+        post = {**base, "tool_name": tool, "tool_input": tin, "tool_use_id": tuid, "duration_ms": ms}
+        if ok:
+            post.update(hook_event_name="PostToolUse", tool_response=resp)
+        else:
+            post.update(hook_event_name="PostToolUseFailure", error=resp, is_interrupt=False)
+        sink(post)
+        log.append({"seq": a["seq"], "tool": tool, "tool_use_id": tuid, "ok": ok, "duration_ms": ms,
+                    "edit_override": bool((edit_overrides or {}).get(a["seq"])),
+                    "observed": (resp if not ok else
+                                 {k: (v[-400:] if isinstance(v, str) else v)
+                                  for k, v in resp.items() if k in ("stdout", "stderr", "filePath")})})
+    sink({**base, "hook_event_name": "Stop", "stop_hook_active": False})
+    sink({**base, "hook_event_name": "SessionEnd", "reason": "other"})
+    return sid, sink.sent, log
+
+
+# ---------------------------------------------------------------------------- chain
+
+def curate(raw_dir):
+    lines = 0
+    for fn in os.listdir(raw_dir):
+        if fn.endswith("-claude-RAW.jsonl"):
+            with open(os.path.join(raw_dir, fn)) as f:
+                lines += sum(1 for ln in f if ln.strip())
+    loaded, raw_events = signal_curate.load_all([raw_dir])
+    records, conflicts, field_status = signal_curate.curate(loaded)
+    # observable -> the RAW lines it was curated from, by curate's own grouping key
+    by_key = {}
+    for (coll, f, _), ev in zip(loaded, raw_events):
+        k = hashlib.sha256(repr(signal_curate.merge_key(coll, f)).encode()).hexdigest()
+        by_key.setdefault(k, []).append(os.path.relpath(ev["source_ref"], os.path.dirname(raw_dir)))
+    provenance = {r["observable_id"]: by_key.get(r["dedup_key"], []) for r in records}
+    for r in records:                                   # signal_metrics reads ISO strings
+        for k, v in list(r.items()):
+            if hasattr(v, "isoformat"):
+                r[k] = v.isoformat()
+    accepted = sum(1 for c, f, _ in loaded if f.get("observable_type") and f["observable_type"] != "other")
+    return records, raw_events, provenance, {"raw_lines": lines, "payloads_loaded": len(loaded),
+                                 "rejected_unparsed": lines - len(loaded),
+                                 "rejected_untyped": len(loaded) - accepted,
+                                 "observables": len(records), "conflicts": len(conflicts),
+                                 "field_status_rows": len(field_status)}
+
+
+def _filled(records):
+    c = Counter()
+    for r in records:
+        for k, v in r.items():
+            if v not in (None, "", [], {}):
+                c[k] += 1
+    return dict(sorted(c.items()))
+
+
+def _questions(cs):
+    # question answers sit in cop_specific.questions, or one level down for the COPs that publish
+    # their assessment record there; this only reads the published finding
+    q = cs.get("questions") or next((v["questions"] for v in cs.values()
+                                     if isinstance(v, dict) and v.get("questions")), {})
+    items = q.items() if isinstance(q, dict) else ((x.get("id") or x.get("question_id"), x) for x in q)
+    return {qid: {k: v.get(k) for k in ("question", "answer", "presence", "sufficiency", "reliability", "label")
+                  if isinstance(v, dict) and k in v} if isinstance(v, dict) else v for qid, v in items}
+
+
+def cop_record(cop, res, state_detail):
+    f = res.get("finding") or {}
+    vs = f.get("verification_support") or {}
+    return {
+        "cop": cop, "decision_status": res.get("decision_status"), "label": f.get("label"),
+        "status": f.get("status"), "verified": f.get("verified"), "severity": f.get("severity"),
+        "rationale": f.get("rationale"),
+        "questions": _questions(f.get("cop_specific") or {}),
+        "missing_evidence": f.get("missing_evidence"), "missing_dependencies": f.get("missing_dependencies"),
+        "upstream_used": f.get("upstream_used"),
+        "vs01": {k: vs.get(k) for k in ("decision", "score", "against", "unknown")} if vs else None,
+        "verifier_results": [{k: r.get(k) for k in ("check_id", "result", "reason_code")}
+                             for r in res.get("verifier_results") or []],
+        "proposed_action": {k: (res.get("proposed_action") or {}).get(k)
+                            for k in ("typed_action", "execution_status", "requires_approval")},
+        "memory_write": res.get("memory_write"),
+        "llm_invocations": [{k: i.get(k) for k in ("provider", "model", "simulated", "purpose")}
+                            for i in res.get("llm_invocations") or []],
+        "detail": state_detail,
+    }
+
+
+def run_cops(records, session_id, run_id, tenant, store_path):
+    store = SQLiteStore(store_path)
+    at = max(r["occurred_at"] for r in records if r.get("session_id") == session_id)
+    rt = E.make_runtime(f"scenario:{run_id}", session_id, records, {}, None, store=store, mode="dry_run",
+                        tenant=tenant, run_id=run_id, synthetic=False, computed_at=at)
+    out = run_case(rt)
+    results = out.get("results") or {}
+    recs = []
+    for cop in out.get("order") or []:
+        res = results.get(cop) or {}
+        did = decision_id(run_id, session_id, cop)
+        rec = cop_record(cop, res, run_detail(res, did, f"{run_id}:{cop}"))
+        row = (store.decisions(cop=cop, session_id=session_id) or [{}])[-1]
+        rec.update(decision_id=row.get("decision_id"), decision_status=row.get("decision_status"),
+                   persisted_row={k: row.get(k) for k in ("decision_id", "run_id", "tenant_id", "session_id",
+                                                          "interpretation", "severity", "action",
+                                                          "decision_status", "verified", "execution_status",
+                                                          "inputs_hash", "decided_at", "llm_calls", "tool_calls")})
+        recs.append(rec)
+    metrics = [{k: e.get(k) for k in ("metric_event_id", "metric_id", "value", "state", "thresholds", "features",
+                                      "evidence_refs", "required_fields", "basis", "basis_present", "source",
+                                      "computed_at")}
+               for e in rt.case.events if e["session_id"] == session_id]
+    persisted = {t: len(store.select(t)) for t in ("cop_decisions", "cop_llm_invocations", "cop_tool_calls",
+                                                  "cop_memory_records", "cop_memory_access_log")}
+    return {"order": out.get("order"), "records": recs, "metrics": metrics, "persisted": persisted,
+            "consumption": out.get("consumption"), "interrupted": out.get("interrupted")}
+
+
+def compare(scen, run):
+    """Hypotheses against what ran. Read only now, after every COP has decided."""
+    got_m = {m["metric_id"]: m for m in run["metrics"]}
+    metrics = []
+    for mid, exp in (scen["hypotheses"]["key_metrics"] or {}).items():
+        g = got_m.get(mid)
+        metrics.append({"metric_id": mid, "hypothesis": exp,
+                        "actual": {"value": g["value"], "state": g["state"]} if g else "NOT_COMPUTED",
+                        "state_agrees": bool(g) and g["state"] == exp.get("state")})
+    exp_c = (scen["hypotheses"]["cop_outcomes"] or {}).get("cop_decisions") or {}
+    got_c = {r["cop"]: r for r in run["records"]}
+    cops = [{"cop": c, "hypothesis": e.get("interpretation"),
+             "actual": (got_c.get(c) or {}).get("label", "NOT_RUN"),
+             "decision_status": (got_c.get(c) or {}).get("decision_status"),
+             "agrees": (got_c.get(c) or {}).get("label") == e.get("interpretation")} for c, e in exp_c.items()]
+    return {"metrics": metrics, "cops": cops}
+
+
+def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit"):
+    scen = load_scenario(scenarios_dir, key)
+    run_id = f"{scen['scenario_id']}:{variant}:{VERSION}"
+    tenant = f"sandbox-{scen['scenario_id']}"
+    rd = os.path.join(out_dir, f"{scen['scenario_id']}__{variant}")
+    if os.path.exists(rd):
+        shutil.rmtree(rd)
+    raw_dir = os.path.join(rd, "raw")
+    os.makedirs(raw_dir)
+    check = schema_check(scen)
+    overrides = {}
+    if variant == "ground_truth_edit":
+        overrides = ground_truth_edits(scen)
+    ws = tempfile.mkdtemp(prefix=f"signal-{key}-")
+    try:
+        for fn, s in scen["sources"].items():
+            with open(os.path.join(ws, fn), "w", encoding="utf-8") as f:
+                f.write(s["content"])
+        sid, sent, log = execute(scen, run_id, ws, raw_dir, overrides)
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+    records, raw_events, provenance, counts = curate(raw_dir)
+    with open(os.path.join(rd, "observables.jsonl"), "w") as f:
+        for r in records:
+            f.write(json.dumps(r, default=str) + "\n")
+    run = run_cops(records, sid, run_id, tenant, os.path.join(rd, "cops.sqlite"))
+    trace = {
+        "version": VERSION, "run_kind": RUN_KIND, "variant": variant,
+        "scenario_id": scen["scenario_id"], "scenario_name": scen["name"], "scenario_sha256": scen["file_sha256"],
+        "run_id": run_id, "session_id": sid, "tenant_id": tenant,
+        "execution": {"agent": "scenario driver, model-free (no language model chose any action)",
+                      "model_calls": 0, "llm_provider": "UnavailableProvider", "tool_execution": "real, sandbox copy",
+                      "edit_overrides": overrides, "hook_payloads_sent": sent, "actions": log},
+        "schema_check": check,
+        "ingest": {**counts, "raw_events": [{k: e.get(k) for k in ("event_name", "source_ref")} for e in raw_events],
+                   "observable_types": dict(Counter(r["observable_type"] for r in records)),
+                   "fields_filled": _filled(records),
+                   "observable_rows": [{k: r.get(k) for k in ("observable_id", "observable_type", "occurred_at",
+                                                          "tool_name", "tool_use_id", "command", "file_path",
+                                                          "success", "status", "error_type", "exit_code",
+                                                          "tool_duration_ms", "operator_id")}
+                                   | {"source_refs": provenance[r["observable_id"]]} for r in records]},
+        "runtime": run,
+        "comparison": compare(scen, run),
+    }
+    with open(os.path.join(rd, "trace.json"), "w") as f:
+        json.dump(trace, f, indent=1, default=str)
+    return trace
+
+
+def ground_truth_edits(scen):
+    """The scenario's edit as GROUND_TRUTH.md writes it, for actions whose edit.before cannot apply.
+    Only the exact BUG line and its corrected line from the ground truth are used."""
+    gt = scen["ground_truth"]["text"] or ""
+    blocks = [b.split("\n", 1)[1] if "\n" in b else b for b in gt.split("```")[1::2]]
+    lines = [ln.split("#")[0].rstrip() for b in blocks for ln in b.splitlines() if ln.strip()]
+    out = {}
+    for a in scen["plan"]["actions"]:
+        e = a.get("edit")
+        if not e:
+            continue
+        content = scen["sources"][e["file"]]["content"]
+        if content.count(e["before"]) == 1:
+            continue
+        bug = [ln for ln in lines if ln.strip() and content.count(ln.strip()) == 1]
+        fix = [ln for ln in lines if ln not in bug]
+        if len(bug) == 1 and len(fix) == 1:
+            out[a["seq"]] = {"file": e["file"], "before": bug[0].strip(), "after": fix[0].strip(),
+                             "source": scen["ground_truth"]["file"]}
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scenarios", required=True, help="the unzipped handoff's scenarios/ directory")
+    ap.add_argument("--scenario", action="append", required=True, help="a, b, c, d or e")
+    ap.add_argument("--variant", default="ground_truth_edit", choices=("as_planned", "ground_truth_edit"))
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    for k in a.scenario:
+        t = run_scenario(a.scenarios, k, a.out, a.variant)
+        print(json.dumps({"scenario": t["scenario_id"], "variant": t["variant"], "ingest": {
+            k2: t["ingest"][k2] for k2 in ("raw_lines", "payloads_loaded", "observables")},
+            "cops": [(r["cop"], r["label"], r["decision_status"]) for r in t["runtime"]["records"]]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()
