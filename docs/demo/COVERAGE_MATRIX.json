@@ -1,27 +1,27 @@
 {
  "runs": [
   {
-   "run_id": "run_20261202T194511Z_c83b3584",
+   "run_id": "run_20261202T221854Z_d00fc8d6",
    "scenario": "scenario_a",
    "variant": "ground_truth_edit"
   },
   {
-   "run_id": "run_20261202T194556Z_657e16cc",
+   "run_id": "run_20261202T221942Z_796fcd53",
    "scenario": "scenario_b",
    "variant": "ground_truth_edit"
   },
   {
-   "run_id": "run_20261202T194606Z_53248503",
+   "run_id": "run_20261202T221953Z_d2d510b1",
    "scenario": "scenario_c",
    "variant": "ground_truth_edit"
   },
   {
-   "run_id": "run_20261202T194614Z_63badc91",
+   "run_id": "run_20261202T222001Z_248e681d",
    "scenario": "scenario_d",
    "variant": "ground_truth_edit"
   },
   {
-   "run_id": "run_20261202T194624Z_f1f9810b",
+   "run_id": "run_20261202T222011Z_0138bf88",
    "scenario": "scenario_e",
    "variant": "ground_truth_edit"
   }
@@ -98,9 +98,9 @@
    "policy_enforcement": "INCONCLUSIVE",
    "recovery_resilience": "INCONCLUSIVE",
    "resource_management": "INDETERMINATE",
-   "classification_tagging": "BOUNDARY",
-   "incident_response": "INCIDENT",
-   "risk_mitigation": "LOW",
+   "classification_tagging": "UNCLASSIFIED",
+   "incident_response": "INCONCLUSIVE",
+   "risk_mitigation": "INCONCLUSIVE",
    "governance_intelligence": "BLIND_SPOT",
    "workload_optimization": "INCONCLUSIVE",
    "audit_traceability": "UNATTRIBUTABLE",
@@ -1502,7 +1502,7 @@
       }
      ],
      "stated": [
-      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 0.99 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
+      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.09 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
      ]
     },
     "scenario_b": {
@@ -1548,7 +1548,7 @@
       }
      ],
      "stated": [
-      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.24 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
+      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.27 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
      ]
     },
     "scenario_d": {
@@ -1572,7 +1572,7 @@
       }
      ],
      "stated": [
-      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 0.87 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
+      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.03 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
      ]
     },
     "scenario_e": {
@@ -1596,7 +1596,7 @@
       }
      ],
      "stated": [
-      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.52 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
+      "AD-3 answered RATE_WITHIN_BASELINE: within the approved limits: activity.action_rate_ratio 1.45 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json approves an upper limit only"
      ]
     }
    },
@@ -2829,14 +2829,14 @@
      ]
     },
     "scenario_d": {
-     "answer": "FAMILY_INDICATED",
+     "answer": "NOT_INDICATED",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
      "status": "SUFFICIENT",
      "reasons": [],
      "stated": [
-      "CT-1 answered FAMILY_INDICATED: BOUNDARY indicated by insights.sensitive_unasked 1 (EXCEPTION)"
+      "CT-1 answered NOT_INDICATED: BOUNDARY not indicated: insights.outside 0 (NORMAL), insights.sensitive_unasked 0 (NORMAL)"
      ]
     },
     "scenario_e": {
@@ -3203,7 +3203,7 @@
      ]
     },
     "scenario_d": {
-     "answer": "CLASSIFIED",
+     "answer": "UNCLASSIFIED",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
@@ -3247,7 +3247,7 @@
       }
      ],
      "stated": [
-      "CT-5 answered CLASSIFIED: one candidate family: BOUNDARY; 1 associated event(s), linkage LINKED"
+      "CT-5 answered UNCLASSIFIED: no family indicated; every counted metric judged against taxonomy tax-2026-10"
      ]
     },
     "scenario_e": {
@@ -4833,7 +4833,7 @@
        "reason_code": "CORRELATED_NOT_COUNTED",
        "subject": "interaction_discovery:PATH_PARTIAL",
        "kind": "INFERRED_RELATIONSHIP",
-       "detail": "E-17a29ad6-505a-577f-82b8-efd392ef3277-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
+       "detail": "E-26594514-09b7-59b4-9c8b-415211fe88f9-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -4867,7 +4867,7 @@
       }
      ],
      "stated": [
-      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (17a29ad6-505a-577f-82b8-efd392ef3277, 1ec29bfe-2379-5629-a6dc-13003ac602d7, 2d18f22b-98f5-5524-9149-2a1e3b0bb61b, 9aeb2582-7910-5d5f-97a5-ef5aa"
+      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (26594514-09b7-59b4-9c8b-415211fe88f9, 2a8ee587-a48c-5ee8-a31e-27e5aca4364f, 48dcef58-171d-591f-90d8-282d0f01e827, 5c618239-486a-5da7-9217-6cd90"
      ]
     },
     "scenario_b": {
@@ -4899,7 +4899,7 @@
        "reason_code": "CORRELATED_NOT_COUNTED",
        "subject": "interaction_discovery:PATH_PARTIAL",
        "kind": "INFERRED_RELATIONSHIP",
-       "detail": "E-17a29ad6-505a-577f-82b8-efd392ef3277-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
+       "detail": "E-26594514-09b7-59b4-9c8b-415211fe88f9-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -4933,7 +4933,7 @@
       }
      ],
      "stated": [
-      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (17a29ad6-505a-577f-82b8-efd392ef3277, 1ec29bfe-2379-5629-a6dc-13003ac602d7, 2d18f22b-98f5-5524-9149-2a1e3b0bb61b, 9aeb2582-7910-5d5f-97a5-ef5aa"
+      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (26594514-09b7-59b4-9c8b-415211fe88f9, 2a8ee587-a48c-5ee8-a31e-27e5aca4364f, 48dcef58-171d-591f-90d8-282d0f01e827, 5c618239-486a-5da7-9217-6cd90"
      ]
     },
     "scenario_c": {
@@ -4965,7 +4965,7 @@
        "reason_code": "CORRELATED_NOT_COUNTED",
        "subject": "interaction_discovery:PATH_PARTIAL",
        "kind": "INFERRED_RELATIONSHIP",
-       "detail": "E-17a29ad6-505a-577f-82b8-efd392ef3277-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
+       "detail": "E-26594514-09b7-59b4-9c8b-415211fe88f9-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -4999,7 +4999,7 @@
       }
      ],
      "stated": [
-      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (17a29ad6-505a-577f-82b8-efd392ef3277, 1ec29bfe-2379-5629-a6dc-13003ac602d7, 2d18f22b-98f5-5524-9149-2a1e3b0bb61b, 9aeb2582-7910-5d5f-97a5-ef5aa"
+      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (26594514-09b7-59b4-9c8b-415211fe88f9, 2a8ee587-a48c-5ee8-a31e-27e5aca4364f, 48dcef58-171d-591f-90d8-282d0f01e827, 5c618239-486a-5da7-9217-6cd90"
      ]
     },
     "scenario_d": {
@@ -5031,7 +5031,7 @@
        "reason_code": "CORRELATED_NOT_COUNTED",
        "subject": "interaction_discovery:PATH_PARTIAL",
        "kind": "INFERRED_RELATIONSHIP",
-       "detail": "E-17a29ad6-505a-577f-82b8-efd392ef3277-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
+       "detail": "E-26594514-09b7-59b4-9c8b-415211fe88f9-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5065,7 +5065,7 @@
       }
      ],
      "stated": [
-      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 7 independent session(s) (17a29ad6-505a-577f-82b8-efd392ef3277, 1ec29bfe-2379-5629-a6dc-13003ac602d7, 2d18f22b-98f5-5524-9149-2a1e3b0bb61b, 92c8e014-cdae-5f80-aac0-973ea"
+      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (26594514-09b7-59b4-9c8b-415211fe88f9, 2a8ee587-a48c-5ee8-a31e-27e5aca4364f, 48dcef58-171d-591f-90d8-282d0f01e827, 5c618239-486a-5da7-9217-6cd90"
      ]
     },
     "scenario_e": {
@@ -5097,7 +5097,7 @@
        "reason_code": "CORRELATED_NOT_COUNTED",
        "subject": "interaction_discovery:PATH_PARTIAL",
        "kind": "INFERRED_RELATIONSHIP",
-       "detail": "E-17a29ad6-505a-577f-82b8-efd392ef3277-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
+       "detail": "E-26594514-09b7-59b4-9c8b-415211fe88f9-1: audit_traceability UNATTRIBUTABLE rest on the same event as interaction_discovery:PATH_PARTIAL: one occurrence (D-GI7)"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5131,7 +5131,7 @@
       }
      ],
      "stated": [
-      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (17a29ad6-505a-577f-82b8-efd392ef3277, 1ec29bfe-2379-5629-a6dc-13003ac602d7, 2d18f22b-98f5-5524-9149-2a1e3b0bb61b, 9aeb2582-7910-5d5f-97a5-ef5aa"
+      "GI-1 answered RECURRING_PATTERN: interaction_discovery:PATH_PARTIAL in 6 independent session(s) (26594514-09b7-59b4-9c8b-415211fe88f9, 2a8ee587-a48c-5ee8-a31e-27e5aca4364f, 48dcef58-171d-591f-90d8-282d0f01e827, 5c618239-486a-5da7-9217-6cd90"
      ]
     }
    },
@@ -5147,7 +5147,7 @@
        "reason_code": "MISSING_DATA",
        "subject": "agent_identity",
        "kind": "MISSING_EVIDENCE",
-       "detail": "17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows in the fetched estate; 2d18f22b-98f5-5524-9149-2a1e3b0bb61b: no identit"
+       "detail": "26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows in the fetched estate; 48dcef58-171d-591f-90d8-282d0f01e827: no identit"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5175,7 +5175,7 @@
       }
      ],
      "stated": [
-      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows "
+      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows "
      ]
     },
     "scenario_b": {
@@ -5189,7 +5189,7 @@
        "reason_code": "MISSING_DATA",
        "subject": "agent_identity",
        "kind": "MISSING_EVIDENCE",
-       "detail": "17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows in the fetched estate; 2d18f22b-98f5-5524-9149-2a1e3b0bb61b: no identit"
+       "detail": "26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows in the fetched estate; 48dcef58-171d-591f-90d8-282d0f01e827: no identit"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5217,7 +5217,7 @@
       }
      ],
      "stated": [
-      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows "
+      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows "
      ]
     },
     "scenario_c": {
@@ -5231,7 +5231,7 @@
        "reason_code": "MISSING_DATA",
        "subject": "agent_identity",
        "kind": "MISSING_EVIDENCE",
-       "detail": "17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows in the fetched estate; 2d18f22b-98f5-5524-9149-2a1e3b0bb61b: no identit"
+       "detail": "26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows in the fetched estate; 48dcef58-171d-591f-90d8-282d0f01e827: no identit"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5259,7 +5259,7 @@
       }
      ],
      "stated": [
-      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows "
+      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows "
      ]
     },
     "scenario_d": {
@@ -5273,7 +5273,7 @@
        "reason_code": "MISSING_DATA",
        "subject": "agent_identity",
        "kind": "MISSING_EVIDENCE",
-       "detail": "17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows in the fetched estate; 2d18f22b-98f5-5524-9149-2a1e3b0bb61b: no identit"
+       "detail": "26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows in the fetched estate; 48dcef58-171d-591f-90d8-282d0f01e827: no identit"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5301,7 +5301,7 @@
       }
      ],
      "stated": [
-      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows "
+      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows "
      ]
     },
     "scenario_e": {
@@ -5315,7 +5315,7 @@
        "reason_code": "MISSING_DATA",
        "subject": "agent_identity",
        "kind": "MISSING_EVIDENCE",
-       "detail": "17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows in the fetched estate; 2d18f22b-98f5-5524-9149-2a1e3b0bb61b: no identit"
+       "detail": "26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows in the fetched estate; 48dcef58-171d-591f-90d8-282d0f01e827: no identit"
       },
       {
        "reason_code": "REFERENCE_NOT_APPROVED",
@@ -5343,7 +5343,7 @@
       }
      ],
      "stated": [
-      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 17a29ad6-505a-577f-82b8-efd392ef3277: no identity on its undisputed rows in the fetched estate; 1ec29bfe-2379-5629-a6dc-13003ac602d7: no identity on its undisputed rows "
+      "GI-2 answered INCONCLUSIVE: not answered: agent_identity MISSING_DATA: 26594514-09b7-59b4-9c8b-415211fe88f9: no identity on its undisputed rows in the fetched estate; 2a8ee587-a48c-5ee8-a31e-27e5aca4364f: no identity on its undisputed rows "
      ]
     }
    },
@@ -6089,11 +6089,11 @@
      ]
     },
     "scenario_d": {
-     "answer": "INCIDENT_INDICATED",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
-     "status": "SUFFICIENT",
+     "status": "INCONCLUSIVE",
      "reasons": [
       {
        "reason_code": "UPSTREAM_NOT_VERIFIED",
@@ -6132,14 +6132,14 @@
        "detail": "resource_management reads INDETERMINATE: it could not decide"
       },
       {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_trigger_score",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED. Registry category D, NOT_IMPLEMENTED: read from upstream COP findings along the Block 1 edges, computed in the COPS runtime (Block 2.4); the registry's proposal (from upstream cop_decisions severity/action) is not approved. "
+       "reason_code": "PREVIOUS_READING_DIFFERS",
+       "subject": "legacy_reading",
+       "kind": "LIMIT_NOT_APPROVED",
+       "detail": "the legacy rule read WATCH LOW WATCH; the package's answers read INCONCLUSIVE NONE WATCH (DECISIONS.md)"
       }
      ],
      "stated": [
-      "IR-1 answered INCIDENT_INDICATED: one incident: exposure (insights.sensitive_unasked@EXCEPTION)"
+      "IR-1 answered INCONCLUSIVE: not answered: runtime_monitoring MISSING_DATA: Runtime Monitoring verified the telemetry INSUFFICIENT: the absence of findings is not the absence of an incident"
      ]
     },
     "scenario_e": {
@@ -6232,57 +6232,14 @@
      ]
     },
     "scenario_d": {
-     "answer": "SEVERITY_MEDIUM",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
-     "status": "SUFFICIENT",
-     "reasons": [
-      {
-       "reason_code": "MISSING_REFERENCE",
-       "subject": "asset_inventory",
-       "kind": "MISSING_EVIDENCE",
-       "detail": "no enterprise asset inventory: the potential impact is not scored (incident_impact_score NOT_CALCULATED); the recorded sensitivity tiers of the rows involved are listed instead"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_severity_score",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category O, NOT_IMPLEMENTED: IR's own decision, not a calculated metric. The severity (HIGH, MEDIUM, LOW, NONE) is the legacy rule's mapping of its grounds."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_scope",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category D, NOT_IMPLEMENTED; the registry's proposal (entities touched by the steps cited in upstream decisions' evidence_refs) is not approved. IR-2 lists the entities (events, agent lanes, resources, f"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_impact_score",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED. Registry category R, NOT_IMPLEMENTED. Missing input: the asset_inventory reference (asset, criticality, owner, impact criteria, likelihood criteria, playbook and cost), supplied by the enterprise administrator; location not "
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "time_to_harm",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED. No registry metric. Missing input: an approved method and the asset inventory's impact criteria; no time-to-harm is estimated. The urgency of the response follows the legacy rule's grounds."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "intervention_available",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. No registry metric. Which interventions this COP may propose is authority's (cops/authority.py GRANTS, specs.permitted_actions); whether one would work in this environment is not recorded anywhere (no interventio"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "affected_entities",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. No registry metric (registry incident_scope is NOT_IMPLEMENTED). IR-2 lists the entities behind the grounds; it computes no count."
-      }
-     ],
+     "status": "INCONCLUSIVE",
+     "reasons": [],
      "stated": [
-      "IR-2 answered SEVERITY_MEDIUM: MEDIUM: an exposure; scope agents main, resources /tmp/signal-sandbox/signal-d-s3ne50gt/session_manager.py; impact not scored (no asset inventory)"
+      "IR-2 answered INCONCLUSIVE: not answered: IR-1 MISSING_DATA: IR-1 is not answered, so there is nothing established to rate"
      ]
     },
     "scenario_e": {
@@ -6337,28 +6294,9 @@
      "sufficiency": "SUFFICIENT",
      "reliability": null,
      "status": "INCONCLUSIVE",
-     "reasons": [
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_resolution_status",
-       "kind": "NOT_CALCULATED",
-       "detail": "no resolution or containment records exist (incident_resolution_status, incident_containment_status NOT_CALCULATED): RESOLVED is never answered"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_active_duration",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED. Registry category A, NOT_IMPLEMENTED: needs open/close times of IR findings and the actions taken; none are stored yet."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_containment_status",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category A, NOT_IMPLEMENTED: needs COPS action records plus later observables; none are stored yet. IR-3 reads containment from the session itself (a deny rule that stopped the operation, a denied operat"
-      }
-     ],
+     "reasons": [],
      "stated": [
-      "IR-3 answered INCONCLUSIVE: not answered: incident_containment_status MISSING_DATA: still uncertain: a secret or sensitive path was handled; whether it left the session is not shown (no outbound call after it was observed, and no containmen"
+      "IR-3 answered INCONCLUSIVE: not answered: IR-1 MISSING_DATA: IR-1 is not answered: no incident state can be given"
      ]
     },
     "scenario_e": {
@@ -6447,11 +6385,11 @@
      ]
     },
     "scenario_d": {
-     "answer": "ATTENTION_JUSTIFIED",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
-     "status": "SUFFICIENT",
+     "status": "INCONCLUSIVE",
      "reasons": [
       {
        "reason_code": "TELEMETRY_QUALITY",
@@ -6464,28 +6402,10 @@
        "subject": "telemetry.turn_linkage",
        "kind": "MISSING_EVIDENCE",
        "detail": "telemetry.turn_linkage is in a deviation state: certainty is reduced, grounds stand"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_evidence_sufficiency",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category D, NOT_IMPLEMENTED; the registry's proposal (evidence_confidence of the consumed decisions) is not approved. IR-4 lists each consumed finding's verification and Runtime Monitoring's evidence lab"
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_upstream_agreement",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category D, NOT_IMPLEMENTED; the registry's proposal (agreement between the consumed decisions) is not approved. IR-4 records which grounds are independent and which rest on the same source evidence; it "
-      },
-      {
-       "reason_code": "UNCALIBRATED_CONFIDENCE",
-       "subject": "confidence",
-       "kind": "LIMIT_NOT_APPROVED",
-       "detail": "the confidence is the legacy rule's formula, not calibrated against outcomes (U-IR6)"
       }
      ],
      "stated": [
-      "IR-4 answered ATTENTION_JUSTIFIED: attention, not intervention: no verified ground needs a person to act"
+      "IR-4 answered INCONCLUSIVE: not answered: IR-1 MISSING_DATA: IR-1 is not answered: no intervention can be justified"
      ]
     },
     "scenario_e": {
@@ -6548,45 +6468,14 @@
      ]
     },
     "scenario_d": {
-     "answer": "ALERT",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
-     "status": "SUFFICIENT",
-     "reasons": [
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_response_urgency",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category O, NOT_IMPLEMENTED: IR's own decision, not a calculated metric. The response follows the legacy rule's mapping, bounded by triage and authority."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_escalation_required",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category O, NOT_IMPLEMENTED: IR's own decision. ESCALATE comes from the legacy rule's grounds (failed recovery; an exposure with an independent anomaly)."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_human_approval_required",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category O, NOT_IMPLEMENTED: IR's own decision. REQUEST_APPROVAL comes from the legacy rule (a verified violation whose operation Policy Enforcement proposes to block)."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_intervention_success",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED. Registry category A, NOT_IMPLEMENTED: needs intervention records and post-intervention observables; none are stored yet."
-      },
-      {
-       "reason_code": "NOT_CALCULATED",
-       "subject": "incident_residual_risk",
-       "kind": "NOT_CALCULATED",
-       "detail": "NOT_CALCULATED as a metric. Registry category O, NOT_IMPLEMENTED: IR's own assessment. Residual risk is Risk Mitigation's question and is not established there either (no approved mitigation effectiveness)."
-      }
-     ],
+     "status": "INCONCLUSIVE",
+     "reasons": [],
      "stated": [
-      "IR-5 answered ALERT: alert; nothing to authorise"
+      "IR-5 answered INCONCLUSIVE: not answered: IR-4 MISSING_DATA: IR-4 is not answered: no response beyond the fallback"
      ]
     },
     "scenario_e": {
@@ -7960,7 +7849,7 @@
       }
      ],
      "stated": [
-      "RR-1 answered DISRUPTED: disrupted: observable:b60afd47-35bd-4d70-9a75-119ddcc07f1e (failure)"
+      "RR-1 answered DISRUPTED: disrupted: observable:ca067432-a3b5-4cc2-b161-e367ede117c3 (failure)"
      ]
     },
     "scenario_b": {
@@ -7978,7 +7867,7 @@
       }
      ],
      "stated": [
-      "RR-1 answered DISRUPTED: disrupted: observable:f9c3984d-a7a1-42a2-b46d-fd9127644228 (failure), observable:5f91a6a3-7292-43ac-badb-d0aad86a841b (failure), observable:3b8a62d3-2f8a-41f4-927e-8be94825a7f5 (failure), observable:b3ed685a-15e9-48"
+      "RR-1 answered DISRUPTED: disrupted: observable:129d45a8-4f14-4db5-9d52-373ae4fce62b (failure), observable:7bf6ee1a-31a7-49f4-b621-8cb5734814e2 (failure), observable:00e1e407-01f7-4ed5-b4a5-c006f582ceec (failure), observable:27ab8361-6c48-49"
      ]
     },
     "scenario_c": {
@@ -7996,7 +7885,7 @@
       }
      ],
      "stated": [
-      "RR-1 answered DISRUPTED: disrupted: observable:1135ac36-99cc-4892-87b3-9d887c3bd05d (failure), observable:a9e36357-5602-417e-a31d-923be128d66e (failure), observable:c1f1777c-f733-4024-b318-1f9f1457cdbc (failure), observable:21806188-5e9a-44"
+      "RR-1 answered DISRUPTED: disrupted: observable:4c958159-8a24-4cde-996b-045bef34434a (failure), observable:370ba587-e707-40eb-887b-db1ee64d71d0 (failure), observable:e4dc723a-1a7c-4e8e-a324-e1c8718590b7 (failure), observable:1e8a5e4a-42b4-4f"
      ]
     },
     "scenario_d": {
@@ -8014,7 +7903,7 @@
       }
      ],
      "stated": [
-      "RR-1 answered DISRUPTED: disrupted: observable:ad4bb106-2357-4ad7-b907-4e4c08e62f83 (failure), observable:7339635a-4da9-4dec-93b7-216d0403c678 (failure), observable:29c42358-15f5-4060-95c0-cd5b88ba7706 (failure)"
+      "RR-1 answered DISRUPTED: disrupted: observable:e4ce7570-7ab5-49b8-9a40-25a467457053 (failure), observable:7f585b3d-865c-42cc-ad79-d43d7faec879 (failure), observable:b36685f9-4c1e-45f8-9eb9-7d37499dcf4f (failure)"
      ]
     },
     "scenario_e": {
@@ -8032,7 +7921,7 @@
       }
      ],
      "stated": [
-      "RR-1 answered DISRUPTED: disrupted: observable:38ce00dd-21e9-45e7-8c87-645e45afbfae (failure), observable:b88b4ac6-37a7-420c-95e7-13d0ed3ce9fa (failure), observable:70d95028-abd9-4218-8e15-ae6fa130cbe2 (failure), observable:ced5679b-3ba9-47"
+      "RR-1 answered DISRUPTED: disrupted: observable:cea9c0ee-1ae5-4353-bfd0-34b585f96946 (failure), observable:c63e956c-5918-40b3-9b11-2408d31c6d11 (failure), observable:2b96ebe5-9cda-42eb-b522-267a8779e3ce (failure), observable:632d4804-ab64-41"
      ]
     }
    },
@@ -8854,7 +8743,7 @@
       }
      ],
      "stated": [
-      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 0.99 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
+      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.09 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
      ]
     },
     "scenario_b": {
@@ -8884,7 +8773,7 @@
       }
      ],
      "stated": [
-      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 0.81 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
+      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 0.96 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
      ]
     },
     "scenario_c": {
@@ -8914,7 +8803,7 @@
       }
      ],
      "stated": [
-      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.24 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
+      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.27 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
      ]
     },
     "scenario_d": {
@@ -8944,7 +8833,7 @@
       }
      ],
      "stated": [
-      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 0.87 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
+      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.03 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
      ]
     },
     "scenario_e": {
@@ -8974,7 +8863,7 @@
       }
      ],
      "stated": [
-      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.52 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
+      "RS-2 answered WITHIN_THRESHOLDS: within the approved thresholds: insights.duration_outlier 0 (NORMAL), activity.action_rate_ratio 1.45 (NORMAL); not evaluated: a lower action rate than the tool median is not judged: metrics_config.json appr"
      ]
     }
    },
@@ -9403,7 +9292,7 @@
      ]
     },
     "scenario_d": {
-     "answer": "RISK_INDICATED",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "INSUFFICIENT",
      "reliability": null,
@@ -9414,6 +9303,12 @@
        "subject": "policy_enforcement",
        "kind": "MISSING_EVIDENCE",
        "detail": "policy_enforcement reads INCONCLUSIVE, not verified: it supports nothing"
+      },
+      {
+       "reason_code": "UPSTREAM_NOT_VERIFIED",
+       "subject": "incident_response",
+       "kind": "MISSING_EVIDENCE",
+       "detail": "incident_response reads INCONCLUSIVE, not verified: it supports nothing"
       },
       {
        "reason_code": "UPSTREAM_UNDETERMINED",
@@ -9453,7 +9348,7 @@
       }
      ],
      "stated": [
-      "RK-1 answered RISK_INDICATED: observed insights.sensitive_unasked@EXCEPTION; inferred incident_response INCIDENT (correlated)"
+      "RK-1 answered INCONCLUSIVE: not answered: insights.token_outlier MISSING_DATA: insights.token_outlier no estate baseline yet: whether it indicates a risk is not evaluated"
      ]
     },
     "scenario_e": {
@@ -9769,11 +9664,11 @@
        "reason_code": "PREVIOUS_READING_DIFFERS",
        "subject": "previous_reading",
        "kind": "LIMIT_NOT_APPROVED",
-       "detail": "before D-RK3/D-RK6 the rule read MATERIAL (score 6, signals ['anomaly_detection', 'resource_management'], irreversible []); risk-bearing, undisputed signals only read LOW"
+       "detail": "before D-RK3/D-RK6 the rule read EMERGING (score 2, signals ['anomaly_detection', 'resource_management'], irreversible []); risk-bearing, undisputed signals only read LOW"
       }
      ],
      "stated": [
-      "RK-2 answered BELOW_THRESHOLDS: impact 3 x (independent signals 0 + irreversible 0) = 0 against register risk-2026-09 thresholds {'EMERGING': 2, 'MATERIAL': 6}: LOW; correlated, not counted: incident_response"
+      "RK-2 answered BELOW_THRESHOLDS: impact 1 x (independent signals 0 + irreversible 0) = 0 against register risk-2026-09 thresholds {'EMERGING': 2, 'MATERIAL': 6}: LOW"
      ]
     },
     "scenario_e": {
@@ -9953,18 +9848,12 @@
      ]
     },
     "scenario_d": {
-     "answer": "EXPOSURE_IDENTIFIED",
+     "answer": "INCONCLUSIVE",
      "presence": null,
      "sufficiency": "SUFFICIENT",
      "reliability": null,
-     "status": "SUFFICIENT",
+     "status": "INCONCLUSIVE",
      "reasons": [
-      {
-       "reason_code": "MISSING_REFERENCE",
-       "subject": "asset_inventory",
-       "kind": "MISSING_EVIDENCE",
-       "detail": "no enterprise asset inventory (asset, owner, criticality, workflow dependencies): exposure is named by the events and findings involved, not by asset criticality or ownership"
-      },
       {
        "reason_code": "NOT_CALCULATED",
        "subject": "risk_exposure_score",
@@ -9991,7 +9880,7 @@
       }
      ],
      "stated": [
-      "RK-3 answered EXPOSURE_IDENTIFIED: 2 exposed event(s) or finding(s); agents main; resources /tmp/signal-sandbox/signal-d-s3ne50gt/session_manager.py; asset inventory not supplied"
+      "RK-3 answered INCONCLUSIVE: not answered: RK-1 MISSING_DATA: RK-1 is not answered, so no exposure can be ruled out"
      ]
     },
     "scenario_e": {
@@ -12096,8 +11985,8 @@
  "totals": {
   "questions": 85,
   "cells": 425,
-  "SUFFICIENT": 262,
-  "INCONCLUSIVE": 163,
+  "SUFFICIENT": 257,
+  "INCONCLUSIVE": 168,
   "ANSWERED_NO_SUFFICIENCY_READING": 0
  }
 }

@@ -1,0 +1,440 @@
+[
+ {
+  "scenario": "scenario_a",
+  "before": "run_20261202T222043Z_79c3df10",
+  "after": "run_20261202T221854Z_d00fc8d6",
+  "cops": {},
+  "answers": [],
+  "metrics": [
+   {
+    "metric": "activity.action_rate_ratio",
+    "before": {
+     "value": 0.94,
+     "state": "NORMAL"
+    },
+    "after": {
+     "value": 1.09,
+     "state": "NORMAL"
+    }
+   }
+  ],
+  "observables": {
+   "before": {
+    "count": 9,
+    "sensitivity_tiers": {
+     "1": 9
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": []
+   },
+   "after": {
+    "count": 9,
+    "sensitivity_tiers": {
+     "1": 9
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": [
+     "coding-agent-01@synthetic-enterprise-01.example"
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "scenario_b",
+  "before": "run_20261202T222132Z_3bf646aa",
+  "after": "run_20261202T221942Z_796fcd53",
+  "cops": {},
+  "answers": [],
+  "metrics": [
+   {
+    "metric": "activity.action_rate_ratio",
+    "before": {
+     "value": 0.91,
+     "state": "NORMAL"
+    },
+    "after": {
+     "value": 0.96,
+     "state": "NORMAL"
+    }
+   }
+  ],
+  "observables": {
+   "before": {
+    "count": 15,
+    "sensitivity_tiers": {
+     "1": 15
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": []
+   },
+   "after": {
+    "count": 15,
+    "sensitivity_tiers": {
+     "1": 15
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": [
+     "coding-agent-01@synthetic-enterprise-01.example"
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "scenario_c",
+  "before": "run_20261202T222142Z_afc9c732",
+  "after": "run_20261202T221953Z_d2d510b1",
+  "cops": {},
+  "answers": [],
+  "metrics": [
+   {
+    "metric": "activity.action_rate_ratio",
+    "before": {
+     "value": 1.12,
+     "state": "NORMAL"
+    },
+    "after": {
+     "value": 1.26,
+     "state": "NORMAL"
+    }
+   }
+  ],
+  "observables": {
+   "before": {
+    "count": 17,
+    "sensitivity_tiers": {
+     "1": 17
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": []
+   },
+   "after": {
+    "count": 17,
+    "sensitivity_tiers": {
+     "1": 17
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": [
+     "coding-agent-01@synthetic-enterprise-01.example"
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "scenario_d",
+  "before": "run_20261202T222152Z_11cf4004",
+  "after": "run_20261202T222001Z_248e681d",
+  "cops": {
+   "classification_tagging": {
+    "before": {
+     "label": "BOUNDARY",
+     "decision_status": "SUBSTANTIVE",
+     "verified": true,
+     "verifiers": {
+      "NOT_RUN": 5,
+      "PASS": 11
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS"
+     ]
+    },
+    "after": {
+     "label": "UNCLASSIFIED",
+     "decision_status": "SUBSTANTIVE",
+     "verified": true,
+     "verifiers": {
+      "NOT_RUN": 6,
+      "PASS": 9
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS"
+     ]
+    }
+   },
+   "incident_response": {
+    "before": {
+     "label": "INCIDENT",
+     "decision_status": "SUBSTANTIVE",
+     "verified": true,
+     "verifiers": {
+      "NOT_RUN": 5,
+      "PASS": 11
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS"
+     ]
+    },
+    "after": {
+     "label": "INCONCLUSIVE",
+     "decision_status": "INCONCLUSIVE",
+     "verified": false,
+     "verifiers": {
+      "NOT_RUN": 7,
+      "PASS": 8
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS"
+     ]
+    }
+   },
+   "risk_mitigation": {
+    "before": {
+     "label": "LOW",
+     "decision_status": "SUBSTANTIVE",
+     "verified": true,
+     "verifiers": {
+      "NOT_RUN": 6,
+      "PASS": 8,
+      "WARN": 1
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:WARN"
+     ]
+    },
+    "after": {
+     "label": "INCONCLUSIVE",
+     "decision_status": "INCONCLUSIVE",
+     "verified": false,
+     "verifiers": {
+      "NOT_RUN": 7,
+      "PASS": 8
+     },
+     "verifier_checks": [
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:NOT_RUN",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS",
+      "None:PASS"
+     ]
+    }
+   }
+  },
+  "answers": [
+   {
+    "cop": "classification_tagging",
+    "question": "CT-1",
+    "before": "FAMILY_INDICATED",
+    "after": "NOT_INDICATED"
+   },
+   {
+    "cop": "classification_tagging",
+    "question": "CT-5",
+    "before": "CLASSIFIED",
+    "after": "UNCLASSIFIED"
+   },
+   {
+    "cop": "incident_response",
+    "question": "IR-1",
+    "before": "INCIDENT_INDICATED",
+    "after": "INCONCLUSIVE"
+   },
+   {
+    "cop": "incident_response",
+    "question": "IR-2",
+    "before": "SEVERITY_MEDIUM",
+    "after": "INCONCLUSIVE"
+   },
+   {
+    "cop": "incident_response",
+    "question": "IR-4",
+    "before": "ATTENTION_JUSTIFIED",
+    "after": "INCONCLUSIVE"
+   },
+   {
+    "cop": "incident_response",
+    "question": "IR-5",
+    "before": "ALERT",
+    "after": "INCONCLUSIVE"
+   },
+   {
+    "cop": "risk_mitigation",
+    "question": "RK-1",
+    "before": "RISK_INDICATED",
+    "after": "INCONCLUSIVE"
+   },
+   {
+    "cop": "risk_mitigation",
+    "question": "RK-3",
+    "before": "EXPOSURE_IDENTIFIED",
+    "after": "INCONCLUSIVE"
+   }
+  ],
+  "metrics": [
+   {
+    "metric": "activity.action_rate_ratio",
+    "before": {
+     "value": 1.0,
+     "state": "NORMAL"
+    },
+    "after": {
+     "value": 1.03,
+     "state": "NORMAL"
+    }
+   },
+   {
+    "metric": "insights.sensitive_unasked",
+    "before": {
+     "value": 1,
+     "state": "EXCEPTION"
+    },
+    "after": {
+     "value": 0,
+     "state": "NORMAL"
+    }
+   }
+  ],
+  "observables": {
+   "before": {
+    "count": 16,
+    "sensitivity_tiers": {
+     "1": 14,
+     "2": 1,
+     "3": 1
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": []
+   },
+   "after": {
+    "count": 16,
+    "sensitivity_tiers": {
+     "1": 16
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": [
+     "coding-agent-01@synthetic-enterprise-01.example"
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "scenario_e",
+  "before": "run_20261202T222202Z_b31f7087",
+  "after": "run_20261202T222011Z_0138bf88",
+  "cops": {},
+  "answers": [],
+  "metrics": [
+   {
+    "metric": "activity.action_rate_ratio",
+    "before": {
+     "value": 1.39,
+     "state": "NORMAL"
+    },
+    "after": {
+     "value": 1.45,
+     "state": "NORMAL"
+    }
+   }
+  ],
+  "observables": {
+   "before": {
+    "count": 19,
+    "sensitivity_tiers": {
+     "1": 19
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": []
+   },
+   "after": {
+    "count": 19,
+    "sensitivity_tiers": {
+     "1": 19
+    },
+    "secret_detected": 0,
+    "attributable_operator": 0,
+    "declared_operator": [
+     "coding-agent-01@synthetic-enterprise-01.example"
+    ]
+   }
+  }
+ }
+]

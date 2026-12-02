@@ -1,8 +1,8 @@
 # 18-COP question-level coverage matrix
 
-Runs: run_20261202T194511Z_c83b3584, run_20261202T194556Z_657e16cc, run_20261202T194606Z_53248503, run_20261202T194614Z_63badc91, run_20261202T194624Z_f1f9810b.
+Runs: run_20261202T221854Z_d00fc8d6, run_20261202T221942Z_796fcd53, run_20261202T221953Z_d2d510b1, run_20261202T222001Z_248e681d, run_20261202T222011Z_0138bf88.
 
-85 questions x 5 scenarios = 425 cells: 262 SUFFICIENT, 163 INCONCLUSIVE, 0 answered without a sufficiency reading.
+85 questions x 5 scenarios = 425 cells: 257 SUFFICIENT, 168 INCONCLUSIVE, 0 answered without a sufficiency reading.
 
 Each cell is `answer (status)`; status is SUFFICIENT when the COP's own sufficiency reading is SUFFICIENT and the answer is not an uncertain one, INCONCLUSIVE when the answer is uncertain or the sufficiency is INSUFFICIENT/INCONCLUSIVE. The reasons column lists the limitation codes the COP recorded for that question in any scenario.
 
@@ -48,11 +48,11 @@ Each cell is `answer (status)`; status is SUFFICIENT when the COP's own sufficie
 
 | Q | A | B | C | D | E | Recorded reasons (code: subject) |
 |---|---|---|---|---|---|---|
-| CT-1 | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | FAMILY_INDICATED (OK) | NOT_INDICATED (OK) |  |
+| CT-1 | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) |  |
 | CT-2 | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) |  |
 | CT-3 | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) | NOT_INDICATED (OK) |  |
 | CT-4 | CONCERNS_OBSERVED (OK) | CONCERNS_OBSERVED (OK) | CONCERNS_OBSERVED (OK) | CONCERNS_OBSERVED (OK) | CONCERNS_OBSERVED (OK) | LIMIT_NOT_APPROVED: LOOPS/OUTCOME/COST |
-| CT-5 | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | CLASSIFIED (OK) | UNCLASSIFIED (OK) | TELEMETRY_QUALITY: telemetry.collector_coverage; TELEMETRY_QUALITY: telemetry.turn_linkage; NOT_CALCULATED: actor_type; NOT_CALCULATED: resource_type; NOT_CALCULATED: incident_family |
+| CT-5 | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | UNCLASSIFIED (OK) | TELEMETRY_QUALITY: telemetry.collector_coverage; TELEMETRY_QUALITY: telemetry.turn_linkage; NOT_CALCULATED: actor_type; NOT_CALCULATED: resource_type; NOT_CALCULATED: incident_family |
 
 ## context_memory
 
@@ -87,11 +87,11 @@ Each cell is `answer (status)`; status is SUFFICIENT when the COP's own sufficie
 
 | Q | A | B | C | D | E | Recorded reasons (code: subject) |
 |---|---|---|---|---|---|---|
-| IR-1 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCIDENT_INDICATED (OK) | INCONCLUSIVE (INC) | UPSTREAM_NOT_VERIFIED: policy_enforcement; UPSTREAM_NOT_VERIFIED: workflow_orchestration; UPSTREAM_NOT_VERIFIED: recovery_resilience; UPSTREAM_UNDETERMINED: anomaly_detection; UPSTREAM_UNDETERMINED: interaction_discovery |
-| IR-2 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | SEVERITY_MEDIUM (OK) | INCONCLUSIVE (INC) | stated: not answered: IR-1 MISSING_DATA: IR-1 is not answered, so there is nothing established to rate; MISSING_REFERENCE: asset_inventory; NOT_CALCULATED: incident_severity_score; NOT_CALCULATED: incident_scope; NOT_CALCULATED: incident_impact_score |
-| IR-3 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | stated: not answered: IR-1 MISSING_DATA: IR-1 is not answered: no incident state can be given; NOT_CALCULATED: incident_resolution_status; NOT_CALCULATED: incident_active_duration; NOT_CALCULATED: incident_containment_status |
-| IR-4 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | ATTENTION_JUSTIFIED (OK) | INCONCLUSIVE (INC) | TELEMETRY_QUALITY: telemetry.collector_coverage; TELEMETRY_QUALITY: telemetry.turn_linkage; NOT_CALCULATED: incident_evidence_sufficiency; NOT_CALCULATED: incident_upstream_agreement; UNCALIBRATED_CONFIDENCE: confidence |
-| IR-5 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | ALERT (OK) | INCONCLUSIVE (INC) | stated: not answered: IR-4 MISSING_DATA: IR-4 is not answered: no response beyond the fallback; NOT_CALCULATED: incident_response_urgency; NOT_CALCULATED: incident_escalation_required; NOT_CALCULATED: incident_human_approval_required; NOT_CALCULATED: incident_intervention_success |
+| IR-1 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | UPSTREAM_NOT_VERIFIED: policy_enforcement; UPSTREAM_NOT_VERIFIED: workflow_orchestration; UPSTREAM_NOT_VERIFIED: recovery_resilience; UPSTREAM_UNDETERMINED: anomaly_detection; UPSTREAM_UNDETERMINED: interaction_discovery |
+| IR-2 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | stated: not answered: IR-1 MISSING_DATA: IR-1 is not answered, so there is nothing established to rate |
+| IR-3 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | stated: not answered: IR-1 MISSING_DATA: IR-1 is not answered: no incident state can be given |
+| IR-4 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | TELEMETRY_QUALITY: telemetry.collector_coverage; TELEMETRY_QUALITY: telemetry.turn_linkage |
+| IR-5 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | stated: not answered: IR-4 MISSING_DATA: IR-4 is not answered: no response beyond the fallback |
 
 ## interaction_discovery
 
@@ -146,9 +146,9 @@ Each cell is `answer (status)`; status is SUFFICIENT when the COP's own sufficie
 
 | Q | A | B | C | D | E | Recorded reasons (code: subject) |
 |---|---|---|---|---|---|---|
-| RK-1 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | RISK_INDICATED (INC) | INCONCLUSIVE (INC) | UPSTREAM_NOT_VERIFIED: policy_enforcement; UPSTREAM_NOT_VERIFIED: incident_response; UPSTREAM_UNDETERMINED: anomaly_detection; UPSTREAM_UNDETERMINED: interaction_discovery; UPSTREAM_UNDETERMINED: resource_management |
+| RK-1 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | UPSTREAM_NOT_VERIFIED: policy_enforcement; UPSTREAM_NOT_VERIFIED: incident_response; UPSTREAM_UNDETERMINED: anomaly_detection; UPSTREAM_UNDETERMINED: interaction_discovery; UPSTREAM_UNDETERMINED: resource_management |
 | RK-2 | BELOW_THRESHOLDS (OK) | BELOW_THRESHOLDS (OK) | BELOW_THRESHOLDS (OK) | BELOW_THRESHOLDS (OK) | BELOW_THRESHOLDS (OK) | NOT_CALCULATED: risk_likelihood_score; NOT_CALCULATED: risk_impact_score; NOT_CALCULATED: risk_severity_score; NOT_CALCULATED: risk_recurrence_rate; NOT_CALCULATED: compound_risk_score |
-| RK-3 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | EXPOSURE_IDENTIFIED (OK) | INCONCLUSIVE (INC) | NOT_CALCULATED: risk_exposure_score; NOT_CALCULATED: risk_asset_criticality; NOT_CALCULATED: risk_affected_entity_count; NOT_CALCULATED: risk_propagation_potential; MISSING_REFERENCE: asset_inventory |
+| RK-3 | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | INCONCLUSIVE (INC) | NOT_CALCULATED: risk_exposure_score; NOT_CALCULATED: risk_asset_criticality; NOT_CALCULATED: risk_affected_entity_count; NOT_CALCULATED: risk_propagation_potential |
 | RK-4 | NOT_REQUIRED (OK) | NOT_REQUIRED (OK) | NOT_REQUIRED (OK) | NOT_REQUIRED (OK) | NOT_REQUIRED (OK) | NOT_CALCULATED: risk_response_proportionality; NOT_CALCULATED: risk_residual_score; NOT_CALCULATED: risk_escalation_required; NOT_CALCULATED: risk_intervention_cost; NOT_CALCULATED: risk_mitigation_effectiveness |
 
 ## runtime_monitoring

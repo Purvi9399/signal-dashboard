@@ -341,7 +341,17 @@ export default function LiveSandbox() {
                           ["tool_name", "Tool"], ["tool_use_id", "tool_use_id"]]} rows={d.body} />
           ) : tab === "observables" ? (
             <Table cols={[["observable_type", "Type"], ["tool_name", "Tool"], ["success", "Success"],
-                          ["error_type", "Error type"], ["exit_code", "Exit code"], ["operator_id", "Operator"],
+                          ["error_type", "Error type"], ["exit_code", "Exit code"],
+                          ["operator", "Attributable operator", (r) => r.operator_email || r.operator_username || r.operator_id || "UNKNOWN"],
+                          ["declared", "Declared operator (not attributable)", (r) => {
+                            const x = (r.extra || {}).declared_operator;
+                            return x ? `${x.value} (${x.original_field})` : "";
+                          }],
+                          ["sensitivity", "Sensitivity", (r) => {
+                            const b = (r.extra || {}).sensitivity_basis;
+                            return `tier ${r.sensitivity_tier ?? "?"}` + (b ? `: ${b.classification}` +
+                              (b.content_mentions && b.content_mentions.length ? ` (${b.content_mentions.join(", ")})` : "") : "");
+                          }],
                           ["source_refs", "From RAW lines", (r) => (r.source_refs || []).join(", ")]]}
                    rows={d.body} />
           ) : tab === "metrics" ? (

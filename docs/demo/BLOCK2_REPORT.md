@@ -1,5 +1,7 @@
 # Block 2: Enterprise sandbox and Scenarios A–E
 
+> Superseded in part by [BLOCK21_REPORT.md](BLOCK21_REPORT.md): the D sensitivity false positive (§4) and the operator finding (§10.1) were corrected or reclassified in Block 2.1. Current runbook: [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+
 Status: local integration milestone, **not pushed, not deployed**. Every run below is a
 **SIMULATED_REPLAY**: a scripted, model-free driver performs Malhar's planned tool calls for real in a temporary
 workspace and sends Claude Code hook payloads to the existing collector. No language model is called by the

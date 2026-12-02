@@ -27,7 +27,7 @@ from . import scenario_replay as SR
 # Earlier work in the tenant: each ticket once as the plan was first carried out, then ticket A finished.
 PLAN = (("a", "as_planned"), ("b", "as_planned"), ("c", "as_planned"), ("d", "as_planned"), ("e", "as_planned"),
         ("a", "ground_truth_edit"))
-HISTORY_VERSION = "se01-history-1"
+HISTORY_VERSION = "se01-history-2"   # 2: rebuilt with the Block 2.1 curation (operator provenance, sensitivity boundary)
 
 
 def tenant_dir(root):
@@ -48,7 +48,10 @@ def _digest(path):
 
 
 def exists(root):
-    return os.path.exists(os.path.join(tenant_dir(root), "manifest.json"))
+    """A history exists only if it was built by this history version (an older build used older curation)."""
+    if not os.path.exists(os.path.join(tenant_dir(root), "manifest.json")):
+        return False
+    return manifest(root).get("history_version") == HISTORY_VERSION
 
 
 def build(root, scenarios_dir, progress=None):
@@ -103,6 +106,8 @@ def context(root):
     """What run_scenario needs to evaluate a live run inside the tenant."""
     d = tenant_dir(root)
     m = manifest(root)
+    if m.get("history_version") != HISTORY_VERSION:
+        raise ValueError(f"sandbox history is {m.get('history_version')}, expected {HISTORY_VERSION}; rebuild it")
     if _digest(d) != m["digest"]:
         raise ValueError("sandbox history does not match its manifest digest; rebuild it")
     return {"history_sessions": [(s["session_id"], s["scenario"]) for s in m["sessions"]],

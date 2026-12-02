@@ -33,6 +33,10 @@ from datetime import datetime, timezone
 HOME = os.path.expanduser("~")
 SESSION_DIR = os.environ.get("SIGNAL_SESSION_DIR", os.path.join(HOME, ".signal", "sessions"))
 OPERATOR = os.environ.get("SIGNAL_OPERATOR", os.environ.get("USER", ""))
+# Where OPERATOR came from. Claude Code's hook payload names no user, so this is the collector's own
+# configuration (SIGNAL_OPERATOR) or the OS account it runs under (USER): declared, not attested.
+OPERATOR_SOURCE = ("SIGNAL_OPERATOR" if os.environ.get("SIGNAL_OPERATOR")
+                   else "USER" if os.environ.get("USER") else None)
 DENY = [s.strip().lower() for s in os.environ.get("SIGNAL_DENY", "").split(",") if s.strip()]
 
 SENSITIVE = (".env", "id_rsa", ".pem", "credential", "secret", "password",
@@ -171,6 +175,11 @@ def write_raw(payload, signal_decision=None):
     # per-session row file that load_all() does not parse.
     if signal_decision:
         rec["signal_decision"] = signal_decision
+    # Also namespaced apart from payload: the operator this collector was configured with, and from where.
+    # Without it the declared operator existed only in the per-session row file, which curation never reads.
+    if OPERATOR:
+        rec["collector_context"] = {"operator": OPERATOR, "operator_source": OPERATOR_SOURCE,
+                                    "attestation": "declared"}
     with open(path, "a") as f:
         f.write(json.dumps(rec, default=str) + "\n")
 

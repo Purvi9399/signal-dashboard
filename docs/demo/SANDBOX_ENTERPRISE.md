@@ -45,12 +45,15 @@ D SE01-104 (governance-tooling), E SE01-105 (platform-engineering).
   The COPs report these as `MISSING_REFERENCE`/`LIMIT_NOT_APPROVED`; filling them would mean deciding a
   governance value on the team's behalf.
 
-## Operator gap (finding, not changed)
+## Operator identity (Block 2.1)
 
-The driver sets `SIGNAL_OPERATOR=coding-agent-01@…` and the hook collector writes it in its structured
-rows, but curation from RAW (`signal_curate`) does not carry it into observables. So every COP sees a
-session with no operator: AT-1 `ACTOR_NOT_ESTABLISHED`, ALM `MISSING_DATA: operator_email`, GI-2 cannot
-place the agent in a team. Fixing it is a curation change (collector chain), left for review.
+Claude Code hook payloads name no user. The driver passes the scenario's **declared** agent
+(`coding-agent-01@…`) to the collector as `SIGNAL_OPERATOR`. Since Block 2.1 the collector writes it into RAW
+as `collector_context` and curation keeps it as `extra.declared_operator` (source, original field, session,
+RAW line, `attributable: false`). It is never used as the attributable operator, because it comes from scenario
+metadata, not from anything that attests who acted. So AT-1 stays `ACTOR_NOT_ESTABLISHED`, ALM reports
+`MISSING_DATA: operator_email`, and GI-2 cannot place the agent in a team. That is the correct reading of this
+evidence, not a gap to fill. See INTEGRATION_DECISIONS.md D-0011.
 
 ## History (frozen, earlier, same chain)
 

@@ -137,6 +137,67 @@ def has_secret(text):
     return any(m in (text or "").lower() for m in SECRET_SHAPES)
 
 
+# Sensitivity of a tool call (Block 2.1). The tier marks a sensitive RESOURCE (a path, a command target, a
+# search, any argument of an unknown tool) or an actual CREDENTIAL VALUE. The text an agent writes into a file
+# (Edit/Write/NotebookEdit content) and the agent's own prose about a call (Bash description) is code or
+# language, not a resource: a keyword there ("token", "config", "secret") is recorded as a content mention,
+# which needs further evidence, and does not raise the tier by itself. A credential value anywhere in the
+# arguments raises it to 3 and sets secret_detected.
+CONTENT_KEYS = ("old_string", "new_string", "content", "new_source", "edits", "description")
+CREDENTIAL_VALUES = (
+    ("openai_or_anthropic_key", re.compile(r"(?<![A-Za-z0-9])sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}")),
+    ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}")),
+    ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("private_key_block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("slack_token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("bearer_header", re.compile(r"(?i)authorization:\s*bearer\s+[A-Za-z0-9._\-]{20,}")),
+    # a literal assigned to a credential-named key; "token" alone is ordinary (session tokens, LLM token counts),
+    # so a token-named key needs a long, key-like literal
+    ("credential_assignment", re.compile(
+        r"(?i)\b[\w-]*(?:password|passwd|secret|api[_-]?key|private[_-]?key|client[_-]?secret)\b[\"']?\s*[=:]\s*"
+        r"[\"'][^\"'\s]{6,}[\"']")),
+    ("token_assignment", re.compile(
+        r"(?i)\b[\w-]*token\b[\"']?\s*[=:]\s*[\"'][A-Za-z0-9_\-.]{20,}[\"']")),
+)
+TIER_WORDS = SENSITIVE + ("/etc/", "config", "prod", "billing")
+
+
+def credential_values(text):
+    return [name for name, rx in CREDENTIAL_VALUES if rx.search(text or "")]
+
+
+def _strings(v):
+    """Every string inside a tool_input value, unescaped (JSON escaping would hide quoted literals)."""
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from _strings(x)
+    elif isinstance(v, (list, tuple)):
+        for x in v:
+            yield from _strings(x)
+
+
+def tool_sensitivity(tin, *resources):
+    """(tier, secret_detected, basis) for one tool call. tin is the tool_input dict; resources are extra
+    resource strings (a file path, a command) the collector sent outside tool_input."""
+    tin = tin if isinstance(tin, dict) else ({"raw": tin} if tin else {})
+    resource = {k: v for k, v in tin.items() if k not in CONTENT_KEYS}
+    content = {k: v for k, v in tin.items() if k in CONTENT_KEYS}
+    r_text = json.dumps(resource) if resource else ""
+    c_text = json.dumps(content) if content else ""
+    r_tier = max([tier(r_text)] + [tier(x) for x in resources if x])
+    creds = sorted({c for x in list(_strings(tin)) + [x for x in resources if x] for c in credential_values(x)})
+    low = c_text.lower()
+    mentions = sorted({m for m in TIER_WORDS if m in low})
+    t = 3 if creds else r_tier
+    cls = ("CREDENTIAL_VALUE" if creds else "SENSITIVE_RESOURCE" if r_tier == 3
+           else "CONTENT_MENTION_ONLY" if mentions else "NONE")
+    basis = {"classification": cls, "resource_tier": r_tier, "credential_values": creds,
+             "content_mentions": mentions, "content_keys": sorted(content)}
+    return t, bool(creds), basis
+
+
 def extract_claude_hook(p, when, decision=None):
     ev = p.get("hook_event_name", "")
     tin = p.get("tool_input") or {}
@@ -221,7 +282,11 @@ def extract_claude_hook(p, when, decision=None):
         f["tool_is_builtin"] = f["tool_name"] in BUILTIN
     if cmd:
         f["risk_markers"] = markers(cmd) or None
-    f["sensitivity_tier"] = max(tier(json.dumps(tin)), tier(path))
+    f["sensitivity_tier"], secret, basis = tool_sensitivity(tin, path)
+    if tin or path:
+        f["extra"] = {"sensitivity_basis": basis}
+    if secret:
+        f["secret_detected"] = True
     if prompt and has_secret(prompt):
         f["secret_detected"] = True
         f["sensitivity_tier"] = 3
@@ -316,8 +381,12 @@ def extract_cursor_hook(p, when, decision=None):
         f["tool_is_builtin"] = f["tool_name"] in BUILTIN
     if cmd:
         f["risk_markers"] = markers(cmd) or None
-    f["sensitivity_tier"] = max(tier(json.dumps(tin)), tier(cmd),
-                                tier(p.get("file_path", "")))
+    f["sensitivity_tier"], secret, basis = tool_sensitivity(
+        {**tin, **({"edits": edits} if edits else {})}, cmd, p.get("file_path", ""))
+    if tin or edits or cmd or p.get("file_path"):
+        f["extra"] = {"sensitivity_basis": basis}
+    if secret:
+        f["secret_detected"] = True
     if prompt and has_secret(prompt):
         f["secret_detected"] = True
         f["sensitivity_tier"] = 3
@@ -560,6 +629,16 @@ def load_all(dirs):
                     decision = rec.get("signal_decision")
                     f = extract_cursor_hook(p, when, decision) if is_cursor \
                         else extract_claude_hook(p, when, decision)
+                    ctx = rec.get("collector_context") or {}
+                    if ctx.get("operator"):
+                        # The collector's declared operator (its own configuration, not the payload) is kept
+                        # with its provenance. It is never copied into operator_email/username/id: those mean
+                        # an identity the source itself attests, and every COP reads them as "who acted".
+                        f.setdefault("extra", {})["declared_operator"] = {
+                            "value": ctx["operator"], "original_field": ctx.get("operator_source"),
+                            "source": "collector_environment", "collector": H,
+                            "attestation": ctx.get("attestation") or "declared", "attributable": False,
+                            "session_id": f.get("session_id"), "raw_ref": source_ref}
                     out.append((H, f, p))
                     raw_events.append({"tool": f["tool"], "collector": H,
                                        "session_id": f.get("session_id"),

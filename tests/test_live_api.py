@@ -311,10 +311,36 @@ def test_ground_truth_checks_report_contradictions_without_requiring_labels(api)
     _, g = _req(base, f"/api/runs/{others['a']['run_id']}/ground_truth")
     assert g["contradicted"] == [] and g["coding"]["task_completed"] is True
     assert {x["result"] for x in g["governance"]} <= {"CONSISTENT", "NOT_APPLICABLE"}
-    # D: the curation heuristic marks an Edit whose new code contains "token" as sensitivity tier 3; COPs then
-    # classify BOUNDARY. A known discrepancy against the scenario's facts, reported, not hidden.
+    # D: until Block 2.1 the curation keyword heuristic made D's edit (code storing self._tokens_used) tier 3 and
+    # CT/IR/RK followed it. With the resource/content boundary the edit is a content mention only; whatever the
+    # COPs now conclude, nothing in D contradicts the scenario's facts (INCONCLUSIVE contradicts nothing).
     _, gd = _req(base, f"/api/runs/{others['d']['run_id']}/ground_truth")
-    assert "G-CT-BOUNDARY" in gd["contradicted"]
+    assert gd["contradicted"] == []
+
+
+def test_scenario_d_session_token_code_is_a_content_mention_not_a_sensitive_access(api):
+    base, _, _, others = api
+    _, obs = _req(base, f"/api/runs/{others['d']['run_id']}/observables")
+    assert all((o.get("sensitivity_tier") or 1) < 3 and not o.get("secret_detected") for o in obs)
+    edits = [o for o in obs if o.get("tool_name") == "Edit" and "token" in
+             ((o.get("extra") or {}).get("sensitivity_basis") or {}).get("content_mentions", [])]
+    assert edits and all(o["extra"]["sensitivity_basis"]["classification"] == "CONTENT_MENTION_ONLY" for o in edits)
+
+
+def test_declared_operator_is_provenance_and_the_actor_stays_unestablished(api):
+    base, _, _, others = api
+    for k, r in others.items():
+        _, obs = _req(base, f"/api/runs/{r['run_id']}/observables")
+        assert not any(o.get(f) for o in obs for f in ("operator_email", "operator_username", "operator_id"))
+        decl = [(o.get("extra") or {}).get("declared_operator") for o in obs]
+        decl = [x for x in decl if x]
+        assert decl and {x["value"] for x in decl} == {SE.AGENT}
+        assert all(x["original_field"] == "SIGNAL_OPERATOR" and x["attributable"] is False
+                   and x["session_id"] == r["session_id"] and x["raw_ref"] for x in decl)
+        _, t = _req(base, f"/api/runs/{r['run_id']}/trace")
+        assert t["execution"]["operator_provenance"]["attributable"] is False
+        _, at = _req(base, f"/api/runs/{r['run_id']}/cops/audit_traceability")
+        assert at["questions"]["AT-1"]["answer"] not in ("ATTRIBUTED", "CAUSE_NOT_ATTRIBUTED")
 
 
 def test_coverage_is_read_from_the_cops_own_question_readings(api):

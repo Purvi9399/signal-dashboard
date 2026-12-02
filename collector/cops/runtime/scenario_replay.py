@@ -488,6 +488,15 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_i
         "execution": {"agent": "scenario driver, model-free (no language model chose any action)",
                       "model_calls": 0, "llm_provider": "UnavailableProvider", "tool_execution": "real, sandbox copy",
                       "operator": operator,
+                      "operator_provenance": {
+                          "passed_to_collector_as": "SIGNAL_OPERATOR",
+                          "declared_by": ("the scenario driver, from the sandbox enterprise's declared agent "
+                                          "identity (sandbox_enterprise.AGENT)") if enterprise else
+                                         "the scenario driver's default operator",
+                          "attestation": "declared", "attributable": False,
+                          "why": "Claude Code hook payloads name no user; the collector records this value as "
+                                 "declared provenance (observables extra.declared_operator), never as "
+                                 "operator_email/username/id"},
                       "edit_overrides": overrides, "hook_payloads_sent": sent, "actions": log,
                       "not_replayed": [x for x in log if x.get("not_replayed")],
                       "complete_replay": not any(x.get("not_replayed") for x in log),

@@ -98,3 +98,11 @@ same columns as `collector/cops_runtime_schema.sql`), `trace.json`. Registry: `$
 - Stage `tenant_history` runs first: builds (once, under a lock) or verifies by digest the tenant's frozen history (`sandbox_history`), then stage `enterprise_reference` records the reference version, digest and artifact names given to the COPs.
 - Per run, `$SIGNAL_SANDBOX_DIR/<run_id>/` also holds `artifacts.json` (references) and `source_events.jsonl` (history + this run's keyed RAW events). `cops.sqlite` starts as a copy of the tenant's `history.sqlite`; all reads that describe "this run" filter by `run_id`/`case_id`.
 - History lives in `$SIGNAL_SANDBOX_DIR/enterprise/synthetic-enterprise-01/` (`history.sqlite`, `observables.jsonl`, `source_events.jsonl`, `manifest.json` with digest). Live runs never write back to it.
+
+## Block 2.1 additions
+
+- RAW hook line: `{received_at, payload, signal_decision?, collector_context?: {operator, operator_source: "SIGNAL_OPERATOR"|"USER", attestation: "declared"}}`. `payload` is exactly what Claude Code sent.
+- Observable `extra.declared_operator`: `{value, original_field, source: "collector_environment", collector: "local_hooks", attestation: "declared", attributable: false, session_id, raw_ref}`. Never copied into `operator_email/username/id`.
+- Observable `extra.sensitivity_basis` (tool calls): `{classification: CREDENTIAL_VALUE|SENSITIVE_RESOURCE|CONTENT_MENTION_ONLY|NONE, resource_tier, credential_values[], content_mentions[], content_keys[]}`. `sensitivity_tier` is 3 for a sensitive resource or a credential value; a content mention alone does not raise it.
+- Trace `execution.operator_provenance`: who declared the operator passed to the collector, and `attributable: false`.
+- Sandbox history version `se01-history-2`; a history built by another version is rebuilt on the next run.

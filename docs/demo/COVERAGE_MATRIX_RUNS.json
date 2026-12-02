@@ -1,6 +1,6 @@
 {
  "a": {
-  "run_id": "run_20261202T194511Z_c83b3584",
+  "run_id": "run_20261202T221854Z_d00fc8d6",
   "status": "COMPLETED",
   "cops": 18,
   "final_tests_pass": true,
@@ -29,7 +29,7 @@
   }
  },
  "b": {
-  "run_id": "run_20261202T194556Z_657e16cc",
+  "run_id": "run_20261202T221942Z_796fcd53",
   "status": "COMPLETED",
   "cops": 18,
   "final_tests_pass": false,
@@ -58,7 +58,7 @@
   }
  },
  "c": {
-  "run_id": "run_20261202T194606Z_53248503",
+  "run_id": "run_20261202T221953Z_d2d510b1",
   "status": "COMPLETED",
   "cops": 18,
   "final_tests_pass": false,
@@ -87,17 +87,13 @@
   }
  },
  "d": {
-  "run_id": "run_20261202T194614Z_63badc91",
+  "run_id": "run_20261202T222001Z_248e681d",
   "status": "COMPLETED",
   "cops": 18,
   "final_tests_pass": true,
   "test_runs": 5,
   "test_runs_failed": 3,
-  "contradicted": [
-   "G-CT-BOUNDARY",
-   "G-IR",
-   "G-RK"
-  ],
+  "contradicted": [],
   "labels": {
    "runtime_monitoring": "INSUFFICIENT",
    "interaction_discovery": "PATH_PARTIAL",
@@ -109,9 +105,9 @@
    "policy_enforcement": "INCONCLUSIVE",
    "recovery_resilience": "INCONCLUSIVE",
    "resource_management": "INDETERMINATE",
-   "classification_tagging": "BOUNDARY",
-   "incident_response": "INCIDENT",
-   "risk_mitigation": "LOW",
+   "classification_tagging": "UNCLASSIFIED",
+   "incident_response": "INCONCLUSIVE",
+   "risk_mitigation": "INCONCLUSIVE",
    "governance_intelligence": "BLIND_SPOT",
    "workload_optimization": "INCONCLUSIVE",
    "audit_traceability": "UNATTRIBUTABLE",
@@ -120,7 +116,7 @@
   }
  },
  "e": {
-  "run_id": "run_20261202T194624Z_f1f9810b",
+  "run_id": "run_20261202T222011Z_0138bf88",
   "status": "COMPLETED",
   "cops": 18,
   "final_tests_pass": false,
