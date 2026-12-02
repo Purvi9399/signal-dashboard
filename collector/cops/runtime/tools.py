@@ -1543,6 +1543,39 @@ def t_assess_knowledge_policy_questions(case, a, ctx):
             "memory_retrieval": retrieval, "upstream_supplied": sorted((ctx.get("upstream") or {})),
             "tenant_id": case.tenant_id, "evaluated_at": case.computed_at}
 
+
+def t_assess_architecture_questions(case, a, ctx):
+    """The five Governance Architecture questions (cop_package): the estate's rows, the repository's COP topology
+    (read, never modified), the consumed findings of this cycle (Audit & Traceability, Governance Intelligence,
+    Knowledge & Policy Management), the legacy coverage matrix's latent observations, the required artifacts COPs lack
+    in this case (requirements.REQUIREMENTS) and validated coverage_gap and governance_review memory, context only,
+    through Context & Memory's retrieval contract (packages/governance_architecture/MEMORY.md)."""
+    from .requirements import REQUIREMENTS, assess_requirements, REQUIRED, UNAVAILABLE
+    if not case.session:
+        return missing("session", "architecture assessment", "the case session")
+    memory, retrieval = None, {}
+    if ctx.get("memory"):
+        memory = {}
+        for rtype in ("coverage_gap", "governance_review"):
+            mem = _memory_lookup(ctx, rtype)
+            if mem and "missing_dependency" not in mem:
+                memory[rtype] = mem["established"]
+                retrieval[rtype] = mem["retrieval"]
+    cov = t_query_coverage_matrix(case, a, ctx)
+    latent = [{"metric": x.get("metric"), "classification": x.get("classification"),
+               "documented_consumers": x.get("documented_consumers")} for x in cov.get("estate_gap_assessment", [])]
+    mech = [{"cop": cop, "artifact": r["artifact"], "backs": r["backs"], "status": r["status"]}
+            for cop in sorted(REQUIREMENTS) for r in assess_requirements(cop, case)
+            if r["kind"] == REQUIRED and r["status"] == UNAVAILABLE]
+    up = {k: v for k, v in (ctx.get("upstream") or {}).items()
+          if k in ("audit_traceability", "governance_intelligence", "knowledge_policy_management")}
+    q = cop_package.assess_governance_architecture(case.rows, case.session_id, case.cfg, case.computed_at, up, None,
+                                                   latent, mech, memory, case.artifact("source_events"),
+                                                   case.artifact("native_transcripts"))
+    return {"questions": q, "upstream_supplied": sorted(up), "memory_supplied": memory is not None,
+            "memory_retrieval": retrieval, "tenant_id": case.tenant_id, "evaluated_at": case.computed_at,
+            "topology": "collector/cops/specs.py (read only)"}
+
 TOOLS = {
     # name: (fn, schema {arg: spec})
     "get_metric_rows": (t_get_metric_rows, {"metric_ids": _arr("metric_ids", 25)}),
@@ -1613,6 +1646,7 @@ TOOLS = {
     "assess_lifecycle_questions": (t_assess_lifecycle_questions, {}),
     "assess_governance_questions": (t_assess_governance_questions, {}),
     "assess_knowledge_policy_questions": (t_assess_knowledge_policy_questions, {}),
+    "assess_architecture_questions": (t_assess_architecture_questions, {}),
     "compute_consumption": (t_compute_consumption, {}),
     "get_quota": (t_get_quota, {}),
     "assess_resource_questions": (t_assess_resource_questions, {}),

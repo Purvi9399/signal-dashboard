@@ -303,6 +303,19 @@ def _policy_knowledge():
               backs="CURRENT: an approved, authorized version in force")]
 
 
+def _architecture():
+    """Governance Architecture (packages/governance_architecture/DECISIONS.md D-GA16). The required direct evidence is
+    the independent architecture check (`ga_verifier.verify`): the uncovered fields and event types of the case, the
+    sessions each recurs in, the topology's cycles, unknown producers and missing contracts, the unaccounted
+    candidates and the designed-but-not-built blind spots recomputed from the rows, the packages' field lists and the
+    consumed findings with code that shares nothing with the package's interpreter, and the label checked against
+    those facts. The consumed findings (Audit & Traceability, Governance Intelligence, Knowledge & Policy Management)
+    are readings this COP classifies, not corroboration of its own reading (D-GA10, D-GA11), so they are not
+    components; the finding records them in its answers and upstream_used."""
+    return [C("architecture_independent_check", "architecture_independent_check", "direct", "all",
+              "independent_recomputation")]
+
+
 def _risk():
     m = tuple(BY_KEY["risk_mitigation"].metric_keys)
     comps = [C("register_score", "risk_recomputation", "direct", "all", "authoritative_record",
@@ -354,7 +367,8 @@ CUSTOM = {"runtime_monitoring": _runtime_monitoring, "recovery_resilience": _rec
           "anomaly_detection": _anomaly, "policy_enforcement": _policy,
           "workflow_orchestration": _workflow, "risk_mitigation": _risk, "incident_response": _incident,
           "workload_optimization": _workload, "agent_lifecycle_management": _lifecycle,
-          "governance_intelligence": _governance, "knowledge_policy_management": _policy_knowledge}
+          "governance_intelligence": _governance, "knowledge_policy_management": _policy_knowledge,
+          "governance_architecture": _architecture}
 
 
 def profile(cop):
@@ -794,6 +808,17 @@ def _policy_knowledge_independent_check(ctx, comp, cls, label):
     return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
 
 
+def _architecture_independent_check(ctx, comp, cls, label):
+    from .ga_verifier import verify
+    r = verify(ctx.get("case"), ctx.get("finding"), label, ctx.get("tool_calls"), ctx.get("upstream"))
+    if r["verdict"] == "unknown":
+        return UNKNOWN("; ".join(r["reasons"]) or "no architecture fact could be derived independently")
+    basis = "independently derived: " + "; ".join(f"{k} {v['result']}" for k, v in r["checks"].items())
+    if r["verdict"] == "opposes":
+        return dict(_item("opposes", 1.0, 1.0, basis + " | " + "; ".join(r["reasons"])), checks=r["checks"])
+    return dict(_item("supports", 1.0, 1.0, basis), checks=r["checks"])
+
+
 def _risk_recomputation(ctx, comp, cls, label):
     reg_c = _ok(_calls(ctx, ("read_risk_register",)))
     comp_c = _ok(_calls(ctx, ("calculate_risk_components",)))
@@ -844,7 +869,8 @@ EVALUATORS = {"metrics": _metrics, "record": _record, "upstream": _upstream, "ba
               "workload_independent_check": _workload_independent_check,
               "lifecycle_independent_check": _lifecycle_independent_check,
               "governance_independent_check": _governance_independent_check,
-              "policy_knowledge_independent_check": _policy_knowledge_independent_check}
+              "policy_knowledge_independent_check": _policy_knowledge_independent_check,
+              "architecture_independent_check": _architecture_independent_check}
 
 
 # ---------------------------------------------------------------- thresholds

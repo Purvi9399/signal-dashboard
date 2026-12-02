@@ -59,7 +59,7 @@ from .cop_package import retrieve_memory as retrieve_memory_bundle, runtime_requ
 from .cop_package import DECIDED_WITHOUT_MODEL, interpreted_anomaly_detection, ad_case_events, LEAVE_ONE_OUT_COPS, \
     interpreted_classification_tagging, interpreted_incident_response, interpreted_workflow_orchestration, \
     interpreted_workload_optimization, interpreted_governance_intelligence, \
-    interpreted_knowledge_policy_management
+    interpreted_knowledge_policy_management, interpreted_governance_architecture
 from . import decision
 from .tools import TOOLS, scan
 from .verifiers import (R, au01, verify_finding, verify_action, verify_memory_update, blocking,
@@ -80,7 +80,8 @@ INTERPRETED = {"anomaly_detection": interpreted_anomaly_detection,
                "workflow_orchestration": interpreted_workflow_orchestration,
                "workload_optimization": interpreted_workload_optimization,
                "governance_intelligence": interpreted_governance_intelligence,
-               "knowledge_policy_management": interpreted_knowledge_policy_management}
+               "knowledge_policy_management": interpreted_knowledge_policy_management,
+               "governance_architecture": interpreted_governance_architecture}
 
 MODES = ("dry_run", "supervised")
 SECURITY_CODES = ("unknown_tool", "not_in_allowlist", "out_of_scope")

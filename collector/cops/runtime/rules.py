@@ -37,7 +37,7 @@ from ..interpret import EVIDENCE_LEVEL
 from ..specs import BY_KEY, SPEC_CONSUMES
 from .cop_package import aggregate_runtime_monitoring, decide_audit_traceability, decide_interaction_discovery, \
     decide_policy_enforcement, decide_anomaly_detection, decide_resource_management, decide_classification_tagging, decide_risk_mitigation, decide_incident_response, decide_recovery_resilience, decide_behavior_analytics, decide_context_memory, decide_workflow_orchestration, decide_workload_optimization, decide_agent_lifecycle_management, \
-    decide_governance_intelligence, decide_knowledge_policy_management, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
+    decide_governance_intelligence, decide_knowledge_policy_management, decide_governance_architecture, AT_CLEAN, CEILING, DECIDED_WITHOUT_MODEL
 
 _RI = RuleInterpreter()
 HOT = ("EXCEPTION", "CRITICAL")
@@ -67,7 +67,8 @@ DETERMINISTIC_TOOLS = {
     "knowledge_policy_management": ("get_policy_versions", "compare_policy_documents",
                                     "inspect_rule_dependencies", "check_authorisation_records",
                                     "assess_knowledge_policy_questions"),
-    "governance_architecture": ("query_coverage_matrix", "validate_cop_relationships"),
+    "governance_architecture": ("query_coverage_matrix", "validate_cop_relationships",
+                                "assess_architecture_questions"),
 }
 
 
@@ -1603,7 +1604,7 @@ def _knowledge_policy_management_legacy(ctx):
              [tclaim(t, "compare_policy_documents", "conflicts", 0, "no conflicting rules")])
 
 
-def governance_architecture(ctx):
+def _governance_architecture_legacy(ctx):
     """Two levels: active gaps (something observed in this case that no metric or COP
     covers) and latent gaps (in the wider architecture). A latent item is a GAP only when
     it is a required responsibility with no coverage; an unconsumed metric alone is not."""
@@ -1671,6 +1672,81 @@ def governance_architecture(ctx):
              cop_specific={"gap_levels": levels,
                            "estate_metrics_read_by_no_cop": cov.get("metrics_read_by_no_cop", []),
                            "edge_differences": len(result(t, "validate_cop_relationships").get("edge_differences", []))})
+
+
+def _ga_questions(ctx, f):
+    """Governance Architecture's five answers (cop_package.decide_governance_architecture). The legacy reading stays
+    the computational baseline (cop_specific.legacy_reading); its gap_levels (with the Audit & Traceability and
+    Knowledge & Policy Management records) are kept. Decided without a model unless the label is GAP or
+    STRUCTURAL_CHANGE_RECOMMENDED with candidates: then the model drafts the wording of the package's candidates only,
+    and interpreted_governance_architecture reads it back (packages/governance_architecture/INTERPRETATION.md,
+    D-GA12)."""
+    t = ctx["tools"]
+    res = result(t, "assess_architecture_questions")
+    if not res.get("questions"):
+        why = res.get("missing_dependency") or (t.get("assess_architecture_questions") or {}).get("status")
+        f.setdefault("cop_specific", {})["question_assessment"] = f"unavailable: {why}"
+        return
+    d = decide_governance_architecture(res["questions"])
+    q = d["questions"]
+    legacy = {"label": f["label"], "confidence": f["confidence"], "action": f.get("action"),
+              "severity": f.get("severity"), "status": f.get("status"),
+              "uncovered_responsibilities": (f.get("cop_specific") or {}).pop("uncovered_responsibilities", None)}
+    lims = list(d["limitations"])
+    if (legacy["label"], legacy["action"]) != (d["label"], d["action"]):
+        from .decision import limitation, LIMIT_NOT_APPROVED
+        lims.append(limitation(LIMIT_NOT_APPROVED, "GA-2", "legacy_reading", "PREVIOUS_READING_DIFFERS",
+                               f"the legacy rule read {legacy['label']} {legacy['severity']} {legacy['action']}; the "
+                               f"package's answers read {d['label']} {d['severity']} {d['action']} (DECISIONS.md)"))
+    f.setdefault("cop_specific", {})
+    f["cop_specific"].update(questions=q, drivers=d["drivers"], contrary=d["contrary"], limitations=lims,
+                             recipients=d["recipients"], memory_payload=d["memory_payload"],
+                             decided_without_model=d["decided"], decision=d["decision"],
+                             governance_status=d["governance_status"], legacy_reading=legacy,
+                             adequate_scope=d["adequate_scope"], candidates=d["candidates"], unreachable={},
+                             package_action=d["action"], package_severity=d["severity"], items=d["items"],
+                             detail=d["detail"])
+    claims = [tclaim(t, "assess_architecture_questions", f"questions.{qid}.answer.outcome", x["answer"],
+                     f"{qid} answered {x['answer']}: {x['explanation']}"[:240]).to_dict() for qid, x in q.items()]
+    # the consumed upstream findings: what each was counted as, its own evidence unchanged
+    used = []
+    at = verified(ctx["upstream"], "audit_traceability")
+    if at:
+        claims.append(uclaim("audit_traceability", at).to_dict())
+        used.append({"cop": "audit_traceability", "label": at["label"], "finding_id": at.get("finding_id"),
+                     "counted_as": f"GA-1 visibility: {q['GA-1']['answer']} (its answers read as given)"})
+    gi = verified(ctx["upstream"], "governance_intelligence")
+    if gi:
+        n = [i["item_id"] for i in d["items"] if i["source"] == "governance_intelligence"]
+        claims.append(uclaim("governance_intelligence", gi).to_dict())
+        used.append({"cop": "governance_intelligence", "label": gi["label"], "finding_id": gi.get("finding_id"),
+                     "counted_as": f"GA-4 items with their lineage, classified, not re-decided: {', '.join(n) or 'none'}"})
+    kp = verified(ctx["upstream"], "knowledge_policy_management")
+    if kp:
+        used.append({"cop": "knowledge_policy_management", "label": kp["label"], "finding_id": kp.get("finding_id"),
+                     "counted_as": "policy content (GA-4) and the status of reported policy coverage gaps; never an "
+                                   "architecture defect on its own (D-GA10)"})
+    status = SUBSTANTIVE if d["label"] != INCONCLUSIVE else "INCONCLUSIVE"
+    f["cop_specific"]["legacy_claims_count"] = len(f["claims"])
+    upd = dict(label=d["label"], confidence=d["confidence"], action=d["action"], severity=d["severity"],
+               action_reason=d["action_reason"], claims=claims, status=status, upstream_used=used)
+    if not d["decided"]:
+        # the model drafts wording for the package's candidates; the package's label and action are what it is held to
+        f.update(**upd)
+        return
+    f.update(**upd, rationale=(f"{d['label']} from {d['rationale_head']}; nothing in the COP topology, policies, "
+                               f"thresholds, permissions or configuration changed; legacy reading: "
+                               f"{legacy['label']}")[:600])
+    f["cop_specific"]["stop_reason"] = DECIDED_WITHOUT_MODEL
+
+
+def governance_architecture(ctx):
+    """The legacy reading, then the package's five answers when its tool ran (D-GA1). Without
+    assess_architecture_questions (a caller passing only the legacy tools) the legacy reading is returned
+    unchanged."""
+    f = _governance_architecture_legacy(ctx)
+    _ga_questions(ctx, f)
+    return f
 
 
 RULES = {k: globals()[k] for k in DETERMINISTIC_TOOLS}

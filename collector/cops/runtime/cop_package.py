@@ -10,7 +10,7 @@ them, and the reliability checks. aggregate_runtime_monitoring turns the five
 answers into each question's contribution to the COP label (INTERPRETATION.md).
 """
 
-import json, os, re
+import copy, json, os, re
 
 from . import evidence_assessment as EA
 from ..specs import BY_KEY
@@ -11058,6 +11058,779 @@ def interpreted_knowledge_policy_management(f, baseline, plan=None, model_result
               if f["status"] == "SUBSTANTIVE" else (rej or None))
         rec["model_output"] = {**mo, "reason": rec["reason"], "origin": ORIGIN_LLM} if mo else None
     pkg = copy.deepcopy({k: v for k, v in (baseline or {}).items() if k != "baseline_note"})
+    pkg["cop_specific"] = {**pkg.get("cop_specific", {}), "drafting": rec,
+                           "stop_reason": rec["stop_reason"] or "drafting_" + rec["status"].lower()}
+    out = dict(f)
+    out["cop_specific"] = {**(f.get("cop_specific") or {}), "verify_package_finding": pkg}
+    return out
+
+
+# ---------------------------------------------------------------- Governance Architecture
+# packages/governance_architecture: the answers and the label are deterministic and read the case's rows and the
+# estate's earlier sessions, the repository's COP topology (read, never modified), the consumed findings of this cycle
+# (Audit & Traceability, Governance Intelligence, Knowledge & Policy Management) and Context & Memory's retrieval as
+# context only. The model only drafts the wording of architecture review candidates the package supports (D-GA12).
+# The legacy rule (rules._governance_architecture_legacy) stays the computational baseline.
+
+GA = "governance_architecture"
+GA_QUESTIONS = ("GA-1", "GA-2", "GA-3", "GA-4", "GA-5")
+GA_AUTHORITY = ("Governance Architecture analyses, records and recommends (NONE, WATCH); it never changes the COP "
+                "topology, a COP's responsibilities, a policy, a threshold, a permission or production configuration, "
+                "and never re-decides another COP's finding; its candidates go to human architecture review (D-GA14)")
+GA_ADEQUATE_QUALIFIER = ("ADEQUATE on what was read: no observed field or event type of the case is left without an "
+                         "owner, the COP topology has no undefined or unrouted responsibility, and no consumed finding "
+                         "establishes a structural weakness; it does not establish that the architecture is complete")
+# wording that asserts an architecture change, an approval or a reassignment (D-GA12): a draft carrying it is rejected
+GA_ASSERTION = re.compile(
+    r"\b(?:has|have|had|was|were|is|are|been)\s+(?:now\s+|already\s+|been\s+)*(?:approved|authori[sz]ed|applied|"
+    r"deployed|implemented|reassigned|adopted|enacted|created|added|merged|signed off)\b|"
+    r"\b(?:is|are)\s+(?:now\s+)?in force\b|\b(?:now|already)\s+(?:in force|effective|live|owns?)\b", re.I)
+GA_STRUCTURAL, GA_MECHANISM, GA_EVIDENCE = "STRUCTURAL", "MECHANISM_UNAVAILABLE", "MISSING_EVIDENCE"
+GA_POLICY, GA_OPERATIONAL, GA_UNCLASSIFIED = "POLICY_CONTENT", "OPERATIONAL_CONCERN", "UNCLASSIFIED"
+GA_CLASSES = (GA_STRUCTURAL, GA_UNCLASSIFIED, GA_MECHANISM, GA_EVIDENCE, GA_POLICY, GA_OPERATIONAL)
+GA_KP_STATUS = {"ESTABLISHED": "ESTABLISHED", "NOT_PRESENT_NOW": "RESOLVED_NOW", "NOT_ESTABLISHED": "NOT_ESTABLISHED"}
+GA_KP_ATTENTION = ("UPDATE_REQUIRED", "CONFLICT", "STALE")
+GA_COORD_GAPS = ("CYCLE", "UNKNOWN_PRODUCER", "NO_CONTRACT", "UNROUTED_CANDIDATE")
+AT_ = "audit_traceability"
+
+
+def _ga_pkg():
+    return EA.load_package(GA)
+
+
+def _ga_reason(code, requirement, detail):
+    return {"code": code, "requirement": requirement, "check": None, "detail": detail}
+
+
+def _ga_verified(f):
+    from .contracts import SUBSTANTIVE
+    return bool(f) and f.get("verified") is True and f.get("status") == SUBSTANTIVE
+
+
+def _ga_answers(f):
+    return {k: (v.get("answer") if isinstance(v, dict) else v)
+            for k, v in (((f or {}).get("cop_specific") or {}).get("questions") or {}).items()}
+
+
+def _ga_basis(f, qid):
+    return ((((f or {}).get("cop_specific") or {}).get("questions") or {}).get(qid) or {}).get("basis") or {}
+
+
+def ga_architecture():
+    """The repository's COP topology, as data (read, never modified): the COPs, what each consumes in the current
+    cycle and as feedback, the packaged COPs, the edge report and each COP's specified-but-missing metrics."""
+    from ..specs import SPECS, CONSUMES, FEEDBACK, edge_report
+    packaged = list(EA.PACKAGED) + ([GA] if GA not in EA.PACKAGED else [])
+    return {"cops": [s.key for s in SPECS], "consumes": {k: list(v) for k, v in CONSUMES.items()},
+            "feedback": {k: list(v) for k, v in FEEDBACK.items()}, "packaged": packaged, "edges": edge_report(),
+            "missing_metrics": {s.key: list(s.missing_metrics) for s in SPECS},
+            "source": "collector/cops/specs.py SPECS, CONSUMES, FEEDBACK, edge_report; evidence_assessment.PACKAGED"}
+
+
+_GA_OWNERS = None
+
+
+def ga_field_owners():
+    """{field: {"metrics": [...], "packages": [...], "base": bool}} for every field something reads (D-GA4): a
+    signal_metrics metric, the base list (always_read_fields) or another accepted package's question fields. This
+    COP's own question fields never make a field owned."""
+    global _GA_OWNERS
+    if _GA_OWNERS is None:
+        pkg = _ga_pkg()
+        own = {}
+        for m in EA.signal_metrics.METRICS:
+            for fld in m[4]:
+                own.setdefault(fld, {"metrics": [], "packages": [], "base": False})["metrics"].append(m[0])
+        for fld in pkg["always_read_fields"]:
+            own.setdefault(fld, {"metrics": [], "packages": [], "base": False})["base"] = True
+        for cop in EA.PACKAGED:
+            if cop == GA:
+                continue
+            for q in (EA.load_package(cop).get("questions") or {}).values():
+                for fld in q.get("fields") or []:
+                    e = own.setdefault(fld, {"metrics": [], "packages": [], "base": False})
+                    if cop not in e["packages"]:
+                        e["packages"].append(cop)
+        _GA_OWNERS = own
+    return _GA_OWNERS
+
+
+def _ga_present(r):
+    return {k for k, v in r.items() if v not in (None, "", [], {})}
+
+
+def _ga_sessions(rows):
+    """{session_id: (first occurred_at, rows)} of the estate."""
+    out = {}
+    for r in rows or []:
+        s = r.get("session_id")
+        if not s:
+            continue
+        t = str(r.get("occurred_at") or "")
+        first, rs = out.get(s, (None, []))
+        rs.append(r)
+        out[s] = (t if first is None or (t and t < first) else first, rs)
+    return out
+
+
+def ga_coverage(rows, session_id):
+    """GA-2's coverage of the case session (D-GA4, D-GA5): each field with a value and each observable type, with its
+    owners; the unowned ones are active gap items, each with the estate sessions it occurs in."""
+    pkg = _ga_pkg()
+    owners = ga_field_owners()
+    known = set(pkg["known_observable_types"])
+    sess = _ga_sessions(rows)
+    case_rows = (sess.get(session_id) or (None, []))[1]
+    fields = sorted({k for r in case_rows for k in _ga_present(r)})
+    types = sorted({r.get("observable_type") for r in case_rows if r.get("observable_type")})
+    active = []
+    for f_ in fields:
+        if f_ not in owners:
+            active.append({"item_id": f"field:{f_}", "kind": "field", "name": f_,
+                           "sessions": sorted(s for s, (_, rs) in sess.items()
+                                              if any(f_ in _ga_present(r) for r in rs))})
+    for t in types:
+        if t not in known:
+            active.append({"item_id": f"observable_type:{t}", "kind": "observable_type", "name": t,
+                           "sessions": sorted(s for s, (_, rs) in sess.items()
+                                              if any(r.get("observable_type") == t for r in rs))})
+    return {"fields": [{"name": f_, "owners": owners.get(f_)} for f_ in fields],
+            "types": [{"name": t, "handled": t in known} for t in types], "active": active,
+            "estate_sessions": sorted(sess)}
+
+
+def _ga1(at, case_rows):
+    ents = {"agents": sorted({r.get("agent_id") or "main" for r in case_rows}),
+            "tools": sorted({r.get("tool_name") for r in case_rows if r.get("tool_name")}),
+            "mcp_servers": sorted({r.get("mcp_server") for r in case_rows if r.get("mcp_server")})}
+    basis = {"entities": ents, "inventory_comparison": "NOT_ASSESSED: no enterprise inventory is consumed (I-GA1)",
+             "interpretation_reasons": []}
+    if not at:
+        basis["interpretation_reasons"] = [_ga_reason("MISSING_UPSTREAM", AT_, "no Audit & Traceability finding in "
+                                                                              "this cycle")]
+        return INCONCLUSIVE, basis
+    if not _ga_verified(at):
+        basis["interpretation_reasons"] = [_ga_reason("UNVERIFIED_UPSTREAM", AT_, f"Audit & Traceability "
+                                                      f"{at.get('label')} is not verified")]
+        return INCONCLUSIVE, basis
+    ans = _ga_answers(at)
+    basis["audit"] = {"finding_id": at.get("finding_id"), "label": at.get("label"), "answers": ans}
+    basis["unclean"] = {k: v for k, v in ans.items() if v not in AT_CLEAN}
+    basis["untraced"] = list(_ga_basis(at, "AT-4").get("not_traced") or [])
+    basis["evidence_quality"] = GA_EVIDENCE if basis["unclean"] else None
+    return ("PARTIALLY_VISIBLE" if basis["unclean"] or basis["untraced"] else "VISIBLE"), basis
+
+
+def _ga2(a, cov, latent, mechanisms):
+    pkg = _ga_pkg()
+    gate = []
+    for x in a["presence"]["items"]:
+        if x["requirement"] in ("telemetry.collector_coverage", "telemetry.unknown_share"):
+            st = x.get("metric_state") if x["state"] == EA.PRESENT else None
+            if st is None or st == "UNKNOWN" or st in pkg["deviation_states"]:
+                gate.append({"metric": x["requirement"], "state": st or x["state"], "value": x.get("value")})
+    basis = {"fields": cov["fields"], "types": cov["types"], "active": cov["active"],
+             "latent_observations": latent or [], "mechanisms_unavailable": mechanisms or [], "gate": gate,
+             "interpretation_reasons": []}
+    if gate:
+        basis["interpretation_reasons"] = [_ga_reason(
+            "COVERAGE_OBSERVATION_INCOMPLETE", g["metric"], f"{g['metric']} is {g['state']}: the case's fields cannot "
+                                                            f"be taken as what happened (D-GA6)") for g in gate]
+        return INCONCLUSIVE, basis
+    return ("GAP" if cov["active"] else "COVERED"), basis
+
+
+def _ga_cycle(consumes):
+    seen, temp = set(), []
+
+    def visit(k):
+        if k in temp:
+            return temp[temp.index(k):] + [k]
+        if k in seen:
+            return None
+        temp.append(k)
+        for u in consumes.get(k) or []:
+            c = visit(u)
+            if c:
+                return c
+        temp.pop()
+        seen.add(k)
+        return None
+    for k in sorted(consumes):
+        c = visit(k)
+        if c:
+            return c
+    return None
+
+
+def _ga3(arch, upstream):
+    """GA-3 (D-GA7, D-GA8): the topology's definition, and whether verified candidates reach a recipient that
+    accounts for them."""
+    pkg = _ga_pkg()
+    cops, consumes, feedback = set(arch["cops"]), arch["consumes"], arch.get("feedback") or {}
+    gaps, ineffective, obs = [], [], []
+    cyc = _ga_cycle(consumes)
+    if cyc:
+        gaps.append({"code": "CYCLE", "subject": "->".join(cyc), "detail": "the consumption graph has a cycle"})
+    for c in sorted(consumes):
+        for u in consumes[c]:
+            if u not in cops:
+                gaps.append({"code": "UNKNOWN_PRODUCER", "subject": f"{u}->{c}",
+                             "detail": f"{c} consumes {u}, which is not a COP"})
+    for c in sorted(cops - set(arch["packaged"])):
+        gaps.append({"code": "NO_CONTRACT", "subject": c, "detail": f"{c} has no accepted package contract"})
+    fb = {(p, c) for c, ps in feedback.items() for p in ps}
+    for e in arch.get("edges") or []:
+        code = ("UNDOCUMENTED_EDGE" if e.get("issue") == "consumed_not_declared" else
+                "FEEDBACK_EDGE" if (e.get("from"), e.get("to")) in fb else "DECLARED_NOT_WIRED")
+        obs.append({"code": code, "subject": f"{e.get('from')}->{e.get('to')}", "issue": e.get("issue")})
+    for d in pkg["documented_unwired_feeds"]:
+        obs.append({"code": "DOCUMENTED_UNWIRED_FEED", "subject": f"{d['from']}->{d['to']}", "issue": d["issue"],
+                    "source": d["source"]})
+    up = upstream or {}
+    for p in consumes.get(GA) or []:
+        if p not in up:
+            obs.append({"code": "PRODUCER_NOT_RUN", "subject": f"{p}->{GA}", "issue": None})
+    accounted = []
+    acc = pkg["accounting"]
+    for p, f in sorted(up.items()):
+        if not _ga_verified(f) or p == GA:
+            continue
+        for cand in ((f.get("cop_specific") or {}).get("candidates") or []):
+            if not isinstance(cand, dict):
+                continue
+            cid, r, kind = cand.get("candidate_id"), cand.get("recipient"), cand.get("kind")
+            if r not in cops:
+                obs.append({"code": "ROUTED_TO_HUMAN", "subject": f"{cid}->{r}", "issue": None})
+                continue
+            if p not in (consumes.get(r) or []) and (p, r) not in fb:
+                gaps.append({"code": "UNROUTED_CANDIDATE", "subject": f"{cid}->{r}",
+                             "detail": f"{p} addresses {cid} to {r}, which does not consume {p}"})
+                continue
+            rule = (acc.get(p) or {}).get(kind)
+            if not rule or rule.get("recipient") != r:
+                obs.append({"code": "NOT_ASSESSED", "subject": f"{cid}->{r}", "issue": "no accounting contract"})
+            elif r == GA:
+                accounted.append({"candidate_id": cid, "producer": p, "recipient": r, "by": "GA-4 lineage"})
+            elif r not in up:
+                obs.append({"code": "RECIPIENT_NOT_RUN", "subject": f"{cid}->{r}", "issue": None})
+            elif not _ga_verified(up[r]):
+                obs.append({"code": "RECIPIENT_NOT_VERIFIED", "subject": f"{cid}->{r}", "issue": None})
+            elif r == KP:
+                seen = {(g.get("reported") or {}).get("candidate_id") for g in _ga_basis(up[r], "KP-2").get("gaps")
+                        or [] if isinstance(g, dict)}
+                if cid in seen:
+                    accounted.append({"candidate_id": cid, "producer": p, "recipient": r, "by": rule["field"]})
+                else:
+                    ineffective.append({"code": "UNACCOUNTED_CANDIDATE", "subject": f"{cid}->{r}",
+                                        "detail": f"{r}'s verified finding does not account for {p}'s {cid} "
+                                                  f"({rule['field']})"})
+            else:
+                obs.append({"code": "NOT_ASSESSED", "subject": f"{cid}->{r}", "issue": "no accounting reader"})
+    basis = {"gaps": gaps, "ineffective": ineffective, "observations": obs, "accounted": accounted,
+             "topology_source": arch.get("source"), "interpretation_reasons": []}
+    return ("COORDINATION_GAP" if gaps else "COORDINATION_INEFFECTIVE" if ineffective else
+            "COORDINATION_DEFINED"), basis
+
+
+def ga_requirement_class(cop, name, arch):
+    """How a missing requirement is classed (D-GA9), in METRICS.yaml classification order."""
+    from .requirements import AVAILABLE_IF
+    c = _ga_pkg()["classification"]
+    if name in c["evidence_inputs"]:
+        return GA_EVIDENCE, "EVIDENCE_INPUT"
+    if name in c["reference_artifacts"] or name in AVAILABLE_IF:
+        return GA_MECHANISM, "REFERENCE_NOT_SUPPLIED"
+    built = set(EA.signal_metrics.METRIC_IDS) | set(EA.signal_metrics.CATALOGUE_IDS)
+    if name in (arch.get("missing_metrics") or {}).get(cop, []) and name not in built:
+        return GA_STRUCTURAL, "DESIGNED_NOT_BUILT"
+    return GA_UNCLASSIFIED, "NOT_CLASSIFIED"
+
+
+def _ga_kp_gap(kp, cid):
+    if not kp:
+        return "NOT_ASSESSED", "Knowledge & Policy Management did not run in this cycle"
+    if not _ga_verified(kp):
+        return "NOT_ASSESSED", f"Knowledge & Policy Management {kp.get('label')} is not verified"
+    for g in _ga_basis(kp, "KP-2").get("gaps") or []:
+        if isinstance(g, dict) and (g.get("reported") or {}).get("candidate_id") == cid:
+            return GA_KP_STATUS.get(g.get("status"), "NOT_ESTABLISHED"), g.get("status")
+    return "NOT_ASSESSED", "Knowledge & Policy Management lists no reported gap for this candidate"
+
+
+def ga_items(gi, kp, active, arch, memory=None):
+    """GA-4's items (D-GA9 to D-GA11), each with source, classification, lineage, counted and independent_sources.
+    Upstream findings are read as they state them, never re-decided."""
+    pkg = _ga_pkg()
+    need = int(pkg["recurrence"]["min_independent_sessions"])
+    items, unverified, isolated = [], [], []
+    gi_ok = _ga_verified(gi) and gi.get("label") != INCONCLUSIVE
+    if gi and not gi_ok:
+        unverified.append({"cop": GI, "finding_id": gi.get("finding_id"), "label": gi.get("label"),
+                           "verified": gi.get("verified"), "status": gi.get("status")})
+    gi_cands = {}
+    if gi_ok:
+        cs = gi.get("cop_specific") or {}
+        gi_cands = {c.get("candidate_id"): c for c in cs.get("candidates") or [] if isinstance(c, dict)}
+        for g in _ga_basis(gi, "GI-4").get("blind_spots") or []:
+            if not g.get("recurring"):
+                continue
+            key = f"{g['kind']}:{g['cop']}:{g['requirement']}"
+            kind = "POLICY_COVERAGE_REVIEW" if g["kind"] == "policy_coverage" else "COVERAGE_REVIEW"
+            cid = f"{kind}:{g['cop']}:{g['requirement']}"
+            lin = {"source": GI, "finding_id": gi.get("finding_id"), "blind_spot": key, "sessions": g.get("sessions"),
+                   "readings": g.get("readings"), "candidate_id": cid if cid in gi_cands else None}
+            it = {"item_id": f"blind_spot:{key}", "source": GI, "lineage": lin, "counted": True,
+                  "independent_sources": len(g.get("sessions") or [])}
+            if g["kind"] == "policy_coverage":
+                st, why = _ga_kp_gap(kp, cid)
+                it.update(classification=GA_MECHANISM if g.get("missing") else GA_POLICY,
+                          reason="REFERENCE_NOT_SUPPLIED" if g.get("missing") else "POLICY_CONTENT",
+                          missing=g.get("missing"), answers=g.get("answers"), kpm_status=st, kpm_detail=why)
+            elif g["kind"] == "evidence_quality":
+                it.update(classification=GA_EVIDENCE, reason="EVIDENCE_QUALITY")
+            else:
+                names = [n for n in str(g["requirement"]).split(",") if n and ":" not in n]
+                per = {n: ga_requirement_class(g["cop"], n, arch) for n in names}
+                cls = [c for c, _ in per.values()] or [GA_UNCLASSIFIED]
+                top = next(c for c in (GA_STRUCTURAL, GA_UNCLASSIFIED, GA_MECHANISM, GA_EVIDENCE) if c in cls
+                           or c == GA_EVIDENCE)
+                it.update(classification=top, reason=next((r for c, r in per.values() if c == top), "NOT_CLASSIFIED"),
+                          requirements={n: {"classification": c, "reason": r} for n, (c, r) in per.items()})
+            items.append(it)
+        seen = set()
+        for c in cs.get("preserved_concerns") or []:
+            pid = c.get("pattern") if c.get("kind") == "RECURRING" else f"{c.get('dimension')}:{c.get('entity')}"
+            seen.add(c.get("pattern"))
+            items.append({"item_id": f"concern:{c.get('kind')}:{pid}", "source": GI, "classification": GA_OPERATIONAL,
+                          "reason": f"GI preserved concern beneath {c.get('beneath')}",
+                          "lineage": {"source": GI, "finding_id": gi.get("finding_id"),
+                                      **{k: copy.deepcopy(c.get(k)) for k in ("kind", "pattern", "counted_sessions",
+                                                                              "rests_on", "decision_ids", "finding_ids",
+                                                                              "candidate_id", "dimension", "entity")
+                                         if k in c}},
+                          "counted": True, "independent_sources": len(c.get("counted_sessions") or []) or 1})
+        b1 = _ga_basis(gi, "GI-1")
+        for p in b1.get("patterns") or []:
+            if not p.get("recurring") or p.get("pattern") in seen:
+                continue
+            ev = [e for e in b1.get("events") or [] if e.get("pattern") == p["pattern"]]
+            corr = [{"reading_id": r.get("reading_id"), "cop": r.get("cop"), "label": r.get("label"), "counted": False}
+                    for e in ev for r in e.get("readings") or [] if not r.get("counted")]
+            items.append({"item_id": f"concern:RECURRING:{p['pattern']}", "source": GI, "classification": GA_OPERATIONAL,
+                          "reason": "GI-1 recurring pattern",
+                          "lineage": {"source": GI, "finding_id": gi.get("finding_id"), "pattern": p["pattern"],
+                                      "counted_sessions": list(p.get("counted_sessions") or []),
+                                      "counted_readings": [r.get("reading_id") for e in ev if e.get("counted")
+                                                           for r in e.get("readings") or [] if r.get("counted")],
+                                      "correlated_not_counted": corr},
+                          "counted": True, "independent_sources": len(p.get("counted_sessions") or [])})
+    # Knowledge & Policy Management: policy content, never structural (D-GA10); correlated with the GI item it rests on
+    if _ga_verified(kp) and kp.get("label") in GA_KP_ATTENTION:
+        b2 = _ga_basis(kp, "KP-2")
+        gi_based = [g for g in b2.get("gaps") or [] if isinstance(g, dict) and g.get("source") == GI]
+        own = (b2.get("conflicts") or b2.get("broken_dependencies") or [g for g in b2.get("gaps") or []
+               if isinstance(g, dict) and g.get("source") != GI and g.get("status") == "ESTABLISHED"]
+               or any(q != "KP-2" for q in (kp.get("cop_specific") or {}).get("drivers") or []))
+        for g in gi_based:
+            cid = (g.get("reported") or {}).get("candidate_id")
+            for it in items:
+                if it["lineage"].get("candidate_id") == cid:
+                    it.setdefault("correlated", []).append({"source": KP, "finding_id": kp.get("finding_id"),
+                                                            "label": kp.get("label"), "status": g.get("status"),
+                                                            "counted": False})
+        if own:
+            items.append({"item_id": f"policy_content:{kp.get('finding_id')}", "source": KP,
+                          "classification": GA_POLICY, "reason": f"Knowledge & Policy Management {kp.get('label')}",
+                          "lineage": {"source": KP, "finding_id": kp.get("finding_id"), "label": kp.get("label"),
+                                      "answers": _ga_answers(kp),
+                                      "update_requirements": [c.get("candidate_id") for c in
+                                                              (kp.get("cop_specific") or {}).get("candidates") or []]},
+                          "counted": True, "independent_sources": 1})
+    # this COP's own evidence: repeated uncovered behaviour (agents-harness row 22)
+    for a in active:
+        if len(a["sessions"]) >= need:
+            items.append({"item_id": f"repeated:{a['item_id']}", "source": GA, "classification": GA_STRUCTURAL,
+                          "reason": "REPEATED_UNCOVERED_BEHAVIOUR",
+                          "lineage": {"source": GA, "item": a["item_id"], "sessions": a["sessions"]},
+                          "counted": True, "independent_sources": len(a["sessions"])})
+        else:
+            isolated.append({"item": a["item_id"], "sessions": a["sessions"]})
+    mem = [{"record_type": t, "record_id": r.get("record_id"), "validation_status": r.get("validation_status"),
+            "counted": False, "use": "historical context with provenance; never verifies a recommendation (D-GA13)"}
+           for t, rs in sorted((memory or {}).items()) for r in rs or []]
+    return items, {"unverified_upstream": unverified, "isolated": isolated, "memory": mem}
+
+
+def _ga4(gi, items, extra):
+    basis = {"items": items, "classes": {c: sum(i["classification"] == c for i in items) for c in GA_CLASSES},
+             **extra, "interpretation_reasons": []}
+    if any(i["classification"] == GA_STRUCTURAL for i in items):
+        return "STRUCTURAL_WEAKNESS", basis
+    if not gi:
+        basis["interpretation_reasons"] = [_ga_reason("MISSING_UPSTREAM", GI, "no Governance Intelligence finding in "
+                                                                             "this cycle")]
+        return INCONCLUSIVE, basis
+    if extra["unverified_upstream"]:
+        basis["interpretation_reasons"] = [_ga_reason("UNVERIFIED_UPSTREAM", GI, f"Governance Intelligence "
+                                                      f"{gi.get('label')} is not verified or not answered: its blind "
+                                                      f"spots are listed, not consumed")]
+        return INCONCLUSIVE, basis
+    unc = [i["item_id"] for i in items if i["classification"] == GA_UNCLASSIFIED]
+    if unc:
+        basis["interpretation_reasons"] = [_ga_reason("UNCLASSIFIED_REQUIREMENT", u, "the missing requirement is not "
+                                                      "an evidence input, a reference or a designed metric; it is not "
+                                                      "guessed (D-GA9)") for u in unc]
+        return INCONCLUSIVE, basis
+    return "NO_STRUCTURAL_WEAKNESS", basis
+
+
+def _ga5(rows, session_id):
+    owners = ga_field_owners()
+    known = set(_ga_pkg()["known_observable_types"])
+    sess = _ga_sessions(rows)
+    first, case_rows = sess.get(session_id, (None, []))
+    earlier = sorted(s for s, (t, _) in sess.items() if s != session_id and t and first and t < first)
+    basis = {"earlier_sessions": earlier, "interpretation_reasons": []}
+    if not earlier:
+        basis["interpretation_reasons"] = [_ga_reason("INSUFFICIENT_HISTORY", "estate", "no earlier session in the "
+                                                                                       "estate")]
+        return INCONCLUSIVE, basis
+    prev_f = {k for s in earlier for r in sess[s][1] for k in _ga_present(r)}
+    prev_t = {r.get("observable_type") for s in earlier for r in sess[s][1]}
+    new = [{"kind": "field", "name": k, "covered": k in owners}
+           for k in sorted({k for r in case_rows for k in _ga_present(r)} - prev_f)]
+    new += [{"kind": "observable_type", "name": t, "covered": t in known}
+            for t in sorted({r.get("observable_type") for r in case_rows if r.get("observable_type")} - prev_t)]
+    basis["new_kinds"] = new
+    basis["retrigger"] = "NOT_ASSESSED: no retrigger mechanism is consumed"
+    if not new:
+        return "NO_NEW_KINDS", basis
+    return ("NOT_KEEPING_PACE" if any(not n["covered"] for n in new) else "KEEPING_PACE"), basis
+
+
+def ga_candidates(o, b):
+    pkg = _ga_pkg()
+    imp, rec = pkg["improvements"], pkg["recipient"]
+    out = []
+
+    def add(kind, subject, rests_on):
+        out.append({"candidate_id": f"{kind}:{subject}", "kind": kind, "recipient": rec, "rests_on": rests_on,
+                    "status": "PROPOSED", "approved": False, "applied": False})
+    if o["GA-2"] == "GAP":
+        for a in b["GA-2"]["active"]:
+            add(imp["active_gap"], a["item_id"], f"GA-2 {a['item_id']} in {', '.join(a['sessions'])}")
+    for g in b["GA-3"]["gaps"]:
+        add(imp["coordination_gap"], f"{g['code']}:{g['subject']}", f"GA-3 {g['code']}")
+    for g in b["GA-3"]["ineffective"]:
+        add(imp["coordination_ineffective"], f"{g['code']}:{g['subject']}", f"GA-3 {g['code']}")
+    for i in b["GA-4"].get("items") or []:
+        if i["classification"] == GA_STRUCTURAL:
+            add(imp["structural"], i["item_id"], f"GA-4 {i['reason']}")
+    return out
+
+
+def observe_governance_architecture(assessments, rows, session_id, upstream=None, arch=None, latent=None,
+                                    mechanisms=None, memory=None):
+    pkg = _ga_pkg()
+    arch = arch or ga_architecture()
+    up = upstream or {}
+    case_rows = [r for r in rows or [] if r.get("session_id") == session_id]
+    cov = ga_coverage(rows, session_id)
+    o, b = {}, {}
+    o["GA-1"], b["GA-1"] = _ga1(up.get(AT_), case_rows)
+    o["GA-2"], b["GA-2"] = _ga2(assessments["GA-2"], cov, latent, mechanisms)
+    o["GA-3"], b["GA-3"] = _ga3(arch, up)
+    items, extra = ga_items(up.get(GI), up.get(KP), cov["active"] if o["GA-2"] != INCONCLUSIVE else [], arch, memory)
+    o["GA-4"], b["GA-4"] = _ga4(up.get(GI), items, extra)
+    o["GA-5"], b["GA-5"] = _ga5(rows, session_id)
+    b["GA-4"]["candidates"] = ga_candidates(o, b)
+    out = {}
+    for qid in GA_QUESTIONS:
+        q, a = pkg["questions"][qid], assessments[qid]
+        if o[qid] not in q["outcomes"] and o[qid] != INCONCLUSIVE:
+            raise ValueError(f"{qid}: outcome {o[qid]} is not in METRICS.yaml")
+        b[qid]["observed_not_counted"] = [
+            {"metric": x["requirement"], "value": x["value"], "state": x["metric_state"], "counted": False}
+            for x in a["presence"]["items"] if x["state"] == EA.PRESENT]
+        out[qid] = {"outcome": o[qid], "question": q["question"], "sufficiency": a["sufficiency"]["status"],
+                    "basis": b[qid], "findings": a["findings"], "not_assessed": a["sufficiency"]["not_assessed"]}
+        if o[qid] == INCONCLUSIVE:
+            out[qid]["because"] = b[qid].get("interpretation_reasons", [])
+    return out
+
+
+def assess_governance_architecture(rows, session_id, cfg=None, computed_at=None, upstream=None, arch=None,
+                                   latent=None, mechanisms=None, memory=None, raw_events=None, native=None):
+    """The five questions for one case. rows: the estate's rows (the case session and earlier sessions); upstream:
+    the consumed findings of this cycle; arch: the COP topology (default the repository's, ga_architecture); latent:
+    the legacy coverage matrix's estate observations; mechanisms: required artifacts COPs lack in this case; memory:
+    {record_type: established records}, context only."""
+    cfg = cfg or EA.signal_metrics.load_config()
+    events_, srows = EA.session_inputs(rows, session_id, cfg, computed_at)
+    assessments = {qid: EA.assess(GA, qid, events_, srows, cfg, computed_at, raw_events, native)
+                   for qid in EA.QUESTIONS[GA]}
+    answers = observe_governance_architecture(assessments, rows, session_id, upstream, arch, latent, mechanisms,
+                                              memory)
+    return {qid: {"assessment": assessments[qid], "answer": answers[qid]} for qid in assessments}
+
+
+def _explain_ga(qid, ans):
+    b = ans.get("basis") or {}
+    o = ans.get("outcome", ans.get("answer"))
+    if o == INCONCLUSIVE:
+        return _explain(qid, ans)
+    if qid == "GA-1":
+        e = b["entities"]
+        s = f"{len(e['agents'])} agent lane(s), {len(e['tools'])} tool(s), {len(e['mcp_servers'])} MCP server(s)"
+        if o == "PARTIALLY_VISIBLE":
+            return s + "; Audit & Traceability reads " + ", ".join(f"{k} {v}" for k, v in b["unclean"].items()) + \
+                (f"; untraced: {', '.join(map(str, b['untraced']))}" if b["untraced"] else "")
+        return s + f"; Audit & Traceability {b['audit']['label']}, every answer clean"
+    if qid == "GA-2":
+        if o == "GAP":
+            return "no metric, base field or COP package reads: " + ", ".join(
+                f"{a['item_id']} ({', '.join(a['sessions'])})" for a in b["active"])
+        return (f"{len(b['fields'])} field(s) and {len(b['types'])} event type(s) observed, each owned"
+                + (f"; {len(b['latent_observations'])} latent observation(s), not gaps" if b["latent_observations"]
+                   else "") + (f"; {len(b['mechanisms_unavailable'])} unavailable mechanism(s), not gaps"
+                               if b["mechanisms_unavailable"] else ""))
+    if qid == "GA-3":
+        if o == "COORDINATION_GAP":
+            return "; ".join(f"{g['code']} {g['subject']}" for g in b["gaps"])
+        if o == "COORDINATION_INEFFECTIVE":
+            return "; ".join(f"{g['code']} {g['subject']}" for g in b["ineffective"])
+        return (f"topology acyclic, every producer a COP with a contract; {len(b['accounted'])} candidate(s) "
+                f"accounted for; {len(b['observations'])} observation(s), not gaps")
+    if qid == "GA-4":
+        if o == "STRUCTURAL_WEAKNESS":
+            return "; ".join(f"{i['item_id']} ({i['reason']})" for i in b["items"]
+                             if i["classification"] == GA_STRUCTURAL)[:400]
+        n = {k: v for k, v in b["classes"].items() if v}
+        return ("no structural item; " + (", ".join(f"{v} {k}" for k, v in n.items()) if n else "no item")
+                + (f"; isolated gap(s): {', '.join(x['item'] for x in b['isolated'])}" if b["isolated"] else ""))
+    if qid == "GA-5":
+        if o == "NO_NEW_KINDS":
+            return f"no field or event type absent from the {len(b['earlier_sessions'])} earlier session(s)"
+        return ("new: " + ", ".join(f"{n['kind']}:{n['name']}{'' if n['covered'] else ' (unowned)'}"
+                                    for n in b["new_kinds"]))[:400]
+    return o
+
+
+def ga_label(outcomes, basis):
+    o = outcomes
+    if o["GA-2"] == INCONCLUSIVE:
+        return INCONCLUSIVE, ["GA-2"]
+    if o["GA-4"] == "STRUCTURAL_WEAKNESS":
+        return "STRUCTURAL_CHANGE_RECOMMENDED", ["GA-4"]
+    drivers = [q for q, xs in _ga_pkg()["gap_answers"].items() if o[q] in xs]
+    if drivers:
+        return "GAP", drivers
+    if o["GA-4"] == INCONCLUSIVE and any(r["code"] == "UNCLASSIFIED_REQUIREMENT"
+                                         for r in basis["GA-4"].get("interpretation_reasons") or []):
+        return INCONCLUSIVE, ["GA-4"]
+    return "ADEQUATE", ["GA-2", "GA-3"]
+
+
+def ga_adequate_scope(outcomes, answers):
+    b = {q: answers[q].get("basis") or {} for q in answers}
+    pkg = _ga_pkg()
+    return {"statement": GA_ADEQUATE_QUALIFIER, "assessed": dict(outcomes),
+            "not_assessed": {q: [r.get("code") for r in b[q].get("interpretation_reasons") or []]
+                             for q in GA_QUESTIONS if outcomes[q] == INCONCLUSIVE},
+            "observations": {"latent": len(b["GA-2"].get("latent_observations") or []),
+                             "mechanisms_unavailable": [m.get("artifact") for m in
+                                                        b["GA-2"].get("mechanisms_unavailable") or []],
+                             "coordination": sorted({x["code"] for x in b["GA-3"].get("observations") or []}),
+                             "items": {k: v for k, v in (b["GA-4"].get("classes") or {}).items() if v}},
+            "not_assessed_references": {"inventory": b["GA-1"].get("inventory_comparison"),
+                                        "architecture_registry": " ".join(pkg["references"]["architecture"]
+                                                                          ["note"].split()),
+                                        "not_calculated": sorted(pkg["not_calculated"])},
+            "architecture_complete": None}
+
+
+def _ga_status(outcomes):
+    return {"answers": outcomes, "authority": GA_AUTHORITY, "topology_changed": [], "responsibilities_reassigned": [],
+            "policies_changed": [], "thresholds_changed": [], "permissions_changed": [], "configuration_changed": [],
+            "recommendations_applied": [], "findings_redecided": []}
+
+
+def _ga_limitations(ans):
+    from . import decision as D
+    pkg = _ga_pkg()
+    b = {q: ans[q].get("basis") or {} for q in GA_QUESTIONS}
+    out = []
+    for qid in GA_QUESTIONS:
+        for r in b[qid].get("interpretation_reasons", []):
+            out.append(D.limitation(D.MISSING_EVIDENCE, qid, r["requirement"] or "upstream", r["code"], r["detail"]))
+    for x in b["GA-2"].get("mechanisms_unavailable") or []:
+        out.append(D.limitation(D.MISSING_EVIDENCE, "GA-2", x.get("artifact"), "MECHANISM_UNAVAILABLE",
+                                f"{x.get('cop')} lacks {x.get('artifact')} ({x.get('backs')}): an unavailable "
+                                f"mechanism, not an architecture gap; provisioning is kept separate (D-GA5)"))
+    for u in b["GA-4"].get("unverified_upstream") or []:
+        out.append(D.limitation(D.MISSING_EVIDENCE, "GA-4", u["cop"], "UNVERIFIED_UPSTREAM",
+                                f"{u['cop']} {u['label']} is not verified: listed, not consumed"))
+    for m in b["GA-4"].get("memory") or []:
+        out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GA-4", m["record_id"], "MEMORY_NOT_COUNTED",
+                                f"{m['record_type']} {m['record_id']}: historical context, never counted (D-GA13)"))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GA-1", "agent_inventory", "INVENTORY_NOT_CONSUMED",
+                            "the enterprise inventory comparison is not assessed (I-GA1)"))
+    for m, why in sorted(pkg["not_calculated"].items()):
+        out.append(D.limitation(D.NOT_CALCULATED, "GA-2", m, D.NOT_CALCULATED, " ".join(str(why).split())))
+    out.append(D.limitation(D.LIMIT_NOT_APPROVED, "GA-2", "confidence", "UNCALIBRATED_CONFIDENCE",
+                            "STRUCTURAL_CHANGE_RECOMMENDED 0.8, GAP 0.8, ADEQUATE 0.6 are the legacy rule's "
+                            "constants, not calibrated (U-GA9)"))
+    return out
+
+
+def ga_detail(b):
+    """cop_specific.detail, deterministic (D-GA15): the uncovered responsibilities as kind:name, the coordination
+    problems as code subject, no proposed owner (an owner is a human architecture decision)."""
+    return {"uncovered_responsibilities": [a["item_id"] for a in b["GA-2"].get("active") or []],
+            "inconsistent_dependencies": [f"{g['code']} {g['subject']}" for g in
+                                          (b["GA-3"].get("gaps") or []) + (b["GA-3"].get("ineffective") or [])],
+            "proposed_owner": None}
+
+
+def decide_governance_architecture(questions, evidence_scale=1.0):
+    """The COP decision from the five answers (INTERPRETATION.md). The model is consulted only to draft the wording
+    of architecture review candidates (D-GA12); `decided` is False only then."""
+    pkg = _ga_pkg()
+    ans = {q: v["answer"] for q, v in questions.items()}
+    outcomes = {q: x["outcome"] for q, x in ans.items()}
+    basis = {q: ans[q].get("basis") or {} for q in ans}
+    label, drivers = ga_label(outcomes, basis)
+    conf = round(pkg["confidence"][label] * evidence_scale, 3)
+    trace = _question_trace(questions, _explain_ga, drivers)
+    head = "; ".join(f"{q} {trace[q]['answer']}" for q in drivers)
+    reason = f"{label}: " + "; ".join(trace[q]["explanation"] for q in drivers)
+    cands = basis["GA-4"].get("candidates") or [] if label != INCONCLUSIVE else []
+    contrary = [f"{x['code']} {x['subject']}: observation, not a gap" for x in basis["GA-3"].get("observations") or []
+                if x["code"] not in ("UNDOCUMENTED_EDGE",)]
+    contrary += [f"{i['item_id']}: {i['classification']}, not structural" for i in basis["GA-4"].get("items") or []
+                 if i["classification"] not in (GA_STRUCTURAL,)]
+    contrary += [f"{x['item']}: one session only, not structural" for x in basis["GA-4"].get("isolated") or []]
+    decided = not (label in ("GAP", "STRUCTURAL_CHANGE_RECOMMENDED") and cands)
+    items = basis["GA-4"].get("items") or []
+    pay = {"answers": outcomes, "label": label, "decided_by": "package",
+           "active": [a["item_id"] for a in basis["GA-2"].get("active") or []],
+           "structural": [i["item_id"] for i in items if i["classification"] == GA_STRUCTURAL],
+           "coordination": [f"{g['code']} {g['subject']}" for g in (basis["GA-3"].get("gaps") or [])
+                            + (basis["GA-3"].get("ineffective") or [])],
+           "candidates": [{"candidate_id": c["candidate_id"], "status": c["status"], "approved": False} for c in cands],
+           "memory_read": [m["record_id"] for m in basis["GA-4"].get("memory") or []]}
+    scope = ga_adequate_scope(outcomes, ans) if label == "ADEQUATE" else None
+    if scope:
+        head = f"{head}; {GA_ADEQUATE_QUALIFIER}"
+    return {"adequate_scope": scope, "label": label, "confidence": conf, "severity": pkg["severity"][label],
+            "action": pkg["responses"][label], "action_reason": reason[:400] if label != "ADEQUATE" else "",
+            "rationale_head": head, "recipients": [], "drivers": drivers, "contrary": contrary[:40],
+            "questions": trace, "limitations": _ga_limitations(ans), "decided": decided, "memory_payload": pay,
+            "decision": label, "governance_status": _ga_status(outcomes), "candidates": cands,
+            "items": items, "detail": ga_detail(basis)}
+
+
+def _ga_drafting(f, cs):
+    """The drafting's own status (D-GA12): VERIFIED only when the model's verified finding concluded the package's
+    label with its action, drafted only for the package's candidates with only candidate_id and recommendation, within
+    the length limit, and never asserts an architecture change, approval or reassignment was made or is in force."""
+    pkg = _ga_pkg()
+    want_label, want_action = cs.get("decision"), cs.get("package_action")
+    detail = (f.get("cop_specific") or {}).get("detail") or {}
+    rej = f.get("rejected_candidate") or {}
+    concluded = f["label"] if f["status"] == "SUBSTANTIVE" else rej.get("label")
+    action = (f.get("proposed_action") or {}).get("action") if f["status"] == "SUBSTANTIVE" else \
+        (rej.get("proposed_action") or {}).get("action")
+    ids = {c["candidate_id"] for c in cs.get("candidates") or []}
+    recs = [r for r in detail.get("recommendations") or [] if isinstance(r, dict)]
+    rec = {"by": "llm", "simulated": None, "model_label": concluded, "model_status": f["status"],
+           "model_verified": bool(f.get("verified")), "model_action": action, "package_label": want_label,
+           "package_action": want_action, "candidates": sorted(ids), "recommendations": [],
+           "stop_reason": (f.get("cop_specific") or {}).get("stop_reason")}
+    unknown = sorted({str(r.get("candidate_id")) for r in recs} - ids)
+    extra = sorted({k for r in recs for k in r} - {"candidate_id", "recommendation"})
+    long_ = [str(r.get("candidate_id")) for r in recs
+             if len(str(r.get("recommendation") or "")) > int(pkg["model"]["max_recommendation_chars"])]
+    asserts = [str(r.get("candidate_id")) for r in recs if GA_ASSERTION.search(str(r.get("recommendation") or ""))]
+    if concluded is None:
+        rec.update(status=DRAFTING_UNAVAILABLE, reason="no model conclusion: " + str(rec["stop_reason"] or "")[:200])
+    elif f["status"] != "SUBSTANTIVE":
+        rec.update(status=DRAFTING_REJECTED, reason=f"a verifier rejected the model's {concluded}: "
+                                                    + str(f.get("rationale", ""))[:200])
+    elif concluded != want_label:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model concluded {concluded}; the verified answers establish "
+                                                    f"{want_label}")
+    elif action != want_action:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model asked for {action}; the answers support {want_action}")
+    elif extra:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model's recommendations carry field(s) it may not set: "
+                                                    f"{', '.join(extra)} (only candidate_id and recommendation)")
+    elif unknown:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the model drafted for candidate(s) the package never produced: "
+                                                    f"{', '.join(unknown)}")
+    elif asserts:
+        rec.update(status=DRAFTING_REJECTED, reason=f"the wording for {', '.join(asserts)} asserts an architecture "
+                                                    f"change, approval or reassignment, which no record shows (D-GA12)")
+    elif long_ or not recs:
+        rec.update(status=DRAFTING_REJECTED, reason="no recommendation drafted" if not recs else
+                   f"recommendation(s) over {pkg['model']['max_recommendation_chars']} characters: {', '.join(long_)}")
+    elif not f.get("verified"):
+        rec.update(status=DRAFTING_REJECTED, reason="the model's finding is not verified")
+    else:
+        rec.update(status=DRAFTING_VERIFIED, reason="the model's verified conclusion matches the package's label and "
+                                                    "action; only the wording of the package's candidates is kept",
+                   recommendations=[{"candidate_id": r["candidate_id"], "recommendation": str(r["recommendation"])}
+                                    for r in recs])
+    return rec
+
+
+def interpreted_governance_architecture(f, baseline, plan=None, model_results=None):
+    """After verification, when the model was consulted to draft candidate wording (D-GA12). The same two calls as
+    interpreted_knowledge_policy_management: first on the model's finding (the drafting judged, the package's finding
+    returned under cop_specific.verify_package_finding for independent verification), then on that verified package
+    finding (the drafting attached). The model never decides the published label, action or detail."""
+    import copy as _copy
+    from .contracts import ORIGIN_LLM, REJECTED as _REJECTED
+    from . import decision as D
+    if plan is not None:
+        out = dict(f)
+        cs = _copy.deepcopy(out.get("cop_specific") or {})
+        cs.pop("verify_package_finding", None)
+        lims = list(cs.get("limitations", []))
+        if plan["status"] != DRAFTING_VERIFIED:
+            lims.append(D.limitation(D.MISSING_EVIDENCE, "GA-4", "architecture_recommendation_drafting",
+                                     f"DRAFTING_{plan['status']}", f"candidate wording {plan['status']}: "
+                                     f"{plan['reason']}; the candidates stand without drafted wording"))
+        plan = dict(plan, model_verifier_failures=[{"check_id": r.get("check_id"), "reason_code": r.get("reason_code")}
+                                                   for r in (model_results or []) if r.get("result") == "FAIL"])
+        if out.get("status") == _REJECTED:
+            lims.append(D.limitation(D.MISSING_EVIDENCE, "GA-2", "coverage", "PACKAGE_FINDING_NOT_VERIFIED",
+                                     f"the package's finding failed verification: {out.get('rationale', '')}"[:400]))
+            cs.update(recipients=[], decision=INCONCLUSIVE)
+        else:
+            if plan["status"] == DRAFTING_VERIFIED:
+                cs["recommendations_by_model"] = plan["recommendations"]
+            elif plan.get("model_output"):
+                out["rejected_candidate"] = plan["model_output"]
+            why = "; ".join(f"{x} {cs['questions'][x]['answer']}" for x in cs.get("drivers", []))
+            out["rationale"] = (f"{out['label']} from {why}, verified on the package's deterministic evidence; "
+                                f"candidate drafting {plan['status']}: {plan['reason']}; nothing in the topology, "
+                                f"policies, thresholds, permissions or configuration changed")[:600]
+        cs.update(limitations=lims, drafting=plan, model_check=plan,
+                  memory_payload={**(cs.get("memory_payload") or {}), "drafting": plan["status"]})
+        out["cop_specific"] = cs
+        return out
+    cs = (baseline or {}).get("cop_specific") or {}
+    if f.get("origin") != ORIGIN_LLM or not cs.get("questions"):
+        return f
+    rec = _ga_drafting(f, cs)
+    rej = f.get("rejected_candidate") or {}
+    if rec["status"] != DRAFTING_VERIFIED:
+        mo = ({k: f.get(k) for k in ("label", "confidence", "claims", "rationale", "status", "proposed_action")}
+              if f["status"] == "SUBSTANTIVE" else (rej or None))
+        rec["model_output"] = {**mo, "reason": rec["reason"], "origin": ORIGIN_LLM} if mo else None
+    pkg = _copy.deepcopy({k: v for k, v in (baseline or {}).items() if k != "baseline_note"})
     pkg["cop_specific"] = {**pkg.get("cop_specific", {}), "drafting": rec,
                            "stop_reason": rec["stop_reason"] or "drafting_" + rec["status"].lower()}
     out = dict(f)
