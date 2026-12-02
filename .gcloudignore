@@ -1,0 +1,22 @@
+# Upload only what the staging image needs; never local data, databases or credentials.
+.git
+.gitignore
+node_modules/
+dist/
+.sandbox_runs/
+**/__pycache__/
+**/.pytest_cache/
+.pytest_cache/
+*.sqlite
+*.sqlite3
+*.db
+.env*
+*.pem
+*.key
+**/credentials*
+cops-dashboard/
+docs/**
+!docs/cops/
+!docs/cops/metric_cop_mappings.json
+tests/
+.claude/

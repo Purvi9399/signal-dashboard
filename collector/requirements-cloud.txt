@@ -1,0 +1,5 @@
+# GCP staging image (deploy/staging/Dockerfile): the COPS runtime plus the clients cops/cloud.py uses.
+-r requirements-cops-runtime.txt
+google-cloud-storage==2.19.0
+google-auth==2.40.3
+requests==2.32.5

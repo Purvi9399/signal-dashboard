@@ -1,0 +1,7 @@
+# Cloud Build for the staging image (deploy/staging/deploy.sh passes _IMAGE and _COMMIT).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "deploy/staging/Dockerfile", "--build-arg", "SIGNAL_COMMIT=${_COMMIT}", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
+options:
+  logging: CLOUD_LOGGING_ONLY

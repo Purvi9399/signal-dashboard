@@ -35,12 +35,17 @@ from cops.runtime import sandbox_history as SH
 from cops.runtime import scenario_ground_truth as GT
 from cops.runtime import coverage_matrix as CM
 from cops.runtime.persistence import SQLiteStore
+from cops import cloud as CL
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 SCENARIOS_DIR = os.environ.get("SIGNAL_SCENARIOS_DIR",
                                os.path.join(REPO, "experiments", "scenarios_handoff", "scenarios"))
 SANDBOX_DIR = os.environ.get("SIGNAL_SANDBOX_DIR", os.path.join(REPO, ".sandbox_runs"))
+# Cloud mode (GCP staging): run records and outputs live in SIGNAL_RUN_STORE (gs://bucket); each run is one Cloud
+# Run Job execution. SANDBOX_DIR is then only a local cache of completed runs' immutable outputs.
+STORE = CL.store_from_env()
+STATIC_DIR = os.environ.get("SIGNAL_STATIC_DIR")       # the built dashboard, served beside /api when set
 
 # Block 2: the five handoff scenarios, each evaluated inside the sandbox enterprise (sandbox_enterprise) with the
 # tenant's history (sandbox_history).
@@ -173,37 +178,51 @@ class Worker(threading.Thread):
                 self.q.task_done()
 
     def execute(self, rid):
-        r = self.reg.get(rid)
-        rd = run_dir(rid)
-        self.reg.set(rid, status="RUNNING", started_at=_now())
-        current = {"stage": None}
+        execute(self.reg, rid)
 
-        def progress(stage, state, detail):
-            if state == "RUNNING":
-                current["stage"] = stage
-            self.reg.stage(rid, stage, state, detail)
 
-        try:
-            progress("tenant_history", "RUNNING", {})
-            with HISTORY_LOCK:
-                built = not SH.exists(SANDBOX_DIR)
-                if built:
-                    SH.build(SANDBOX_DIR, SCENARIOS_DIR, progress=progress)
-                ctx = SH.context(SANDBOX_DIR)
-            progress("tenant_history", "COMPLETED", {"tenant_id": SE.TENANT, "sessions": len(ctx["history_sessions"]),
-                                                     "digest": ctx["digest"], "built_now": built})
-            trace = SR.run_scenario(SCENARIOS_DIR, r["scenario"], SANDBOX_DIR, r["variant"],
-                                    run_id=rid, run_dir=rd, progress=progress, enterprise=ctx)
-            progress("persist_trace", "RUNNING", {})
-            n = len(trace["runtime"]["records"])
-            progress("persist_trace", "COMPLETED", {"trace": "trace.json", "cop_records": n})
-            self.reg.set(rid, status="COMPLETED", finished_at=_now(), scenario_id=trace["scenario_id"],
-                         session_id=trace["session_id"], tenant_id=trace["tenant_id"])
-        except Exception as e:  # noqa: BLE001 - the failure is the result
-            if current["stage"]:
-                self.reg.stage(rid, current["stage"], "FAILED", {"error": f"{type(e).__name__}: {e}"})
-            self.reg.set(rid, status="FAILED", finished_at=_now(),
-                         error=f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}")
+def _local_history(progress):
+    with HISTORY_LOCK:
+        built = not SH.exists(SANDBOX_DIR)
+        if built:
+            SH.build(SANDBOX_DIR, SCENARIOS_DIR, progress=progress)
+    return built
+
+
+def execute(reg, rid, ensure_history=_local_history, before_complete=None):
+    """One run through the existing chain. The local Worker and the cloud runner job (cops.runner_job) both
+    call this; only where the tenant history comes from and where the outputs go differ."""
+    r = reg.get(rid)
+    rd = run_dir(rid)
+    reg.set(rid, status="RUNNING", started_at=_now())
+    current = {"stage": None}
+
+    def progress(stage, state, detail):
+        if state == "RUNNING":
+            current["stage"] = stage
+        reg.stage(rid, stage, state, detail)
+
+    try:
+        progress("tenant_history", "RUNNING", {})
+        built = ensure_history(progress)
+        ctx = SH.context(SANDBOX_DIR)
+        progress("tenant_history", "COMPLETED", {"tenant_id": SE.TENANT, "sessions": len(ctx["history_sessions"]),
+                                                 "digest": ctx["digest"], "built_now": built})
+        trace = SR.run_scenario(SCENARIOS_DIR, r["scenario"], SANDBOX_DIR, r["variant"],
+                                run_id=rid, run_dir=rd, progress=progress, enterprise=ctx)
+        progress("persist_trace", "RUNNING", {})
+        n = len(trace["runtime"]["records"])
+        detail = {"trace": "trace.json", "cop_records": n}
+        if before_complete:
+            detail.update(before_complete(rid, rd) or {})
+        progress("persist_trace", "COMPLETED", detail)
+        reg.set(rid, status="COMPLETED", finished_at=_now(), scenario_id=trace["scenario_id"],
+                session_id=trace["session_id"], tenant_id=trace["tenant_id"])
+    except Exception as e:  # noqa: BLE001 - the failure is the result
+        if current["stage"]:
+            reg.stage(rid, current["stage"], "FAILED", {"error": f"{type(e).__name__}: {e}"})
+        reg.set(rid, status="FAILED", finished_at=_now(),
+                error=f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}")
 
 
 def run_dir(rid):
@@ -430,7 +449,11 @@ def references(rid):
 
 def enterprise():
     d = SE.describe()
-    d["history"] = SH.manifest(SANDBOX_DIR) if SH.exists(SANDBOX_DIR) else None
+    if STORE is not None:
+        d["history"] = {"history_version": SH.HISTORY_VERSION,
+                        "stored": bool(STORE.list(CL.history_key(SE.TENANT, SH.HISTORY_VERSION)))}
+    else:
+        d["history"] = SH.manifest(SANDBOX_DIR) if SH.exists(SANDBOX_DIR) else None
     return d
 
 
@@ -498,15 +521,35 @@ class Handler(BaseHTTPRequestHandler):
             self.worker.submit(run["run_id"])
         self._send(202 if created else 200, run)
 
+    def _static(self, path):
+        root = os.path.realpath(STATIC_DIR)
+        p = os.path.realpath(os.path.join(root, path.lstrip("/")))
+        if not p.startswith(root + os.sep) or not os.path.isfile(p):
+            p = os.path.join(root, "index.html")                 # single-page app
+        ctype = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+                 ".png": "image/png", ".json": "application/json", ".ico": "image/x-icon",
+                 ".woff2": "font/woff2"}.get(os.path.splitext(p)[1], "application/octet-stream")
+        with open(p, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-cache" if p.endswith(".html") else "public, max-age=3600")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
+        u = urlparse(self.path)
+        if STATIC_DIR and not u.path.startswith("/api/") and u.path != "/api":
+            return self._static(u.path)
         if not self._auth():
             return
-        u = urlparse(self.path)
         parts = [p for p in u.path.split("/") if p]
         q = parse_qs(u.query)
         if parts == ["api", "health"]:
             return self._send(200, {"ok": True, "scenarios_dir": os.path.isdir(SCENARIOS_DIR),
-                                    "run_kind": SR.RUN_KIND, "driver_version": SR.VERSION})
+                                    "run_kind": SR.RUN_KIND, "driver_version": SR.VERSION,
+                                    "mode": "cloud" if STORE is not None else "local",
+                                    "commit": os.environ.get("SIGNAL_COMMIT")})
         if parts == ["api", "scenarios"]:
             return self._send(200, scenarios())
         if parts == ["api", "enterprise"]:
@@ -520,6 +563,9 @@ class Handler(BaseHTTPRequestHandler):
         if run is None:
             return self._send(404, {"error": "unknown run"})
         sub = parts[3:]
+        if STORE is not None and run["status"] == "COMPLETED" and not os.path.exists(
+                os.path.join(run_dir(rid), "trace.json")):
+            CL.download_prefix(STORE, f"runs/{rid}/out", run_dir(rid))
         if not sub:
             return self._send(200, run)
         if sub == ["stages"]:
@@ -546,8 +592,16 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(host="127.0.0.1", port=8790, token=None):
     os.makedirs(SANDBOX_DIR, exist_ok=True)
-    reg = Registry(SANDBOX_DIR)
-    worker = Worker(reg)
+    if STORE is not None:
+        reg = CL.CloudRegistry(STORE, STAGES, SR.RUN_KIND, _now, new_run_id)
+        if os.environ.get("SIGNAL_RUNNER_JOB") == "local-process":
+            worker = CL.ProcessLauncher(reg, os.path.join(REPO, "collector"))
+        else:
+            worker = CL.JobLauncher(reg, os.environ["SIGNAL_GCP_PROJECT"], os.environ["SIGNAL_GCP_REGION"],
+                                    os.environ["SIGNAL_RUNNER_JOB"])
+    else:
+        reg = Registry(SANDBOX_DIR)
+        worker = Worker(reg)
     worker.start()
     H = type("H", (Handler,), {"reg": reg, "worker": worker, "token": token})
     return ThreadingHTTPServer((host, port), H), reg, worker
@@ -555,8 +609,8 @@ def make_server(host="127.0.0.1", port=8790, token=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("SIGNAL_API_PORT", 8790)))
+    ap.add_argument("--host", default=os.environ.get("SIGNAL_API_HOST", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT") or os.environ.get("SIGNAL_API_PORT", 8790)))
     a = ap.parse_args(argv)
     srv, _, _ = make_server(a.host, a.port, os.environ.get("SIGNAL_API_TOKEN") or None)
     print(f"live sandbox API on http://{a.host}:{a.port}  runs in {SANDBOX_DIR}")
