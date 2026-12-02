@@ -60,12 +60,17 @@ def test_tool_outcomes_are_observed_not_copied(runs):
     assert b == {1: True, 2: True, 3: False, 4: False, 5: False}
 
 
-@pytest.mark.xfail(strict=True, reason="signal_curate.extract_claude_hook ignores PostToolUseFailure.error: "
-                                       "a failed tool call reaches observables with success=None")
 def test_failed_tool_call_reaches_observables_as_failed(runs):
     obs = runs[0]["as_planned"]["ingest"]["observable_rows"]
     pytest_runs = [o for o in obs if o["command"] == "python3 -m pytest -q"]
     assert pytest_runs and all(o["success"] is False for o in pytest_runs)
+    assert all(o["error_type"] == "tool_failure" and o["exit_code"] is None for o in pytest_runs)
+
+
+def test_the_failed_fix_is_now_distinguishable_from_the_clean_fix(runs):
+    m = {v: {x["metric_id"]: x["value"] for x in runs[0][v]["runtime"]["metrics"]} for v in runs[0]}
+    assert m["ground_truth_edit"]["insights.failed"] == 1      # the first pytest run
+    assert m["as_planned"]["insights.failed"] == 3             # pytest, the edit, pytest again
 
 
 def test_dashboard_export_reads_scenario_runs(runs, monkeypatch):

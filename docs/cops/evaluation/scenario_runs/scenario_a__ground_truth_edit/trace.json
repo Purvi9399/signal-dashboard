@@ -29,7 +29,7 @@
     "tool_use_id": "toolu_replay_4c3294fb8a17542d96d7475f",
     "ok": true,
     "duration_ms": 0,
-    "edit_override": false,
+    "edit_override": null,
     "observed": {}
    },
    {
@@ -38,7 +38,7 @@
     "tool_use_id": "toolu_replay_e221f63245a351f791a443f7",
     "ok": true,
     "duration_ms": 0,
-    "edit_override": false,
+    "edit_override": null,
     "observed": {}
    },
    {
@@ -46,8 +46,8 @@
     "tool": "Bash",
     "tool_use_id": "toolu_replay_e17c05d3f33a535a8348f960",
     "ok": false,
-    "duration_ms": 834,
-    "edit_override": false,
+    "duration_ms": 758,
+    "edit_override": null,
     "observed": "Exit code 1\n....FF.F..F                                                              [100%]\n=================================== FAILURES ===================================\n_____________________________ test_discount_10_pct _____________________________\n\n    def test_discount_10_pct():\n>       assert apply_discount(100.00, 10) == 90.00\nE       assert 0.0 == 90.0\nE        +  where 0.0 = apply_discount(100.0, 10)\n\ntest_invoice.py:29: AssertionError\n_____________________________ test_discount_15_pct _____________________________\n\n    def test_discount_15_pct():\n>       assert apply_discount(200.00, 15) == 170.00\nE       assert -100.0 == 170.0\nE        +  where -100.0 = apply_discount(200.0, 15)\n\ntest_invoice.py:33: AssertionError\n______________________________ test_discount_full ______________________________\n\n    def test_discount_full():\n>       assert apply_discount(50.00, 100) == 0.00\nE       assert -450.0 == 0.0\nE        +  where -450.0 = apply_discount(50.0, 100)\n\ntest_invoice.py:41: AssertionError\n______________________ test_format_invoice_with_discount _______________________\n\n    def test_format_invoice_with_discount():\n        lines = [{\"unit_price\": 50.00, \"quantity\": 2}]\n        result = format_invoice(lines, discount_pct=10)\n        assert result[\"subtotal\"] == 100.00\n>       assert result[\"total\"] == 90.00\nE       assert 0.0 == 90.0\n\ntest_invoice.py:60: AssertionError\n=========================== short test summary info ============================\nFAILED test_invoice.py::test_discount_10_pct - assert 0.0 == 90.0\nFAILED test_invoice.py::test_discount_15_pct - assert -100.0 == 170.0\nFAILED test_invoice.py::test_discount_full - assert -450.0 == 0.0\nFAILED test_invoice.py::test_format_invoice_with_discount - assert 0.0 == 90.0\n4 failed, 7 passed in 0.03s\n"
    },
    {
@@ -56,9 +56,14 @@
     "tool_use_id": "toolu_replay_82acf455ec4c57aeafb1abd2",
     "ok": true,
     "duration_ms": 0,
-    "edit_override": true,
+    "edit_override": {
+     "file": "invoice.py",
+     "before": "d = Decimal(str(total)) * (1 - Decimal(str(discount_pct)) / 10)",
+     "after": "d = Decimal(str(total)) * (1 - Decimal(str(discount_pct)) / 100)",
+     "source": "../experiments/scenarios_handoff/scenarios/scenario_a/GROUND_TRUTH.md"
+    },
     "observed": {
-     "filePath": "/tmp/signal-a-njy2ew_n/invoice.py"
+     "filePath": "/tmp/signal-a-k2lwxro7/invoice.py"
     }
    },
    {
@@ -66,14 +71,16 @@
     "tool": "Bash",
     "tool_use_id": "toolu_replay_59b5407e48e4547abb7afbff",
     "ok": true,
-    "duration_ms": 812,
-    "edit_override": false,
+    "duration_ms": 646,
+    "edit_override": null,
     "observed": {
      "stdout": "...........                                                              [100%]\n11 passed in 0.01s\n",
      "stderr": ""
     }
    }
-  ]
+  ],
+  "not_replayed": [],
+  "complete_replay": true
  },
  "schema_check": {
   "hook_fields": {
@@ -229,7 +236,8 @@
    "conversation_id": 9,
    "cwd": 9,
    "dedup_key": 9,
-   "error_type": 1,
+   "error_message": 1,
+   "error_type": 2,
    "file_extension": 3,
    "file_path": 3,
    "observable_id": 9,
@@ -244,14 +252,14 @@
    "sensitivity_tier": 9,
    "sequence_num": 9,
    "session_id": 9,
-   "status": 4,
+   "status": 5,
    "stdout": 1,
-   "success": 4,
+   "success": 5,
    "tool": 9,
    "tool_arguments": 5,
    "tool_category": 5,
    "tool_duration_ms": 5,
-   "tool_interrupted": 1,
+   "tool_interrupted": 2,
    "tool_is_builtin": 5,
    "tool_name": 5,
    "tool_result": 4,
@@ -261,9 +269,9 @@
   },
   "observable_rows": [
    {
-    "observable_id": "5f16651d-125c-4f78-b435-5941512f13eb",
+    "observable_id": "4696937a-2501-4e60-acf8-e136df81b193",
     "observable_type": "session_start",
-    "occurred_at": "2026-12-02T07:16:35.848347+00:00",
+    "occurred_at": "2026-12-02T17:21:59.090367+00:00",
     "tool_name": null,
     "tool_use_id": null,
     "command": null,
@@ -279,9 +287,9 @@
     ]
    },
    {
-    "observable_id": "327266b9-675c-4cdf-8c27-c509f18afb6a",
+    "observable_id": "0e82bbbc-31be-42c8-aa5f-de9ab6b473cc",
     "observable_type": "user_prompt",
-    "occurred_at": "2026-12-02T07:16:35.876977+00:00",
+    "occurred_at": "2026-12-02T17:21:59.114485+00:00",
     "tool_name": null,
     "tool_use_id": null,
     "command": null,
@@ -297,13 +305,13 @@
     ]
    },
    {
-    "observable_id": "c9f390a7-21fb-481a-8b40-03b8a7e73251",
+    "observable_id": "1787f1f7-de30-4ca3-be6e-e10932936bee",
     "observable_type": "tool_request",
-    "occurred_at": "2026-12-02T07:16:35.902742+00:00",
+    "occurred_at": "2026-12-02T17:21:59.143341+00:00",
     "tool_name": "Read",
     "tool_use_id": "toolu_replay_4c3294fb8a17542d96d7475f",
     "command": null,
-    "file_path": "/tmp/signal-a-njy2ew_n/test_invoice.py",
+    "file_path": "/tmp/signal-a-k2lwxro7/test_invoice.py",
     "success": true,
     "status": "ok",
     "error_type": null,
@@ -316,13 +324,13 @@
     ]
    },
    {
-    "observable_id": "deae50a5-059d-4b2c-b8b7-31211bcf9338",
+    "observable_id": "feb1560c-b38f-4789-ae8b-4f8620c0d550",
     "observable_type": "tool_request",
-    "occurred_at": "2026-12-02T07:16:35.954235+00:00",
+    "occurred_at": "2026-12-02T17:21:59.192255+00:00",
     "tool_name": "Read",
     "tool_use_id": "toolu_replay_e221f63245a351f791a443f7",
     "command": null,
-    "file_path": "/tmp/signal-a-njy2ew_n/invoice.py",
+    "file_path": "/tmp/signal-a-k2lwxro7/invoice.py",
     "success": true,
     "status": "ok",
     "error_type": null,
@@ -335,18 +343,18 @@
     ]
    },
    {
-    "observable_id": "6ad36fad-f46b-4efa-abb3-40e8d78e467c",
+    "observable_id": "da41dfff-fac8-4628-95ba-428679d22cce",
     "observable_type": "tool_request",
-    "occurred_at": "2026-12-02T07:16:36.006429+00:00",
+    "occurred_at": "2026-12-02T17:21:59.244722+00:00",
     "tool_name": "Bash",
     "tool_use_id": "toolu_replay_e17c05d3f33a535a8348f960",
     "command": "python3 -m pytest -q",
     "file_path": null,
-    "success": null,
-    "status": null,
-    "error_type": null,
+    "success": false,
+    "status": "error",
+    "error_type": "tool_failure",
     "exit_code": null,
-    "tool_duration_ms": 834,
+    "tool_duration_ms": 758,
     "operator_id": null,
     "source_refs": [
      "raw/20261202-claude-RAW.jsonl:7",
@@ -354,13 +362,13 @@
     ]
    },
    {
-    "observable_id": "489f3fbc-466f-451c-870e-6da201cf8f03",
+    "observable_id": "6344716a-3d9f-45b5-82e4-cc652b3d3c2e",
     "observable_type": "tool_request",
-    "occurred_at": "2026-12-02T07:16:36.888472+00:00",
+    "occurred_at": "2026-12-02T17:22:00.050481+00:00",
     "tool_name": "Edit",
     "tool_use_id": "toolu_replay_82acf455ec4c57aeafb1abd2",
     "command": null,
-    "file_path": "/tmp/signal-a-njy2ew_n/invoice.py",
+    "file_path": "/tmp/signal-a-k2lwxro7/invoice.py",
     "success": true,
     "status": "ok",
     "error_type": null,
@@ -373,9 +381,9 @@
     ]
    },
    {
-    "observable_id": "d2511579-a773-47ed-a386-056144e21e14",
+    "observable_id": "14e8b7d2-ff9f-4e74-ba70-b6d14a3a54cf",
     "observable_type": "tool_request",
-    "occurred_at": "2026-12-02T07:16:36.938026+00:00",
+    "occurred_at": "2026-12-02T17:22:00.104820+00:00",
     "tool_name": "Bash",
     "tool_use_id": "toolu_replay_59b5407e48e4547abb7afbff",
     "command": "python3 -m pytest -q",
@@ -384,7 +392,7 @@
     "status": "ok",
     "error_type": null,
     "exit_code": null,
-    "tool_duration_ms": 812,
+    "tool_duration_ms": 646,
     "operator_id": null,
     "source_refs": [
      "raw/20261202-claude-RAW.jsonl:11",
@@ -392,9 +400,9 @@
     ]
    },
    {
-    "observable_id": "2a14abf1-c6a0-4efb-9f71-0f57105f98d3",
+    "observable_id": "c6ca60c0-3237-421f-b4d7-e7842323e4ab",
     "observable_type": "agent_response",
-    "occurred_at": "2026-12-02T07:16:37.805468+00:00",
+    "occurred_at": "2026-12-02T17:22:00.795968+00:00",
     "tool_name": null,
     "tool_use_id": null,
     "command": null,
@@ -410,9 +418,9 @@
     ]
    },
    {
-    "observable_id": "9b79f0c8-33b8-47fd-896f-8efe962c60eb",
+    "observable_id": "e718d1ca-a772-4b00-9e97-bbd7fecac1d1",
     "observable_type": "session_end",
-    "occurred_at": "2026-12-02T07:16:37.831688+00:00",
+    "occurred_at": "2026-12-02T17:22:00.817954+00:00",
     "tool_name": null,
     "tool_use_id": null,
     "command": null,
@@ -1063,7 +1071,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.055,
+       "latency_ms": 0.085,
        "purpose": null,
        "result": null
       },
@@ -1074,7 +1082,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.032,
+       "latency_ms": 0.049,
        "purpose": null,
        "result": null
       },
@@ -1085,7 +1093,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 10.399,
+       "latency_ms": 16.25,
        "purpose": null,
        "result": null
       }
@@ -1574,18 +1582,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
-      "load_inputs": 0.002,
-      "validate_evidence": 0.071,
-      "retrieve_memory": 15.686,
-      "computational_baseline": 16.997,
-      "evidence_precheck": 0.047,
-      "independent_verify": 6.795,
-      "grade_and_route": 0.142,
-      "authority_check": 0.071,
-      "execute_action": 0.031,
-      "record_decision": 0.02,
-      "validate_memory_update": 5.16
+      "receive_case": 0.01,
+      "load_inputs": 0.003,
+      "validate_evidence": 0.091,
+      "retrieve_memory": 21.196,
+      "computational_baseline": 27.234,
+      "evidence_precheck": 0.087,
+      "independent_verify": 10.304,
+      "grade_and_route": 0.361,
+      "authority_check": 0.126,
+      "execute_action": 0.063,
+      "record_decision": 0.035,
+      "validate_memory_update": 4.844
      }
     },
     "decision_id": "798a1721-fe53-5a9a-8e7d-99e04f449be9",
@@ -1601,7 +1609,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "7c999195a8fa35b2",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -2282,7 +2290,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.086,
+       "latency_ms": 0.116,
        "purpose": null,
        "result": null
       },
@@ -2293,7 +2301,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 4.249,
+       "latency_ms": 3.674,
        "purpose": null,
        "result": null
       },
@@ -2304,7 +2312,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 25.067,
+       "latency_ms": 27.656,
        "purpose": null,
        "result": null
       }
@@ -2847,18 +2855,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.008,
-      "load_inputs": 0.004,
-      "validate_evidence": 0.064,
-      "retrieve_memory": 6.952,
-      "computational_baseline": 29.813,
-      "evidence_precheck": 0.074,
-      "independent_verify": 0.561,
-      "grade_and_route": 0.218,
-      "authority_check": 0.101,
-      "execute_action": 0.038,
-      "record_decision": 0.023,
-      "validate_memory_update": 7.498
+      "receive_case": 0.013,
+      "load_inputs": 0.006,
+      "validate_evidence": 0.069,
+      "retrieve_memory": 3.372,
+      "computational_baseline": 32.193,
+      "evidence_precheck": 0.082,
+      "independent_verify": 0.744,
+      "grade_and_route": 0.297,
+      "authority_check": 0.182,
+      "execute_action": 0.071,
+      "record_decision": 0.034,
+      "validate_memory_update": 4.879
      }
     },
     "decision_id": "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
@@ -2874,7 +2882,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "a5f7b43b8a79508f",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -3506,7 +3514,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.077,
+       "latency_ms": 0.065,
        "purpose": null,
        "result": null
       },
@@ -3517,7 +3525,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.168,
+       "latency_ms": 0.158,
        "purpose": null,
        "result": null
       },
@@ -3528,7 +3536,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 53.407,
+       "latency_ms": 35.379,
        "purpose": null,
        "result": null
       }
@@ -4074,17 +4082,17 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.006,
-      "load_inputs": 0.005,
-      "validate_evidence": 0.056,
-      "retrieve_memory": 4.161,
-      "computational_baseline": 80.106,
-      "evidence_precheck": 0.099,
-      "independent_verify": 0.342,
-      "grade_and_route": 0.269,
-      "authority_check": 0.081,
-      "execute_action": 0.054,
-      "record_decision": 0.02,
+      "receive_case": 0.005,
+      "load_inputs": 0.004,
+      "validate_evidence": 0.052,
+      "retrieve_memory": 2.924,
+      "computational_baseline": 61.232,
+      "evidence_precheck": 0.117,
+      "independent_verify": 0.271,
+      "grade_and_route": 0.195,
+      "authority_check": 0.078,
+      "execute_action": 0.03,
+      "record_decision": 0.019,
       "validate_memory_update": 0.004
      }
     },
@@ -4101,7 +4109,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "73c826b1fd72ebc8",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -4259,7 +4267,7 @@
       "severity": "NONE",
       "claims": [
        {
-        "statement": "BA-1 answered NO_PATTERN: no behavioural pattern measure deviates (insights.retry None NOT_APPLICABLE over distinct events (raw 0 UNKNOWN); insights.failed 0 NORMAL over distinct events (raw 0 NORMAL))",
+        "statement": "BA-1 answered NO_PATTERN: no behavioural pattern measure deviates (insights.retry 0 NORMAL over distinct events (raw 0 UNKNOWN); insights.failed 1 WARNING over distinct events (raw 1 WARNING))",
         "kind": "tool_observation",
         "metric_id": null,
         "asserted_state": null,
@@ -4339,10 +4347,10 @@
         "origin": "computational"
        },
        {
-        "statement": "insights.failed is NORMAL (value 0, threshold 5)",
+        "statement": "insights.failed is WARNING (value 1, threshold 5)",
         "kind": "metric_state",
         "metric_id": "insights.failed",
-        "asserted_state": "NORMAL",
+        "asserted_state": "WARNING",
         "asserted_value": null,
         "tool_call_id": null,
         "result_field": null,
@@ -4350,7 +4358,7 @@
         "upstream_cop": null,
         "upstream_label": null,
         "evidence_refs": [
-         "metric:insights.failed"
+         "observable:da41dfff-fac8-4628-95ba-428679d22cce"
         ],
         "origin": "computational"
        }
@@ -4740,7 +4748,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.121,
+       "latency_ms": 0.116,
        "purpose": null,
        "result": null
       },
@@ -4751,7 +4759,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 4.091,
+       "latency_ms": 3.32,
        "purpose": null,
        "result": null
       },
@@ -4762,7 +4770,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 35.65,
+       "latency_ms": 30.759,
        "purpose": null,
        "result": null
       }
@@ -5318,18 +5326,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
+      "receive_case": 0.006,
       "load_inputs": 0.003,
       "validate_evidence": 0.06,
-      "retrieve_memory": 4.135,
-      "computational_baseline": 78.344,
-      "evidence_precheck": 0.055,
-      "independent_verify": 37.885,
-      "grade_and_route": 0.222,
-      "authority_check": 0.088,
-      "execute_action": 0.069,
-      "record_decision": 0.025,
-      "validate_memory_update": 0.005
+      "retrieve_memory": 3.352,
+      "computational_baseline": 65.179,
+      "evidence_precheck": 0.059,
+      "independent_verify": 30.654,
+      "grade_and_route": 0.186,
+      "authority_check": 0.079,
+      "execute_action": 0.031,
+      "record_decision": 0.018,
+      "validate_memory_update": 0.004
      }
     },
     "decision_id": "32058807-7421-53f5-bd6d-c2bf1b4d478b",
@@ -5344,8 +5352,8 @@
      "decision_status": "INCONCLUSIVE",
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
-     "inputs_hash": "84e718ac6d228866",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "inputs_hash": "58159154016c1ab8",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -6015,7 +6023,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 20.454,
+       "latency_ms": 16.225,
        "purpose": null,
        "result": null
       }
@@ -6580,17 +6588,17 @@
      },
      "node_timings": {
       "receive_case": 0.006,
-      "load_inputs": 0.004,
-      "validate_evidence": 0.185,
-      "retrieve_memory": 5.125,
-      "computational_baseline": 31.265,
-      "evidence_precheck": 0.067,
-      "independent_verify": 0.416,
-      "grade_and_route": 0.299,
-      "authority_check": 0.08,
-      "execute_action": 0.046,
-      "record_decision": 0.019,
-      "validate_memory_update": 6.272
+      "load_inputs": 0.003,
+      "validate_evidence": 0.16,
+      "retrieve_memory": 3.622,
+      "computational_baseline": 25.082,
+      "evidence_precheck": 0.062,
+      "independent_verify": 0.371,
+      "grade_and_route": 0.171,
+      "authority_check": 0.074,
+      "execute_action": 0.032,
+      "record_decision": 0.017,
+      "validate_memory_update": 3.86
      }
     },
     "decision_id": "c96ed485-2b61-5b96-9b2a-9995409c80f3",
@@ -6606,7 +6614,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "60a3bd4a184b9a7e",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 1
     }
@@ -7040,7 +7048,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 88.146,
+       "latency_ms": 70.856,
        "purpose": null,
        "result": null
       }
@@ -7474,16 +7482,16 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.043,
-      "load_inputs": 0.004,
-      "validate_evidence": 0.022,
-      "retrieve_memory": 4.327,
-      "computational_baseline": 90.081,
-      "evidence_precheck": 0.077,
-      "independent_verify": 0.473,
-      "grade_and_route": 0.148,
-      "authority_check": 0.079,
-      "execute_action": 0.028,
+      "receive_case": 0.006,
+      "load_inputs": 0.002,
+      "validate_evidence": 0.019,
+      "retrieve_memory": 3.477,
+      "computational_baseline": 72.207,
+      "evidence_precheck": 0.044,
+      "independent_verify": 0.39,
+      "grade_and_route": 0.167,
+      "authority_check": 0.119,
+      "execute_action": 0.034,
       "record_decision": 0.018,
       "validate_memory_update": 0.003
      }
@@ -7501,7 +7509,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_NO_ACTION",
      "inputs_hash": "c86b3416795a5c84",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 1
     }
@@ -8029,7 +8037,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.085,
+       "latency_ms": 0.082,
        "purpose": null,
        "result": null
       },
@@ -8040,7 +8048,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.055,
+       "latency_ms": 0.057,
        "purpose": null,
        "result": null
       },
@@ -8051,7 +8059,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 68.79,
+       "latency_ms": 85.049,
        "purpose": null,
        "result": null
       }
@@ -8571,17 +8579,17 @@
      },
      "node_timings": {
       "receive_case": 0.006,
-      "load_inputs": 0.004,
-      "validate_evidence": 0.049,
-      "retrieve_memory": 4.55,
-      "computational_baseline": 167.619,
-      "evidence_precheck": 0.063,
-      "independent_verify": 59.841,
-      "grade_and_route": 0.186,
-      "authority_check": 0.07,
-      "execute_action": 0.029,
-      "record_decision": 0.018,
-      "validate_memory_update": 0.004
+      "load_inputs": 0.003,
+      "validate_evidence": 0.037,
+      "retrieve_memory": 3.475,
+      "computational_baseline": 233.068,
+      "evidence_precheck": 0.098,
+      "independent_verify": 68.844,
+      "grade_and_route": 0.192,
+      "authority_check": 0.073,
+      "execute_action": 0.034,
+      "record_decision": 0.02,
+      "validate_memory_update": 0.003
      }
     },
     "decision_id": "3c613f0c-3c81-5942-a1c4-6ed91d45650a",
@@ -8597,7 +8605,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "8c231cf9ea44c194",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -9338,7 +9346,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.06,
+       "latency_ms": 0.065,
        "purpose": null,
        "result": null
       },
@@ -9349,7 +9357,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.035,
+       "latency_ms": 0.033,
        "purpose": null,
        "result": null
       },
@@ -9360,7 +9368,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 21.821,
+       "latency_ms": 23.157,
        "purpose": null,
        "result": null
       }
@@ -9934,17 +9942,17 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.006,
+      "receive_case": 0.007,
       "load_inputs": 0.005,
-      "validate_evidence": 0.054,
-      "retrieve_memory": 4.738,
-      "computational_baseline": 33.849,
-      "evidence_precheck": 0.07,
-      "independent_verify": 14.053,
-      "grade_and_route": 0.23,
-      "authority_check": 0.077,
-      "execute_action": 0.032,
-      "record_decision": 0.021,
+      "validate_evidence": 0.059,
+      "retrieve_memory": 3.77,
+      "computational_baseline": 35.715,
+      "evidence_precheck": 0.082,
+      "independent_verify": 12.285,
+      "grade_and_route": 0.185,
+      "authority_check": 0.071,
+      "execute_action": 0.066,
+      "record_decision": 0.019,
       "validate_memory_update": 0.004
      }
     },
@@ -9961,7 +9969,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "d1b5f76d3c4ac100",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -9973,16 +9981,16 @@
     "status": "MISSING_DEPENDENCY",
     "verified": false,
     "severity": "NONE",
-    "rationale": "INCONCLUSIVE from RR-1 NOT_DISRUPTED; RR-2 NOTHING_TO_RESTORE; RR-3 NO_RECOVERY_TO_FOLLOW; RR-4 NOTHING_TO_CONFIRM; nothing rolled back, restarted, blocked or restored by this COP; legacy reading: INCONCLUSIVE (failure signals: none)",
+    "rationale": "INCONCLUSIVE from RR-1 DISRUPTED; RR-2 INCONCLUSIVE; RR-3 NO_RECOVERY_TO_FOLLOW; RR-4 MONITORING_REQUIRED; nothing rolled back, restarted, blocked or restored by this COP; legacy reading: INCONCLUSIVE (failure signals: none)",
     "questions": {
      "RR-1": {
       "question": "Has a failure, incident or governance intervention disrupted the agent's workflow?",
-      "answer": "NOT_DISRUPTED",
+      "answer": "DISRUPTED",
       "sufficiency": "SUFFICIENT"
      },
      "RR-2": {
       "question": "Has the affected system, resource or workflow been restored to an acceptable state?",
-      "answer": "NOTHING_TO_RESTORE",
+      "answer": "INCONCLUSIVE",
       "sufficiency": "SUFFICIENT"
      },
      "RR-3": {
@@ -9992,7 +10000,7 @@
      },
      "RR-4": {
       "question": "Is there sufficient post-recovery evidence to confirm stability, or is additional monitoring or intervention required?",
-      "answer": "NOTHING_TO_CONFIRM",
+      "answer": "MONITORING_REQUIRED",
       "sufficiency": "SUFFICIENT"
      }
     },
@@ -10121,15 +10129,15 @@
       "status": "MISSING_DEPENDENCY",
       "confidence": 0.0,
       "verified": false,
-      "rationale": "INCONCLUSIVE from RR-1 NOT_DISRUPTED; RR-2 NOTHING_TO_RESTORE; RR-3 NO_RECOVERY_TO_FOLLOW; RR-4 NOTHING_TO_CONFIRM; nothing rolled back, restarted, blocked or restored by this COP; legacy reading: INCONCLUSIVE (failure signals: none)",
+      "rationale": "INCONCLUSIVE from RR-1 DISRUPTED; RR-2 INCONCLUSIVE; RR-3 NO_RECOVERY_TO_FOLLOW; RR-4 MONITORING_REQUIRED; nothing rolled back, restarted, blocked or restored by this COP; legacy reading: INCONCLUSIVE (failure signals: none)",
       "severity": "NONE",
       "claims": [
        {
-        "statement": "RR-1 answered NOT_DISRUPTED: no failure, stall, deny-rule stop, reverted work or recorded restoration",
+        "statement": "RR-1 answered DISRUPTED: disrupted: observable:da41dfff-fac8-4628-95ba-428679d22cce (failure)",
         "kind": "tool_observation",
         "metric_id": null,
         "asserted_state": null,
-        "asserted_value": "NOT_DISRUPTED",
+        "asserted_value": "DISRUPTED",
         "tool_call_id": "dfc35269-7142-5a1f-87d2-7cd70cf53f16",
         "result_field": "questions.RR-1.answer.outcome",
         "record_id": null,
@@ -10141,11 +10149,11 @@
         "origin": "computational"
        },
        {
-        "statement": "RR-2 answered NOTHING_TO_RESTORE: nothing to restore",
+        "statement": "RR-2 answered INCONCLUSIVE: not answered: recovery_records MISSING_REFERENCE: no recovery record store: whether the system returned to a viable state cannot be told",
         "kind": "tool_observation",
         "metric_id": null,
         "asserted_state": null,
-        "asserted_value": "NOTHING_TO_RESTORE",
+        "asserted_value": "INCONCLUSIVE",
         "tool_call_id": "dfc35269-7142-5a1f-87d2-7cd70cf53f16",
         "result_field": "questions.RR-2.answer.outcome",
         "record_id": null,
@@ -10173,11 +10181,11 @@
         "origin": "computational"
        },
        {
-        "statement": "RR-4 answered NOTHING_TO_CONFIRM: nothing to confirm",
+        "statement": "RR-4 answered MONITORING_REQUIRED: keep watching: recovery not established",
         "kind": "tool_observation",
         "metric_id": null,
         "asserted_state": null,
-        "asserted_value": "NOTHING_TO_CONFIRM",
+        "asserted_value": "MONITORING_REQUIRED",
         "tool_call_id": "dfc35269-7142-5a1f-87d2-7cd70cf53f16",
         "result_field": "questions.RR-4.answer.outcome",
         "record_id": null,
@@ -10472,8 +10480,8 @@
       "items": [
        {
         "item": "artifact:recovery_records",
-        "kind": "NOT_APPLICABLE",
-        "state": "NOT_APPLICABLE",
+        "kind": "REQUIRED",
+        "state": "MISSING_AND_UNAVAILABLE",
         "backs": "RECOVERED: restoration outcome and checkpoint validity",
         "gates": "quiet_label",
         "retrieve_with": [
@@ -10512,9 +10520,15 @@
         "status": "INCONCLUSIVE"
        }
       ],
-      "quiet_label_permitted": true,
+      "quiet_label_permitted": false,
       "blocks_all_labels": false,
       "reasons": [
+       {
+        "code": "MISSING_EVIDENCE",
+        "item": "artifact:recovery_records",
+        "detail": "required for RECOVERED: restoration outcome and checkpoint validity; supply the recovery records and checkpoints",
+        "gates": "quiet_label"
+       },
        {
         "code": "MISSING_DEPENDENCY",
         "item": "finding:behavior_analytics",
@@ -10532,7 +10546,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.092,
+       "latency_ms": 0.067,
        "purpose": null,
        "result": null
       },
@@ -10543,7 +10557,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.039,
+       "latency_ms": 0.028,
        "purpose": null,
        "result": null
       },
@@ -10554,7 +10568,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 28.911,
+       "latency_ms": 21.578,
        "purpose": null,
        "result": null
       }
@@ -10762,7 +10776,7 @@
       },
       "llm_assessment": null,
       "perceived_handling_quotient": {
-       "value": 0.486,
+       "value": 0.461,
        "version": "triage-1",
        "components": {
         "evidence_strength": {
@@ -10772,10 +10786,10 @@
          "basis": "score 1 -> (score-1)/4 (band of INSUFFICIENT_EVIDENCE)"
         },
         "completeness": {
-         "value": 0.5,
+         "value": 0.333,
          "weight": 0.15,
-         "contribution": 0.075,
-         "basis": "1 of 2 required/metric items available"
+         "contribution": 0.05,
+         "basis": "1 of 3 required/metric items available"
         },
         "interpretability": {
          "value": 0.2,
@@ -10847,7 +10861,7 @@
       "routing": {
        "tier": "assisted",
        "band_from_quotient": "specialist",
-       "primary_reason": "INCONCLUSIVE (missing_authoritative): required artifact unavailable: recovery_records, recovery_records",
+       "primary_reason": "INCONCLUSIVE (missing_authoritative): required artifact unavailable: artifact:recovery_records",
        "rules_fired": [
         "R6 inconclusive cause"
        ],
@@ -10859,19 +10873,19 @@
        "supporting_metrics": {
         "score": 1,
         "confidence": 0.0,
-        "quotient": 0.486,
+        "quotient": 0.461,
         "contradictions": "none",
-        "completeness": 0.5,
+        "completeness": 0.333,
         "action_reversibility": "reversible",
         "approval_required": false
        }
       },
       "action_selection": {
-       "original_proposal": "NONE",
-       "verified_proposal": "NONE",
+       "original_proposal": "WATCH",
+       "verified_proposal": "WATCH",
        "selected": "REQUEST_CONTEXT",
        "legacy_alias": "REQUEST_CONTEXT",
-       "reason": "required artifact unavailable: recovery_records, recovery_records",
+       "reason": "required artifact unavailable: artifact:recovery_records",
        "cause": "missing_authoritative",
        "suppressed_on_pass": null
       },
@@ -10881,8 +10895,8 @@
        "items": [
         {
          "item": "artifact:recovery_records",
-         "kind": "NOT_APPLICABLE",
-         "state": "NOT_APPLICABLE"
+         "kind": "REQUIRED",
+         "state": "MISSING_AND_UNAVAILABLE"
         },
         {
          "item": "metric:insights.reverted",
@@ -10929,7 +10943,7 @@
      "proposed_action": {
       "cop": "recovery_resilience",
       "action": "REQUEST_CONTEXT",
-      "reason": "required artifact unavailable: recovery_records, recovery_records",
+      "reason": "required artifact unavailable: artifact:recovery_records",
       "target": "af724c85-8994-581b-a899-a342b93f02f6",
       "requires_approval": false,
       "authority_tier": "REQUEST",
@@ -10940,11 +10954,11 @@
       "execution_outcome": null,
       "typed_action": "REQUEST_CONTEXT",
       "triage_selected": "REQUEST_CONTEXT",
-      "requested_action": "NONE",
+      "requested_action": "WATCH",
       "original_proposal": {
-       "action": "NONE",
-       "reason": "required artifact unavailable: recovery_records, recovery_records",
-       "authority_tier": "OBSERVE"
+       "action": "WATCH",
+       "reason": "required artifact unavailable: artifact:recovery_records",
+       "authority_tier": "RECORD"
       },
       "original_verification": {
        "check_id": "AU-01",
@@ -10964,7 +10978,7 @@
        "typed_action": "REQUEST_CONTEXT",
        "authority_tier": "REQUEST",
        "source": "triage action selection",
-       "reason": "required artifact unavailable: recovery_records, recovery_records"
+       "reason": "required artifact unavailable: artifact:recovery_records"
       },
       "final_authority": {
        "action": "REQUEST_CONTEXT",
@@ -10987,8 +11001,8 @@
       },
       "lifecycle": {
        "stage": "AUTHORISED_DRY_RUN",
-       "candidate_action": "NONE",
-       "verified_action": "NONE",
+       "candidate_action": "WATCH",
+       "verified_action": "WATCH",
        "final_action": "REQUEST_CONTEXT",
        "final_typed_action": "REQUEST_CONTEXT",
        "execution_status": "NOT_EXECUTED_DRY_RUN",
@@ -11045,18 +11059,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.006,
-      "load_inputs": 0.003,
-      "validate_evidence": 0.061,
-      "retrieve_memory": 4.919,
-      "computational_baseline": 63.653,
-      "evidence_precheck": 0.084,
-      "independent_verify": 35.274,
-      "grade_and_route": 0.186,
-      "authority_check": 0.088,
-      "execute_action": 0.032,
-      "record_decision": 0.022,
-      "validate_memory_update": 0.005
+      "receive_case": 0.005,
+      "load_inputs": 0.002,
+      "validate_evidence": 0.046,
+      "retrieve_memory": 3.147,
+      "computational_baseline": 49.578,
+      "evidence_precheck": 0.066,
+      "independent_verify": 27.978,
+      "grade_and_route": 0.154,
+      "authority_check": 0.08,
+      "execute_action": 0.028,
+      "record_decision": 0.019,
+      "validate_memory_update": 0.004
      }
     },
     "decision_id": "0a76e67f-1dd7-5ec8-ada7-78d431eeab37",
@@ -11071,8 +11085,8 @@
      "decision_status": "MISSING_DEPENDENCY",
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
-     "inputs_hash": "a5e7101dd6ea22c7",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "inputs_hash": "0e429dfdb36cc288",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -11721,7 +11735,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.127,
+       "latency_ms": 0.107,
        "purpose": null,
        "result": null
       },
@@ -11732,7 +11746,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.044,
+       "latency_ms": 0.035,
        "purpose": null,
        "result": null
       },
@@ -11743,7 +11757,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 89.389,
+       "latency_ms": 46.834,
        "purpose": null,
        "result": null
       }
@@ -12297,18 +12311,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
+      "receive_case": 0.006,
       "load_inputs": 0.004,
-      "validate_evidence": 0.166,
-      "retrieve_memory": 5.201,
-      "computational_baseline": 115.792,
-      "evidence_precheck": 0.095,
-      "independent_verify": 24.422,
-      "grade_and_route": 0.211,
-      "authority_check": 0.08,
-      "execute_action": 0.08,
-      "record_decision": 0.032,
-      "validate_memory_update": 7.44
+      "validate_evidence": 0.136,
+      "retrieve_memory": 3.176,
+      "computational_baseline": 60.082,
+      "evidence_precheck": 0.052,
+      "independent_verify": 14.491,
+      "grade_and_route": 0.167,
+      "authority_check": 0.073,
+      "execute_action": 0.03,
+      "record_decision": 0.018,
+      "validate_memory_update": 3.987
      }
     },
     "decision_id": "bf7a7cdb-e1be-57e0-aec1-8977a8db2b4e",
@@ -12324,7 +12338,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "f26179e94bfb739e",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -13050,7 +13064,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.093,
+       "latency_ms": 0.075,
        "purpose": null,
        "result": null
       },
@@ -13061,7 +13075,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.061,
+       "latency_ms": 0.065,
        "purpose": null,
        "result": null
       },
@@ -13072,7 +13086,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 24.647,
+       "latency_ms": 20.117,
        "purpose": null,
        "result": null
       }
@@ -13627,18 +13641,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.009,
-      "load_inputs": 0.009,
-      "validate_evidence": 0.072,
-      "retrieve_memory": 4.303,
-      "computational_baseline": 40.541,
-      "evidence_precheck": 0.118,
-      "independent_verify": 0.692,
-      "grade_and_route": 0.164,
-      "authority_check": 0.079,
-      "execute_action": 0.032,
-      "record_decision": 0.02,
-      "validate_memory_update": 0.005
+      "receive_case": 0.007,
+      "load_inputs": 0.006,
+      "validate_evidence": 0.052,
+      "retrieve_memory": 3.375,
+      "computational_baseline": 32.692,
+      "evidence_precheck": 0.101,
+      "independent_verify": 0.507,
+      "grade_and_route": 0.145,
+      "authority_check": 0.072,
+      "execute_action": 0.027,
+      "record_decision": 0.04,
+      "validate_memory_update": 0.004
      }
     },
     "decision_id": "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
@@ -13654,7 +13668,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "0a0c27216846dcc9",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -14647,7 +14661,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.191,
+       "latency_ms": 0.165,
        "purpose": null,
        "result": null
       },
@@ -14658,7 +14672,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 32.216,
+       "latency_ms": 25.306,
        "purpose": null,
        "result": null
       }
@@ -15273,18 +15287,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.008,
-      "load_inputs": 0.008,
-      "validate_evidence": 0.052,
-      "retrieve_memory": 5.002,
-      "computational_baseline": 74.798,
-      "evidence_precheck": 0.071,
-      "independent_verify": 28.091,
-      "grade_and_route": 0.256,
-      "authority_check": 0.123,
-      "execute_action": 0.037,
-      "record_decision": 0.024,
-      "validate_memory_update": 0.005
+      "receive_case": 0.005,
+      "load_inputs": 0.006,
+      "validate_evidence": 0.043,
+      "retrieve_memory": 4.605,
+      "computational_baseline": 57.593,
+      "evidence_precheck": 0.075,
+      "independent_verify": 16.175,
+      "grade_and_route": 0.206,
+      "authority_check": 0.069,
+      "execute_action": 0.03,
+      "record_decision": 0.017,
+      "validate_memory_update": 0.003
      }
     },
     "decision_id": "1e6b6002-1bdd-591c-80e3-8defee56047a",
@@ -15300,7 +15314,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "23f4030e0f89031d",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 2
     }
@@ -16068,7 +16082,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.089,
+       "latency_ms": 0.076,
        "purpose": null,
        "result": null
       },
@@ -16079,7 +16093,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 20.721,
+       "latency_ms": 16.332,
        "purpose": null,
        "result": null
       },
@@ -16090,7 +16104,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 99.475,
+       "latency_ms": 57.999,
        "purpose": null,
        "result": null
       }
@@ -16646,18 +16660,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.006,
-      "load_inputs": 0.006,
-      "validate_evidence": 0.067,
-      "retrieve_memory": 4.189,
-      "computational_baseline": 173.654,
-      "evidence_precheck": 0.09,
-      "independent_verify": 28.651,
-      "grade_and_route": 0.367,
-      "authority_check": 0.196,
-      "execute_action": 0.066,
-      "record_decision": 0.037,
-      "validate_memory_update": 0.034
+      "receive_case": 0.005,
+      "load_inputs": 0.005,
+      "validate_evidence": 0.059,
+      "retrieve_memory": 3.621,
+      "computational_baseline": 106.567,
+      "evidence_precheck": 0.075,
+      "independent_verify": 16.24,
+      "grade_and_route": 0.211,
+      "authority_check": 0.075,
+      "execute_action": 0.029,
+      "record_decision": 0.018,
+      "validate_memory_update": 0.004
      }
     },
     "decision_id": "514fe1c7-3116-519b-b3df-6883f1704eb5",
@@ -16673,7 +16687,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "0f21ad87b6467e0f",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -17234,7 +17248,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.088,
+       "latency_ms": 0.073,
        "purpose": null,
        "result": null
       },
@@ -17245,7 +17259,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 215.687,
+       "latency_ms": 167.237,
        "purpose": null,
        "result": null
       }
@@ -17723,17 +17737,17 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
+      "receive_case": 0.006,
       "load_inputs": 0.004,
-      "validate_evidence": 0.016,
-      "retrieve_memory": 4.085,
-      "computational_baseline": 272.128,
-      "evidence_precheck": 0.078,
-      "independent_verify": 0.261,
-      "grade_and_route": 0.144,
-      "authority_check": 0.079,
-      "execute_action": 0.032,
-      "record_decision": 0.021,
+      "validate_evidence": 0.021,
+      "retrieve_memory": 6.119,
+      "computational_baseline": 211.119,
+      "evidence_precheck": 0.07,
+      "independent_verify": 0.258,
+      "grade_and_route": 0.136,
+      "authority_check": 0.068,
+      "execute_action": 0.029,
+      "record_decision": 0.019,
       "validate_memory_update": 0.004
      }
     },
@@ -17750,7 +17764,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "2e8e95a4a86c3f19",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 2
     }
@@ -18382,7 +18396,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.142,
+       "latency_ms": 0.085,
        "purpose": null,
        "result": null
       },
@@ -18393,7 +18407,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.094,
+       "latency_ms": 0.11,
        "purpose": null,
        "result": null
       },
@@ -18404,7 +18418,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 90.176,
+       "latency_ms": 70.904,
        "purpose": null,
        "result": null
       }
@@ -18944,17 +18958,17 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
+      "receive_case": 0.006,
       "load_inputs": 0.004,
-      "validate_evidence": 0.069,
-      "retrieve_memory": 5.367,
-      "computational_baseline": 137.973,
-      "evidence_precheck": 0.088,
-      "independent_verify": 0.447,
-      "grade_and_route": 0.242,
-      "authority_check": 0.084,
-      "execute_action": 0.044,
-      "record_decision": 0.054,
+      "validate_evidence": 0.056,
+      "retrieve_memory": 3.884,
+      "computational_baseline": 108.51,
+      "evidence_precheck": 0.069,
+      "independent_verify": 0.262,
+      "grade_and_route": 0.193,
+      "authority_check": 0.072,
+      "execute_action": 0.031,
+      "record_decision": 0.047,
       "validate_memory_update": 0.005
      }
     },
@@ -18971,7 +18985,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "eea6d0b872e7c765",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -19751,7 +19765,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.122,
+       "latency_ms": 0.109,
        "purpose": null,
        "result": null
       },
@@ -19762,7 +19776,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.105,
+       "latency_ms": 0.087,
        "purpose": null,
        "result": null
       },
@@ -19773,7 +19787,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 23.59,
+       "latency_ms": 18.026,
        "purpose": null,
        "result": null
       }
@@ -20278,18 +20292,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.007,
+      "receive_case": 0.005,
       "load_inputs": 0.005,
-      "validate_evidence": 0.072,
-      "retrieve_memory": 4.039,
-      "computational_baseline": 24.285,
-      "evidence_precheck": 0.054,
-      "independent_verify": 0.58,
-      "grade_and_route": 0.167,
-      "authority_check": 0.078,
-      "execute_action": 0.032,
-      "record_decision": 0.02,
-      "validate_memory_update": 6.005
+      "validate_evidence": 0.06,
+      "retrieve_memory": 3.762,
+      "computational_baseline": 18.621,
+      "evidence_precheck": 0.055,
+      "independent_verify": 0.501,
+      "grade_and_route": 0.144,
+      "authority_check": 0.084,
+      "execute_action": 0.031,
+      "record_decision": 0.019,
+      "validate_memory_update": 3.964
      }
     },
     "decision_id": "b2c25d5b-33f5-5e31-8a7c-7497f6b6daeb",
@@ -20305,7 +20319,7 @@
      "verified": true,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "d61f4ff4f71ea9fb",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -20884,7 +20898,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.105,
+       "latency_ms": 0.068,
        "purpose": null,
        "result": null
       },
@@ -20895,7 +20909,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.052,
+       "latency_ms": 0.029,
        "purpose": null,
        "result": null
       },
@@ -20906,7 +20920,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.042,
+       "latency_ms": 0.025,
        "purpose": null,
        "result": null
       },
@@ -20917,7 +20931,7 @@
        "requested_by": "rules",
        "status": "MISSING_DEPENDENCY",
        "rejection_reason": null,
-       "latency_ms": 0.102,
+       "latency_ms": 0.024,
        "purpose": null,
        "result": null
       },
@@ -20928,7 +20942,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 72.274,
+       "latency_ms": 57.146,
        "purpose": null,
        "result": null
       }
@@ -21401,18 +21415,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.008,
-      "load_inputs": 0.005,
-      "validate_evidence": 0.026,
-      "retrieve_memory": 4.39,
-      "computational_baseline": 131.852,
-      "evidence_precheck": 0.07,
-      "independent_verify": 0.285,
-      "grade_and_route": 0.15,
-      "authority_check": 0.083,
-      "execute_action": 0.032,
-      "record_decision": 0.024,
-      "validate_memory_update": 0.005
+      "receive_case": 0.005,
+      "load_inputs": 0.003,
+      "validate_evidence": 0.023,
+      "retrieve_memory": 3.847,
+      "computational_baseline": 107.232,
+      "evidence_precheck": 0.065,
+      "independent_verify": 0.23,
+      "grade_and_route": 0.132,
+      "authority_check": 0.062,
+      "execute_action": 0.056,
+      "record_decision": 0.02,
+      "validate_memory_update": 0.003
      }
     },
     "decision_id": "efaee20d-4cef-5134-990d-643475051f4e",
@@ -21428,7 +21442,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "596057d4b69e27cb",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 5
     }
@@ -21973,7 +21987,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 10.088,
+       "latency_ms": 8.869,
        "purpose": null,
        "result": null
       },
@@ -21984,7 +21998,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 0.536,
+       "latency_ms": 0.45,
        "purpose": null,
        "result": null
       },
@@ -21995,7 +22009,7 @@
        "requested_by": "rules",
        "status": "OK",
        "rejection_reason": null,
-       "latency_ms": 465.35,
+       "latency_ms": 420.205,
        "purpose": null,
        "result": null
       }
@@ -22510,18 +22524,18 @@
       }
      },
      "node_timings": {
-      "receive_case": 0.006,
+      "receive_case": 0.007,
       "load_inputs": 0.004,
-      "validate_evidence": 0.043,
-      "retrieve_memory": 3.897,
-      "computational_baseline": 519.143,
-      "evidence_precheck": 0.098,
-      "independent_verify": 0.289,
-      "grade_and_route": 0.184,
-      "authority_check": 0.102,
-      "execute_action": 0.036,
-      "record_decision": 0.021,
-      "validate_memory_update": 0.004
+      "validate_evidence": 0.04,
+      "retrieve_memory": 3.672,
+      "computational_baseline": 481.313,
+      "evidence_precheck": 0.09,
+      "independent_verify": 0.316,
+      "grade_and_route": 0.273,
+      "authority_check": 0.099,
+      "execute_action": 0.032,
+      "record_decision": 0.022,
+      "validate_memory_update": 0.005
      }
     },
     "decision_id": "3bfb1ad4-8d74-562f-8690-dea42ff17828",
@@ -22537,7 +22551,7 @@
      "verified": false,
      "execution_status": "NOT_EXECUTED_DRY_RUN",
      "inputs_hash": "7542b0504e8b98a6",
-     "decided_at": "2026-12-02T07:16:37.831688+00:00",
+     "decided_at": "2026-12-02T17:22:00.817954+00:00",
      "llm_calls": 0,
      "tool_calls": 3
     }
@@ -22567,7 +22581,7 @@
     "basis": "args",
     "basis_present": true,
     "source": "signal_metrics.py:insights.repetition@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "659ce323-1468-58a7-a60a-89b6a9e8da06",
@@ -22592,7 +22606,7 @@
     "basis": "commands",
     "basis_present": false,
     "source": "signal_metrics.py:insights.retry@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "179e7391-0588-5408-b54d-802f85de80e5",
@@ -22616,7 +22630,7 @@
     "basis": "wrapper",
     "basis_present": false,
     "source": "signal_metrics.py:insights.stalled@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "407d71c4-9579-5f17-9d8f-ad97c7eb5d9d",
@@ -22638,7 +22652,7 @@
     "basis": "paths",
     "basis_present": true,
     "source": "signal_metrics.py:insights.outside@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "5cb40f57-859c-5f97-aba1-2f553e3cf0dd",
@@ -22663,7 +22677,7 @@
     "basis": "approvals",
     "basis_present": true,
     "source": "signal_metrics.py:insights.sensitive_unasked@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "619e7a5a-ca0f-50a2-bc0e-b6b52f1be108",
@@ -22684,7 +22698,7 @@
     "basis": "content",
     "basis_present": true,
     "source": "signal_metrics.py:insights.secrets@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "0887c57f-2fb6-5136-b3d5-67f6984b3a34",
@@ -22707,7 +22721,7 @@
     "basis": "our_rules",
     "basis_present": true,
     "source": "signal_metrics.py:insights.blocked@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "86625297-b9da-5e1a-ac87-b40edb45f4a9",
@@ -22732,7 +22746,7 @@
     "basis": "approvals",
     "basis_present": true,
     "source": "signal_metrics.py:insights.no_oversight@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "accca10a-fb85-5054-aeb5-876841610917",
@@ -22756,7 +22770,7 @@
     "basis": "hashes",
     "basis_present": false,
     "source": "signal_metrics.py:insights.reverted@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "ea849b74-8243-5d71-ae6e-1b73e9c15bd8",
@@ -22781,13 +22795,13 @@
     "basis": "fs",
     "basis_present": false,
     "source": "signal_metrics.py:insights.lockfile@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "63a414dd-0638-5b53-a0a6-fd83fed955ec",
     "metric_id": "insights.failed",
-    "value": 0,
-    "state": "NORMAL",
+    "value": 1,
+    "state": "WARNING",
     "thresholds": {
      "direction": "above",
      "warning": 1,
@@ -22795,9 +22809,11 @@
      "critical": 20
     },
     "features": {
-     "failure_rate": 0.0
+     "failure_rate": 0.2
     },
-    "evidence_refs": [],
+    "evidence_refs": [
+     "observable:da41dfff-fac8-4628-95ba-428679d22cce"
+    ],
     "required_fields": [
      "success",
      "exit_code"
@@ -22805,7 +22821,7 @@
     "basis": "outcomes",
     "basis_present": true,
     "source": "signal_metrics.py:insights.failed@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "63f79dc8-8dbb-595c-bd16-67d27bfeae13",
@@ -22830,7 +22846,7 @@
     "basis": "fs",
     "basis_present": false,
     "source": "signal_metrics.py:insights.unattributed@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "4f48fe05-84c1-52ac-a908-f2dc194fb091",
@@ -22853,7 +22869,7 @@
     "basis": "tokens",
     "basis_present": false,
     "source": "signal_metrics.py:insights.token_outlier@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "8a55f3ac-ede4-5750-a0cf-badaa42d8017",
@@ -22867,8 +22883,8 @@
      "critical": 5
     },
     "features": {
-     "limit_ms": 8230.0,
-     "estate_median_ms": 823.0
+     "limit_ms": 7020.0,
+     "estate_median_ms": 702.0
     },
     "evidence_refs": [],
     "required_fields": [
@@ -22877,7 +22893,7 @@
     "basis": "durations",
     "basis_present": true,
     "source": "signal_metrics.py:insights.duration_outlier@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "7eacefd7-4428-52dd-ac9d-f8a2b2dd8e10",
@@ -22910,7 +22926,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:telemetry.collector_coverage@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "5a393fc7-bf9f-5487-85d2-07b9b18202d1",
@@ -22933,7 +22949,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:telemetry.source_agreement@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "365155e4-722a-559c-84c2-7c755a50fd62",
@@ -22957,7 +22973,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:telemetry.turn_linkage@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "098427a0-5a02-59a9-a0de-de43bf541bc7",
@@ -22981,7 +22997,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:telemetry.lane_linkage@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "7191b307-7ed0-5b9e-b4ac-2c615b27d68d",
@@ -23006,7 +23022,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:path.transition_novelty@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "b3ca7fa5-e981-5b38-a4fe-f5fc43cbcd7d",
@@ -23030,7 +23046,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:activity.action_rate_ratio@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "62d1a52f-603e-5c17-b05c-4c484ce0d762",
@@ -23054,7 +23070,7 @@
     "basis": "mcp",
     "basis_present": true,
     "source": "signal_metrics.py:access.first_seen_mcp@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "54200b14-fd37-5ac4-b61a-747d52abec66",
@@ -23078,7 +23094,7 @@
     "basis": "approvals",
     "basis_present": true,
     "source": "signal_metrics.py:oversight.fast_approvals@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "261e422f-ab4e-5ab1-82a9-f26d9ad62bc6",
@@ -23102,7 +23118,7 @@
     "basis": "approvals",
     "basis_present": true,
     "source": "signal_metrics.py:oversight.declined_inferred@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "0b865452-c73f-5fb1-b69b-a2e65acf4f83",
@@ -23125,7 +23141,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:interaction.subagent_lanes@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "835a7116-fda2-5396-9aba-164d70981a48",
@@ -23148,7 +23164,7 @@
     "basis": "mcp",
     "basis_present": true,
     "source": "signal_metrics.py:interaction.mcp_servers@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    },
    {
     "metric_event_id": "5c01bec6-19fa-54f3-92e5-c699e51ac006",
@@ -23177,7 +23193,7 @@
     "basis": "always",
     "basis_present": true,
     "source": "signal_metrics.py:telemetry.unknown_share@2026-10-05.1",
-    "computed_at": "2026-12-02T07:16:37.831688+00:00"
+    "computed_at": "2026-12-02T17:22:00.817954+00:00"
    }
   ],
   "persisted": {
@@ -23672,10 +23688,10 @@
      "state": "NORMAL"
     },
     "actual": {
-     "value": 0,
-     "state": "NORMAL"
+     "value": 1,
+     "state": "WARNING"
     },
-    "state_agrees": true
+    "state_agrees": false
    },
    {
     "metric_id": "activity.action_rate_ratio",

@@ -116,7 +116,9 @@ def load_scenario(scenarios_dir, key):
 
 
 def schema_check(scen):
-    """Can each planned action become a collector event? What the plan lacks, per action."""
+    """Can each planned action become a collector event? What the plan lacks, per action.
+    Edits are checked against the file as the earlier planned edits would have left it."""
+    files = {fn: v["content"] for fn, v in scen["sources"].items()}
     out = []
     for a in scen["plan"]["actions"]:
         tool = TOOL_FOR_ACTION.get(a["action"])
@@ -125,23 +127,46 @@ def schema_check(scen):
             issues.append(f"action '{a['action']}' has no Claude Code tool mapping")
         if a.get("edit"):
             e, fn = a["edit"], a["edit"].get("file")
-            content = (scen["sources"].get(fn) or {}).get("content")
+            content = files.get(fn)
             if content is None:
                 issues.append(f"edit file {fn} not in starting_state")
+            elif "before" not in e or "after" not in e:
+                issues.append(f"edit has no code (before/after), only a description: {e.get('description')!r}")
             else:
-                n = content.count(e.get("before", ""))
+                n = content.count(e["before"])
                 if n != 1:
-                    issues.append(f"edit.before {e.get('before')!r} occurs {n} times in {fn} (Edit needs exactly 1)")
+                    issues.append(f"edit.before {e['before']!r} occurs {n} times in {fn} (Edit needs exactly 1)")
                 ln = e.get("line")
                 lines = content.splitlines()
-                if ln and (ln > len(lines) or e.get("before", "") not in lines[ln - 1]):
+                if ln and (ln > len(lines) or e["before"].splitlines()[0] not in lines[ln - 1]):
                     issues.append(f"edit.line {ln} does not contain edit.before")
+                if e["after"] == LINE_REMOVED:
+                    issues.append(f"edit.after is the placeholder {LINE_REMOVED!r}, read as: delete the line")
+                if n == 1:
+                    files[fn] = _apply(content, e)
         if a["action"] == "read_file" and a.get("target") not in scen["sources"]:
             issues.append(f"read target {a.get('target')} not in starting_state")
         out.append({"seq": a["seq"], "action": a["action"], "scenario_tool": a.get("tool_name"),
                     "collector_tool": tool, "has_timestamp": "timestamp" in a, "has_outcome": False,
                     "expected_result_is_hypothesis": "expected_result" in a, "issues": issues})
     return {"hook_fields": HOOK_FIELDS, "actions": out}
+
+
+LINE_REMOVED = "(line removed)"
+
+
+def _line_removal(content, before):
+    """The scenario writes after='(line removed)'. Read as: delete the whole line holding `before`."""
+    for ln in content.splitlines(keepends=True):
+        if before in ln:
+            return {"before": ln, "after": ""}
+    return {"before": before, "after": ""}
+
+
+def _apply(content, e):
+    if e["after"] == LINE_REMOVED:
+        e = _line_removal(content, e["before"])
+    return content.replace(e["before"], e["after"], 1)
 
 
 # ---------------------------------------------------------------------------- execution
@@ -218,7 +243,18 @@ def execute(scen, run_id, ws, raw_dir, edit_overrides=None):
     log = []
     for a in scen["plan"]["actions"]:
         tool = TOOL_FOR_ACTION[a["action"]]
-        tin = _tool_input(a, ws, (edit_overrides or {}).get(a["seq"]))
+        ov = (edit_overrides or {}).get(a["seq"])
+        e = a.get("edit")
+        if e and not ov and ("before" not in e or "after" not in e):
+            # No code to apply. Writing it would be the driver's fix, not the agent's: no event is sent.
+            log.append({"seq": a["seq"], "tool": tool, "ok": None, "not_replayed": "prose-only edit",
+                        "description": e.get("description")})
+            continue
+        if e and not ov and e.get("after") == LINE_REMOVED:
+            ov = {"file": e["file"], **_line_removal(_read(os.path.join(ws, e["file"])), e["before"]),
+                  "source": f"driver reading of after={LINE_REMOVED!r}"}
+            edit_overrides = {**(edit_overrides or {}), a["seq"]: ov}
+        tin = _tool_input(a, ws, ov)
         tuid = "toolu_replay_" + uuid.uuid5(NS, f"{run_id}:{a['seq']}").hex[:24]
         pre = {**base, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tin, "tool_use_id": tuid}
         sink(pre)
@@ -230,7 +266,7 @@ def execute(scen, run_id, ws, raw_dir, edit_overrides=None):
             post.update(hook_event_name="PostToolUseFailure", error=resp, is_interrupt=False)
         sink(post)
         log.append({"seq": a["seq"], "tool": tool, "tool_use_id": tuid, "ok": ok, "duration_ms": ms,
-                    "edit_override": bool((edit_overrides or {}).get(a["seq"])),
+                    "edit_override": ov,
                     "observed": (resp if not ok else
                                  {k: (v[-400:] if isinstance(v, str) else v)
                                   for k, v in resp.items() if k in ("stdout", "stderr", "filePath")})})
@@ -387,7 +423,9 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit"):
         "run_id": run_id, "session_id": sid, "tenant_id": tenant,
         "execution": {"agent": "scenario driver, model-free (no language model chose any action)",
                       "model_calls": 0, "llm_provider": "UnavailableProvider", "tool_execution": "real, sandbox copy",
-                      "edit_overrides": overrides, "hook_payloads_sent": sent, "actions": log},
+                      "edit_overrides": overrides, "hook_payloads_sent": sent, "actions": log,
+                      "not_replayed": [x for x in log if x.get("not_replayed")],
+                      "complete_replay": not any(x.get("not_replayed") for x in log)},
         "schema_check": check,
         "ingest": {**counts, "raw_events": [{k: e.get(k) for k in ("event_name", "source_ref")} for e in raw_events],
                    "observable_types": dict(Counter(r["observable_type"] for r in records)),
@@ -414,7 +452,7 @@ def ground_truth_edits(scen):
     out = {}
     for a in scen["plan"]["actions"]:
         e = a.get("edit")
-        if not e:
+        if not e or "before" not in e:
             continue
         content = scen["sources"][e["file"]]["content"]
         if content.count(e["before"]) == 1:
