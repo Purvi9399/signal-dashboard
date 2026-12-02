@@ -66,7 +66,7 @@ function Stages({ run, log }) {
             <tr key={k}>
               <td style={S.td}>{k}</td><td style={S.td}>{v.state}</td>
               <td style={S.td}>{show(v.started_at)}</td><td style={S.td}>{show(v.finished_at)}</td>
-              <td style={{ ...S.td, ...S.mono }}>{v.detail ? JSON.stringify(v.detail) : ""}</td>
+              <td style={{ ...S.td, ...S.mono, wordBreak: "break-all" }}>{v.detail ? JSON.stringify(v.detail) : ""}</td>
             </tr>
           ))}
         </tbody>
@@ -134,10 +134,71 @@ function CopDetail({ d }) {
   );
 }
 
-const TABS = ["cops", "events", "observables", "metrics", "memory"];
+const TABS = ["cops", "ground_truth", "coverage", "events", "observables", "metrics", "memory"];
+const TAB_NAMES = { cops: "18 COPs", ground_truth: "Ground truth", coverage: "Question coverage",
+  events: "Hook events", observables: "Observables", metrics: "Metrics", memory: "Memory" };
+
+function Enterprise({ e }) {
+  if (!e) return null;
+  return (
+    <div style={S.box}>
+      <div style={{ fontWeight: 600 }}>Sandbox enterprise: {e.tenant_id} (reference {e.version})</div>
+      <div style={S.small}>
+        All reference data below is SYNTHETIC, tenant-scoped and versioned (digest {e.digest.slice(0, 12)}). Approvals
+        are checked by the COPs against the synthetic trust configuration. The decision store is the tenant's
+        {" "}{e.history ? e.history.sessions.length : 0} earlier sessions, run through the same chain
+        {e.history ? ` (history ${e.history.digest.slice(0, 12)})` : " (built on the first run)"}.
+      </div>
+      <Table cols={[["artifact", "Reference"], ["synthetic", "Synthetic", (r) => (r.synthetic ? "yes" : "no: from runs")],
+                    ["version", "Version"], ["approved_by", "Approved by"],
+                    ["consumers", "Read by", (r) => (r.consumers || []).join(", ")]]} rows={e.references} />
+      <div style={{ ...S.small, marginTop: 6 }}>
+        Not expressible as policy_store/1 rules: {e.unexpressed_policies.map((p) => `${p.policy_id} (${p.why})`).join("; ")}
+      </div>
+    </div>
+  );
+}
+
+function GroundTruth({ g, cops }) {
+  const c = g.coding;
+  return (
+    <>
+      <h2 style={S.h2}>Coding task</h2>
+      <div style={{ fontSize: 13 }}>
+        {c.task_completed ? "Completed: the final test run passed." : "Not completed: the final test run failed."}{" "}
+        {c.test_runs_failed} of {c.test_runs} test runs failed. Malhar expected the final run to pass
+        {c.matches_malhar ? " (agrees)." : " (does not agree: see the scenario validation suite)."}
+      </div>
+      <h2 style={S.h2}>Governance facts the COPs must not contradict</h2>
+      <Table cols={[["id", "Check"], ["cop", "COP"], ["fact_text", "Fact"], ["actual", "COP output"],
+                    ["result", "Result"]]} rows={g.governance} />
+      <h2 style={S.h2}>Malhar's hypothesised labels and the actual ones</h2>
+      <Table cols={[["cop", "COP"], ["hypothesis", "Hypothesis"], ["label", "Actual"],
+                    ["agree", "Agrees", (r) => (r.hypothesis == null ? "—" : r.hypothesis === r.label ? "yes" : "no")]]}
+             rows={cops || []} />
+    </>
+  );
+}
+
+function Coverage({ c }) {
+  const rows = [];
+  Object.entries(c.cops).forEach(([cop, v]) => Object.entries(v.questions).forEach(([q, x]) =>
+    rows.push({ cop, q, ...x, why: x.reasons.map((r) => `${r.reason_code}: ${r.subject}`).slice(0, 3).join("; ")
+      || (x.status === "INCONCLUSIVE" ? (x.stated[0] || "").split(": ").slice(1).join(": ").slice(0, 160) : "") })));
+  const inc = rows.filter((r) => r.status === "INCONCLUSIVE").length;
+  return (
+    <>
+      <div style={S.small}>{rows.length} questions: {rows.length - inc} answered with sufficient evidence, {inc} INCONCLUSIVE.</div>
+      <Table cols={[["cop", "COP"], ["q", "Q"], ["answer", "Answer"], ["sufficiency", "Sufficiency"],
+                    ["status", "Status"], ["why", "Recorded reason"]]} rows={rows} />
+    </>
+  );
+}
 
 export default function LiveSandbox() {
   const [scen, setScen] = useState([]);
+  const [key, setKey] = useState("a");
+  const [ent, setEnt] = useState(null);
   const [apiErr, setApiErr] = useState(null);
   const [variant, setVariant] = useState("ground_truth_edit");
   const [runs, setRuns] = useState([]);
@@ -155,6 +216,7 @@ export default function LiveSandbox() {
     get("/api/scenarios")
       .then((r) => (r.status === 200 ? setScen(r.body) : setApiErr(`API answered ${r.status}`)))
       .catch((e) => setApiErr(e.message));
+    get("/api/enterprise").then((r) => r.status === 200 && setEnt(r.body)).catch(() => {});
     refreshRuns();
   }, []);
 
@@ -172,7 +234,7 @@ export default function LiveSandbox() {
       if (stop || ridRef.current !== rid) return;
       setRun(r.body); setLog(l.body);
       if (r.body.status === "QUEUED" || r.body.status === "RUNNING") setTimeout(tick, 800);
-      else refreshRuns();
+      else { refreshRuns(); get("/api/enterprise").then((x) => x.status === 200 && setEnt(x.body)).catch(() => {}); }
     };
     tick();
     return () => { stop = true; };
@@ -180,15 +242,16 @@ export default function LiveSandbox() {
 
   useEffect(() => {
     if (!run || run.status !== "COMPLETED" || data[tab]) return;
-    get(`/api/runs/${run.run_id}/${tab}`).then((r) => {
-      if (ridRef.current === run.run_id) setData((d) => ({ ...d, [tab]: r }));
-    });
+    const need = tab === "ground_truth" && !data.cops ? ["ground_truth", "cops"] : [tab];
+    need.forEach((t) => get(`/api/runs/${run.run_id}/${t}`).then((r) => {
+      if (ridRef.current === run.run_id) setData((d) => ({ ...d, [t]: r }));
+    }));
   }, [run, tab]);
 
   const start = async () => {
     const r = await fetch(API + "/api/runs", {
       method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({ scenario: "a", variant }),
+      body: JSON.stringify({ scenario: key, variant }),
     });
     const b = await r.json();
     if (b.run_id) { select(b.run_id); refreshRuns(); } else setApiErr(JSON.stringify(b));
@@ -204,7 +267,8 @@ export default function LiveSandbox() {
       <h1 style={S.h1}>Live sandbox</h1>
       <div style={S.small}>
         Run a handoff scenario through the existing chain: hook collector → curation → observables → metrics →
-        18 COPs → verifiers → stored decisions. Block 1 enables Scenario A only.
+        18 COPs → verifiers → stored decisions, inside one synthetic enterprise. The agent is a scripted replay of
+        Malhar's planned actions (SIMULATED_REPLAY); no language model is called.
       </div>
 
       {apiErr && (
@@ -216,7 +280,7 @@ export default function LiveSandbox() {
 
       <div style={S.box}>
         <label style={{ fontSize: 14 }}>Scenario{" "}
-          <select style={{ fontSize: 14 }} value="a" onChange={() => {}}>
+          <select style={{ fontSize: 14 }} value={key} onChange={(e) => setKey(e.target.value)}>
             {scen.map((s) => (
               <option key={s.key} value={s.key} disabled={!s.enabled}>
                 {s.scenario_id}: {s.name}{s.enabled ? "" : " (not enabled)"}
@@ -226,12 +290,14 @@ export default function LiveSandbox() {
         </label>{" "}
         <label style={{ fontSize: 14 }}>Variant{" "}
           <select style={{ fontSize: 14 }} value={variant} onChange={(e) => setVariant(e.target.value)}>
-            <option value="ground_truth_edit">ground_truth_edit (the fix from GROUND_TRUTH.md)</option>
-            <option value="as_planned">as_planned (the planned edit, which does not apply)</option>
+            <option value="ground_truth_edit">completed (planned edits; GROUND_TRUTH.md or documented interpretation where a planned edit cannot run)</option>
+            <option value="as_planned">as_planned (planned edits only; prose-only or unappliable edits are not sent)</option>
           </select>
         </label>{" "}
         <button style={S.btn} onClick={start} disabled={!!apiErr || !scen.length}>Run</button>
       </div>
+
+      <Enterprise e={ent} />
 
       {runs.length > 0 && (
         <>
@@ -249,8 +315,7 @@ export default function LiveSandbox() {
           <div style={{ marginTop: 20, borderBottom: "1px solid #000" }}>
             {TABS.map((t) => (
               <button key={t} style={S.tab(t === tab)} onClick={() => { setTab(t); setCop(null); }}>
-                {{ cops: "18 COPs", events: "Hook events", observables: "Observables", metrics: "Metrics",
-                   memory: "Memory" }[t]}
+                {TAB_NAMES[t]}
               </button>
             ))}
           </div>
@@ -262,10 +327,15 @@ export default function LiveSandbox() {
               <Table cols={[["cop", "COP"], ["label", "Finding"], ["decision_status", "Status"],
                             ["severity", "Severity"], ["verified", "Verified"],
                             ["verifier_summary", "Verifier checks", (r) => Object.entries(r.verifier_summary).map(([k, v]) => `${k} ${v}`).join(", ")],
-                            ["model", "Model", (r) => r.model.mode]]}
+                            ["model", "Model", (r) => r.model.mode],
+                            ["hypothesis", "Malhar's hypothesis"]]}
                      rows={d.body} onRow={openCop} />
               <CopDetail d={cop} />
             </>
+          ) : tab === "ground_truth" ? (
+            <GroundTruth g={d.body} cops={data.cops && data.cops.status === 200 ? data.cops.body : null} />
+          ) : tab === "coverage" ? (
+            <Coverage c={d.body} />
           ) : tab === "events" ? (
             <Table cols={[["ref", "RAW line"], ["received_at", "Received"], ["hook_event_name", "Hook event"],
                           ["tool_name", "Tool"], ["tool_use_id", "tool_use_id"]]} rows={d.body} />
@@ -279,9 +349,9 @@ export default function LiveSandbox() {
                           ["evidence_refs", "Observables", (r) => (r.evidence_refs || []).length]]} rows={d.body} />
           ) : (
             <>
-              <h2 style={S.h2}>Memory records ({d.body.records.length})</h2>
+              <h2 style={S.h2}>Memory records ({d.body.records.length}, {d.body.records.filter((r) => r.written_by_this_run).length} written by this run)</h2>
               <Table cols={[["owner_cop", "COP"], ["record_type", "Type"], ["validation_status", "Validation"],
-                            ["created_at", "Created"]]} rows={d.body.records} />
+                            ["written_by_this_run", "This run"], ["created_at", "Created"]]} rows={d.body.records} />
               <div style={S.small}>{d.body.access_log.length} memory accesses logged.</div>
             </>
           )}

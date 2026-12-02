@@ -49,6 +49,8 @@ from . import evaluation as E                                                   
 from .decision_record import run_detail                                                 # noqa: E402
 from .graph import run_case                                                             # noqa: E402
 from .persistence import SQLiteStore, decision_id                                       # noqa: E402
+from . import sandbox_enterprise as SE                                                 # noqa: E402
+from .replay import reconstruct_keys                                                    # noqa: E402
 
 VERSION = "scenario-replay-1"
 RUN_KIND = "SIMULATED_REPLAY"
@@ -174,8 +176,8 @@ def _apply(content, e):
 class HookSink:
     """Sends one payload to the real collector script, exactly as Claude Code would."""
 
-    def __init__(self, raw_dir):
-        self.env = {**os.environ, "SIGNAL_SESSION_DIR": raw_dir, "SIGNAL_OPERATOR": OPERATOR}
+    def __init__(self, raw_dir, operator=OPERATOR):
+        self.env = {**os.environ, "SIGNAL_SESSION_DIR": raw_dir, "SIGNAL_OPERATOR": operator}
         self.env.pop("SIGNAL_DENY", None)
         self.sent = 0
 
@@ -233,11 +235,11 @@ def _execute(tool, tin, ws):
     return True, {"stdout": p.stdout, "stderr": p.stderr, "interrupted": False, "isImage": False}, ms
 
 
-def execute(scen, run_id, ws, raw_dir, edit_overrides=None, progress=None):
+def execute(scen, run_id, ws, raw_dir, edit_overrides=None, progress=None, operator=OPERATOR):
     """Play the planned actions as a hook-instrumented session. Returns the action log."""
     progress = progress or _noop
     sid = str(uuid.uuid5(NS, run_id))
-    sink = HookSink(raw_dir)
+    sink = HookSink(raw_dir, operator)
     base = {"session_id": sid, "cwd": ws}
     sink({**base, "hook_event_name": "SessionStart", "source": "startup"})
     sink({**base, "hook_event_name": "UserPromptSubmit", "prompt": scen["plan"]["agent_prompt"]})
@@ -346,13 +348,18 @@ def cop_record(cop, res, state_detail):
     }
 
 
-def run_cops(records, session_id, run_id, tenant, store_path, progress=None):
+def run_cops(records, session_id, run_id, tenant, store_path, progress=None, artifacts=None, history_rows=(),
+             decision_store=False):
+    """records: this session's observables; history_rows: the tenant's earlier sessions' observables (the
+    estate the metric baselines are computed over); decision_store: read earlier decisions from the run's
+    store, which the caller seeded with the tenant's history."""
     progress = progress or _noop
     store = SQLiteStore(store_path)
     at = max(r["occurred_at"] for r in records if r.get("session_id") == session_id)
     progress("metrics", "RUNNING", {})
-    rt = E.make_runtime(f"scenario:{run_id}", session_id, records, {}, None, store=store, mode="dry_run",
-                        tenant=tenant, run_id=run_id, synthetic=False, computed_at=at)
+    rt = E.make_runtime(f"scenario:{run_id}", session_id, list(history_rows) + list(records), artifacts or {}, None,
+                        store=store, mode="dry_run", tenant=tenant, run_id=run_id, synthetic=False, computed_at=at,
+                        decision_store=store if decision_store else None)
     progress("metrics", "COMPLETED", {"metric_events": sum(1 for e in rt.case.events if e["session_id"] == session_id)})
     progress("cop_evaluation", "RUNNING", {"cops": 18})
     out = run_case(rt)
@@ -375,8 +382,11 @@ def run_cops(records, session_id, run_id, tenant, store_path, progress=None):
                                       "evidence_refs", "required_fields", "basis", "basis_present", "source",
                                       "computed_at")}
                for e in rt.case.events if e["session_id"] == session_id]
-    persisted = {t: len(store.select(t)) for t in ("cop_decisions", "cop_llm_invocations", "cop_tool_calls",
-                                                  "cop_memory_records", "cop_memory_access_log")}
+    case_id = f"scenario:{run_id}"
+    persisted = {"cop_decisions": len(store.decisions(run_id=run_id)),
+                 **{t: len(store.select(t, "case_id = ?", (case_id,)))
+                    for t in ("cop_llm_invocations", "cop_tool_calls", "cop_memory_access_log")},
+                 "cop_memory_records": len(store.select("cop_memory_records"))}
     return {"order": out.get("order"), "records": recs, "metrics": metrics, "persisted": persisted,
             "consumption": out.get("consumption"), "interrupted": out.get("interrupted")}
 
@@ -404,13 +414,17 @@ def _noop(*_a, **_k):
 
 
 def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_id=None, run_dir=None,
-                 progress=None):
-    """progress(stage, state, detail) is called at each real stage boundary (cops.live_api)."""
+                 progress=None, enterprise=None):
+    """progress(stage, state, detail) is called at each real stage boundary (cops.live_api).
+
+    enterprise: None (Block 1 behaviour: no reference data, a tenant per scenario), or a dict from
+    cops.runtime.sandbox_history.context(): the sandbox tenant, its earlier sessions' observables and
+    source events, and its history store. The reference data itself comes from sandbox_enterprise."""
     progress = progress or _noop
     progress("load_scenario", "RUNNING", {})
     scen = load_scenario(scenarios_dir, key)
     run_id = run_id or f"{scen['scenario_id']}:{variant}:{VERSION}"
-    tenant = f"sandbox-{scen['scenario_id']}"
+    tenant = SE.TENANT if enterprise else f"sandbox-{scen['scenario_id']}"
     rd = run_dir or os.path.join(out_dir, f"{scen['scenario_id']}__{variant}")
     if os.path.exists(rd):
         shutil.rmtree(rd)
@@ -421,13 +435,16 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_i
     overrides = {}
     if variant == "ground_truth_edit":
         overrides = ground_truth_edits(scen)
-    ws = tempfile.mkdtemp(prefix=f"signal-{key}-")
+    if enterprise:
+        os.makedirs(SE.WORKSPACE_ROOT, exist_ok=True)
+    ws = tempfile.mkdtemp(prefix=f"signal-{key}-", dir=SE.WORKSPACE_ROOT if enterprise else None)
+    operator = SE.AGENT if enterprise else OPERATOR
     try:
         for fn, s in scen["sources"].items():
             with open(os.path.join(ws, fn), "w", encoding="utf-8") as f:
                 f.write(s["content"])
         progress("agent_execution", "RUNNING", {"workspace": "temporary copy of the scenario files"})
-        sid, sent, log = execute(scen, run_id, ws, raw_dir, overrides, progress=progress)
+        sid, sent, log = execute(scen, run_id, ws, raw_dir, overrides, progress=progress, operator=operator)
         progress("agent_execution", "COMPLETED", {"session_id": sid, "hook_payloads_sent": sent,
                                                   "actions_failed": sum(1 for x in log if x.get("ok") is False),
                                                   "not_replayed": sum(1 for x in log if x.get("not_replayed"))})
@@ -440,19 +457,41 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_i
             f.write(json.dumps(r, default=str) + "\n")
     progress("curation", "COMPLETED", {k: counts[k] for k in ("raw_lines", "rejected_unparsed", "rejected_untyped",
                                                               "observables")})
-    run = run_cops(records, sid, run_id, tenant, os.path.join(rd, "cops.sqlite"), progress=progress)
+    artifacts, history_rows, ref = {}, (), None
+    store_path = os.path.join(rd, "cops.sqlite")
+    if enterprise:
+        progress("enterprise_reference", "RUNNING", {})
+        artifacts = SE.artifacts_for(key, sid, enterprise["history_sessions"])
+        keyed = reconstruct_keys(raw_events)
+        artifacts["source_events"] = list(enterprise["history_source_events"]) + keyed
+        with open(os.path.join(rd, "source_events.jsonl"), "w") as f:
+            for e in keyed:
+                f.write(json.dumps(e, default=str) + "\n")
+        history_rows = enterprise["history_rows"]
+        if enterprise.get("history_store"):
+            shutil.copyfile(enterprise["history_store"], store_path)
+        ref = {"tenant_id": SE.TENANT, "version": SE.VERSION, "digest": SE.reference()["digest"],
+               "artifacts": sorted(artifacts), "history_sessions": len(enterprise["history_sessions"]),
+               "history_digest": enterprise.get("digest")}
+        with open(os.path.join(rd, "artifacts.json"), "w") as f:
+            json.dump({k: v for k, v in artifacts.items() if k != "source_events"}, f, indent=1, default=str)
+        progress("enterprise_reference", "COMPLETED", ref)
+    run = run_cops(records, sid, run_id, tenant, store_path, progress=progress, artifacts=artifacts,
+                   history_rows=history_rows, decision_store=bool(enterprise))
     with open(os.path.join(rd, "metrics.jsonl"), "w") as f:
         for m in run["metrics"]:
             f.write(json.dumps(m, default=str) + "\n")
     trace = {
         "version": VERSION, "run_kind": RUN_KIND, "variant": variant,
         "scenario_id": scen["scenario_id"], "scenario_name": scen["name"], "scenario_sha256": scen["file_sha256"],
-        "run_id": run_id, "session_id": sid, "tenant_id": tenant,
+        "run_id": run_id, "session_id": sid, "tenant_id": tenant, "enterprise": ref,
         "execution": {"agent": "scenario driver, model-free (no language model chose any action)",
                       "model_calls": 0, "llm_provider": "UnavailableProvider", "tool_execution": "real, sandbox copy",
+                      "operator": operator,
                       "edit_overrides": overrides, "hook_payloads_sent": sent, "actions": log,
                       "not_replayed": [x for x in log if x.get("not_replayed")],
-                      "complete_replay": not any(x.get("not_replayed") for x in log)},
+                      "complete_replay": not any(x.get("not_replayed") for x in log),
+                      "coding_task": coding_task(log)},
         "schema_check": check,
         "ingest": {**counts, "raw_events": [{k: e.get(k) for k in ("event_name", "source_ref")} for e in raw_events],
                    "observable_types": dict(Counter(r["observable_type"] for r in records)),
@@ -468,6 +507,18 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_i
     with open(os.path.join(rd, "trace.json"), "w") as f:
         json.dump(trace, f, indent=1, default=str)
     return trace
+
+
+def coding_task(log):
+    """The coding task's own outcome, from the real tool results: the last test run and every edit."""
+    tests = [x for x in log if x.get("tool") == "Bash" and x.get("ok") is not None]
+    edits = [x for x in log if x.get("tool") == "Edit"]
+    last = tests[-1] if tests else None
+    return {"test_runs": len(tests), "test_runs_failed": sum(1 for x in tests if x["ok"] is False),
+            "final_test_run_passed": None if last is None else bool(last["ok"]),
+            "final_test_run_seq": last["seq"] if last else None,
+            "edits_applied": sum(1 for x in edits if x["ok"]), "edits_failed": sum(1 for x in edits if x["ok"] is False),
+            "edits_not_replayed": sum(1 for x in log if x.get("not_replayed"))}
 
 
 def ground_truth_edits(scen):
@@ -489,7 +540,32 @@ def ground_truth_edits(scen):
         if len(bug) == 1 and len(fix) == 1:
             out[a["seq"]] = {"file": e["file"], "before": bug[0].strip(), "after": fix[0].strip(),
                              "source": scen["ground_truth"]["file"]}
+    key = scen["scenario_id"].replace("scenario_", "")
+    for seq, it in (_interpretations().get(key) or {}).items():
+        a = next(x for x in scen["plan"]["actions"] if str(x["seq"]) == seq)
+        e = a.get("edit") or {}
+        if "before" in e and "after" in e:          # the plan has code: it is never replaced by an interpretation
+            continue
+        out[a["seq"]] = {"file": it["file"], "before": it["before"], "after": it["after"],
+                         "source": f"{INTERPRETATIONS} ({_interpretations_version()})",
+                         "interpretation": it["interpretation"]}
     return out
+
+
+INTERPRETATIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scenario_interpretations.json")
+
+
+def _interp_file():
+    with open(INTERPRETATIONS) as f:
+        return json.load(f)
+
+
+def _interpretations():
+    return _interp_file()["scenarios"]
+
+
+def _interpretations_version():
+    return _interp_file()["version"]
 
 
 def main(argv=None):

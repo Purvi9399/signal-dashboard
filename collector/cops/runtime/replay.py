@@ -112,7 +112,10 @@ def reconstruct_keys(raw_events):
                 why = "the curator does not build an observable from this event"
             else:
                 key = C.merge_key(coll, f)
-                if coll == C.H and key[2] not in KEYED:
+                # A prompt or response without a turn_id is keyed by its time bucket (merge_key), which needs the
+                # write time source_events does not keep: the same case as the types outside KEYED.
+                timed = key[2] in ("user_prompt", "agent_response", "model_request") and not f.get("turn_id")
+                if coll == C.H and (key[2] not in KEYED or timed):
                     why = "the merge key depends on the collector's write time, which source_events does not keep"
                 else:
                     e["dedup_key"] = hashlib.sha256(repr(key).encode()).hexdigest()

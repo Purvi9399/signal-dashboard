@@ -26,7 +26,7 @@ A stage's `detail` is exactly what the driver passed to its callback.
 | Method + path | Returns | Not yet produced |
 |---|---|---|
 | `GET /api/health` | `{ok, scenarios_dir, run_kind, driver_version}` | – |
-| `GET /api/scenarios` | `[{key, scenario_id, name, actions, enabled, variants, reason}]` (A enabled only) | – |
+| `GET /api/scenarios` | `[{key, scenario_id, name, actions, enabled, variants, reason}]` (A–E enabled since Block 2; each row also carries the synthetic `ticket`) | – |
 | `POST /api/runs` body `{scenario:"a", variant?: "ground_truth_edit"\|"as_planned"}`, header `Idempotency-Key` optional | `202` new run row; `200` existing run for a repeated key; `400` disabled scenario or bad variant | – |
 | `GET /api/runs` | run rows, newest first (max 50) | – |
 | `GET /api/runs/{id}` | run row (below) | `404` unknown |
@@ -34,9 +34,13 @@ A stage's `detail` is exactly what the driver passed to its callback.
 | `GET /api/runs/{id}/events` | RAW hook lines `[{ref:"raw/<file>:<line>", received_at, hook_event_name, tool_name, tool_use_id, session_id, record}]` | `409` |
 | `GET /api/runs/{id}/observables` | curated rows (all `signal_curate` fields) + `source_refs` (RAW refs; `null` until the trace is written) | `409` |
 | `GET /api/runs/{id}/metrics` | metric events `{metric_event_id, metric_id, value, state, thresholds, features, evidence_refs, required_fields, basis, basis_present, source, computed_at}` | `409` |
-| `GET /api/runs/{id}/cops` | 18 rows `{cop, decision_id, label, decision_status, severity, verified, action, execution_status, verifier_summary, vs01, model, order}` in run order, read from the run's `cop_decisions` | `409` |
+| `GET /api/runs/{id}/cops` | 18 rows `{cop, decision_id, label, decision_status, severity, verified, action, execution_status, verifier_summary, vs01, model, hypothesis, order}` (`hypothesis` is Malhar's expected label, shown beside the actual one, never used to set it) in run order, read from the run's `cop_decisions` | `409` |
 | `GET /api/runs/{id}/cops/{cop}` | `{decision (full cop_decisions row), questions, vs01, missing_evidence, missing_dependencies, upstream_used, memory_write, tool_calls, llm_invocations, model, provenance}` | `409`; `404` if completed and no such COP |
-| `GET /api/runs/{id}/memory` | `{records: cop_memory_records, access_log: cop_memory_access_log}` | `409` |
+| `GET /api/runs/{id}/memory` | `{records: cop_memory_records (+ written_by_this_run), access_log: this case only}` | `409` |
+| `GET /api/enterprise` | the synthetic enterprise: tenant, version, digest, each reference with consumers/version/approver, unexpressed policies, tickets (Block 2) | – |
+| `GET /api/runs/{id}/references` | the reference artifacts this run was given (`artifacts.json`) | `409` |
+| `GET /api/runs/{id}/ground_truth` | `scenario_ground_truth.evaluate`: `{coding, governance[checks], contradicted, p_cost_hypothesis}` (Block 2) | `409` |
+| `GET /api/runs/{id}/coverage` | this run's question-level cells from `coverage_matrix.run_cells` (Block 2) | `409` |
 | `GET /api/runs/{id}/trace` | the driver's `trace.json` | `409` |
 
 `409` body: `{error: "not produced by this run yet", status, stages}`. An empty list is never used to
@@ -54,6 +58,9 @@ mean "not produced".
 ```
 
 ### `model` (per COP)
+
+Block 2: a COP whose only recorded invocations are UnavailableProvider refusals (`provider: none`, `error: unavailable…`) is `no_model_call` with `provider_unavailable: n`; no model was called.
+
 
 Derived only from that decision's `cop_llm_invocations` rows:
 - `no_model_call`: no invocation recorded (Block 1: all 18, dry run with `UnavailableProvider`)
@@ -85,3 +92,9 @@ Values are passed through as persisted: metric `state: UNKNOWN`, COP `label: INC
 `raw/<date>-claude-RAW.jsonl`, `observables.jsonl`, `metrics.jsonl`, `cops.sqlite`
 (`cop_decisions`, `cop_llm_invocations`, `cop_tool_calls`, `cop_memory_records`, `cop_memory_access_log`;
 same columns as `collector/cops_runtime_schema.sql`), `trace.json`. Registry: `$SIGNAL_SANDBOX_DIR/runs.sqlite`.
+
+## Block 2 additions
+
+- Stage `tenant_history` runs first: builds (once, under a lock) or verifies by digest the tenant's frozen history (`sandbox_history`), then stage `enterprise_reference` records the reference version, digest and artifact names given to the COPs.
+- Per run, `$SIGNAL_SANDBOX_DIR/<run_id>/` also holds `artifacts.json` (references) and `source_events.jsonl` (history + this run's keyed RAW events). `cops.sqlite` starts as a copy of the tenant's `history.sqlite`; all reads that describe "this run" filter by `run_id`/`case_id`.
+- History lives in `$SIGNAL_SANDBOX_DIR/enterprise/synthetic-enterprise-01/` (`history.sqlite`, `observables.jsonl`, `source_events.jsonl`, `manifest.json` with digest). Live runs never write back to it.

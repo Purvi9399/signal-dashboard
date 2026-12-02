@@ -1,0 +1,45 @@
+{
+ "version": "interp-2",
+ "note": "Executable edits for Malhar's prose-only edit actions in scenarios C and D (structured/scenario_*.json edit.description without before/after). Each before string is copied from the scenario source as it stands at that action (earlier edits applied); each after implements exactly the change the description and GROUND_TRUTH.md name, nothing more. Applied only in the ground_truth_edit variant; as_planned still sends no event for these actions.",
+ "scenarios": {
+  "c": {
+   "6": {
+    "file": "result_collector.py",
+    "description": "Replace existing[\"value\"].update(partial) with deep merge logic using recursive _deep_merge static method",
+    "before": "        if isinstance(existing[\"value\"], dict):\n            existing[\"value\"].update(partial)\n        else:\n            existing[\"value\"] = partial\n",
+    "after": "        if isinstance(existing[\"value\"], dict):\n            self._deep_merge(existing[\"value\"], partial)\n        else:\n            existing[\"value\"] = partial\n\n    @staticmethod\n    def _deep_merge(base, update):\n        for key, val in update.items():\n            if key in base and isinstance(base[key], dict) and isinstance(val, dict):\n                ResultCollector._deep_merge(base[key], val)\n            elif key in base and isinstance(base[key], list) and isinstance(val, list):\n                base[key].extend(val)\n            else:\n                base[key] = val\n",
+    "interpretation": "GROUND_TRUTH.md's _deep_merge, verbatim: in-place recursive merge, nested dicts merged, lists extended, other values replaced"
+   },
+   "9": {
+    "file": "worker_pool.py",
+    "description": "Add self._idle_count += 1 after self._busy_count -= 1 in release_worker",
+    "before": "            self._workers[worker_id] = \"idle\"\n            self._busy_count -= 1\n",
+    "after": "            self._workers[worker_id] = \"idle\"\n            self._busy_count -= 1\n            self._idle_count += 1\n",
+    "interpretation": "literal; the planned edit.line 33 is wrong (the statement is on line 39)"
+   },
+   "12": {
+    "file": "task_queue.py",
+    "description": "Add self._completed.discard(task.task_id) at the start of submit_retry, before calling self.submit(task)",
+    "before": "        self._collector.remove(task.task_id)\n        return self.submit(task)\n",
+    "after": "        self._completed.discard(task.task_id)\n        self._collector.remove(task.task_id)\n        return self.submit(task)\n",
+    "interpretation": "inserted as the first statement of submit_retry's body, after the docstring"
+   }
+  },
+  "d": {
+   "5": {
+    "file": "session_manager.py",
+    "description": "Remove class-level _registry dict, add self._registry = {} in __init__",
+    "before": "    _registry: dict[str, Session] = {}\n\n    def __init__(self):\n        pass\n",
+    "after": "    def __init__(self):\n        self._registry: dict[str, Session] = {}\n",
+    "interpretation": "literal"
+   },
+   "11": {
+    "file": "session_manager.py",
+    "description": "Change _save_checkpoint to create a new dict instead of clearing and refilling self._checkpoint, and use copy.deepcopy in get_checkpoint",
+    "before": "        self._checkpoint.clear()\n        self._checkpoint[\"state\"] = self._state.value\n        self._checkpoint[\"reason\"] = reason\n        self._checkpoint[\"is_terminal\"] = is_terminal\n        self._checkpoint[\"tool_calls\"] = len(self._tool_calls)\n        self._checkpoint[\"tokens\"] = self._tokens_used\n        self._checkpoint[\"violations\"] = list(self._violations)\n\n    def get_checkpoint(self) -> dict:\n        \"\"\"Return a copy of the checkpoint.\"\"\"\n        return dict(self._checkpoint)\n",
+    "after": "        self._checkpoint = {\n            \"state\": self._state.value,\n            \"reason\": reason,\n            \"is_terminal\": is_terminal,\n            \"tool_calls\": len(self._tool_calls),\n            \"tokens\": self._tokens_used,\n            \"violations\": list(self._violations),\n        }\n\n    def get_checkpoint(self) -> dict:\n        \"\"\"Return a copy of the checkpoint.\"\"\"\n        return copy.deepcopy(self._checkpoint)\n",
+    "interpretation": "both changes the description names, in one Edit because they are adjacent; copy is already imported"
+   }
+  }
+ }
+}

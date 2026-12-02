@@ -30,6 +30,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 from cops.runtime import scenario_replay as SR
+from cops.runtime import sandbox_enterprise as SE
+from cops.runtime import sandbox_history as SH
+from cops.runtime import scenario_ground_truth as GT
+from cops.runtime import coverage_matrix as CM
 from cops.runtime.persistence import SQLiteStore
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,10 +42,13 @@ SCENARIOS_DIR = os.environ.get("SIGNAL_SCENARIOS_DIR",
                                os.path.join(REPO, "experiments", "scenarios_handoff", "scenarios"))
 SANDBOX_DIR = os.environ.get("SIGNAL_SANDBOX_DIR", os.path.join(REPO, ".sandbox_runs"))
 
-# Block 1 enables Scenario A only. B-E run through the same driver from the CLI.
-ENABLED = {"a"}
+# Block 2: the five handoff scenarios, each evaluated inside the sandbox enterprise (sandbox_enterprise) with the
+# tenant's history (sandbox_history).
+ENABLED = {"a", "b", "c", "d", "e"}
 VARIANTS = ("ground_truth_edit", "as_planned")
-STAGES = ("load_scenario", "agent_execution", "curation", "metrics", "cop_evaluation", "persist_trace")
+STAGES = ("tenant_history", "load_scenario", "agent_execution", "curation", "enterprise_reference", "metrics",
+          "cop_evaluation", "persist_trace")
+HISTORY_LOCK = threading.Lock()
 RUN_ID_RE = re.compile(r"^run_[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}$")
 COP_RE = re.compile(r"^[a-z_]{3,60}$")
 
@@ -177,8 +184,16 @@ class Worker(threading.Thread):
             self.reg.stage(rid, stage, state, detail)
 
         try:
+            progress("tenant_history", "RUNNING", {})
+            with HISTORY_LOCK:
+                built = not SH.exists(SANDBOX_DIR)
+                if built:
+                    SH.build(SANDBOX_DIR, SCENARIOS_DIR, progress=progress)
+                ctx = SH.context(SANDBOX_DIR)
+            progress("tenant_history", "COMPLETED", {"tenant_id": SE.TENANT, "sessions": len(ctx["history_sessions"]),
+                                                     "digest": ctx["digest"], "built_now": built})
             trace = SR.run_scenario(SCENARIOS_DIR, r["scenario"], SANDBOX_DIR, r["variant"],
-                                    run_id=rid, run_dir=rd, progress=progress)
+                                    run_id=rid, run_dir=rd, progress=progress, enterprise=ctx)
             progress("persist_trace", "RUNNING", {})
             n = len(trace["runtime"]["records"])
             progress("persist_trace", "COMPLETED", {"trace": "trace.json", "cop_records": n})
@@ -264,6 +279,11 @@ def model_mode(row, invocations):
         return {"mode": "no_model_call",
                 "reason": "dry run with UnavailableProvider: no language model was called for this COP",
                 "cop_mode": row.get("cop_mode")}
+    if all(i.get("provider") == "none" and str(i.get("error") or "").startswith("unavailable") for i in invocations):
+        return {"mode": "no_model_call", "provider_unavailable": len(invocations),
+                "reason": "the COP asked for a model step and UnavailableProvider refused it; no language model "
+                          "was called (recorded as an unavailable invocation)",
+                "cop_mode": row.get("cop_mode")}
     if any(i.get("simulated") for i in invocations):
         return {"mode": "scripted", "invocations": len(invocations)}
     return {"mode": "live", "invocations": len(invocations),
@@ -277,6 +297,7 @@ def cops(rid):
     t = _trace(rid) or {}
     recs = {r["cop"]: r for r in t.get("runtime", {}).get("records", [])}
     order = t.get("runtime", {}).get("order") or []
+    hyp = {c["cop"]: c["hypothesis"] for c in (t.get("comparison") or {}).get("cops", [])}
     inv = st.select("cop_llm_invocations")
     out = []
     for row in st.decisions(run_id=rid):
@@ -288,6 +309,7 @@ def cops(rid):
                     "verifier_summary": _verifier_summary(row.get("verifier_results")),
                     "vs01": rec.get("vs01"),
                     "model": model_mode(row, [i for i in inv if i["decision_id"] == row["decision_id"]]),
+                    "hypothesis": hyp.get(row["cop"]),
                     "order": order.index(row["cop"]) if row["cop"] in order else None})
     out.sort(key=lambda x: (x["order"] is None, x["order"]))
     return out
@@ -330,9 +352,12 @@ def provenance(rid, row, tools):
     obs = {o["observable_id"]: o for o in observables(rid) or []}
     tl = {t["tool_call_id"]: t for t in tools}
     st = _store(rid)
+    # The run's store also holds the tenant history it was seeded with: a cited finding may be an earlier session's.
     findings = {(d.get("finding") or {}).get("finding_id"): {"cop": d["cop"], "decision_id": d["decision_id"],
-                                                             "label": d["interpretation"]}
-                for d in (st.decisions(run_id=rid) if st else [])}
+                                                             "label": d["interpretation"], "run_id": d["run_id"],
+                                                             "session_id": d["session_id"],
+                                                             "this_run": d["run_id"] == rid}
+                for d in (st.select("cop_decisions") if st else [])}
     for ref in refs:
         if ref in seen:
             continue
@@ -371,10 +396,42 @@ def provenance(rid, row, tools):
 
 
 def memory(rid):
+    """The run's store starts as a copy of the tenant history, so records are marked by the run that wrote them."""
     st = _store(rid)
     if st is None:
         return None
-    return {"records": st.select("cop_memory_records"), "access_log": st.select("cop_memory_access_log")}
+    recs = st.select("cop_memory_records")
+    for r in recs:
+        prov = r.get("provenance") or {}
+        r["written_by_this_run"] = prov.get("run_id") == rid
+    return {"records": recs, "access_log": st.select("cop_memory_access_log", "case_id = ?", (f"scenario:{rid}",))}
+
+
+def ground_truth(rid):
+    t = _trace(rid)
+    if t is None:
+        return None
+    return GT.evaluate(t["scenario_id"].replace("scenario_", ""), t)
+
+
+def coverage(rid):
+    if _trace(rid) is None or _store(rid) is None:
+        return None
+    return CM.run_cells(run_dir(rid))
+
+
+def references(rid):
+    p = os.path.join(run_dir(rid), "artifacts.json")
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)
+
+
+def enterprise():
+    d = SE.describe()
+    d["history"] = SH.manifest(SANDBOX_DIR) if SH.exists(SANDBOX_DIR) else None
+    return d
 
 
 def scenarios():
@@ -390,7 +447,8 @@ def scenarios():
             name, sid, n = f"unreadable: {e}", f"scenario_{key}", None
         out.append({"key": key, "scenario_id": sid, "name": name, "actions": n, "enabled": key in ENABLED,
                     "variants": list(VARIANTS),
-                    "reason": None if key in ENABLED else "Block 1 enables Scenario A only"})
+                    "ticket": SE.TICKETS.get(key),
+                    "reason": None if key in ENABLED else "not enabled"})
     return out
 
 
@@ -451,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "run_kind": SR.RUN_KIND, "driver_version": SR.VERSION})
         if parts == ["api", "scenarios"]:
             return self._send(200, scenarios())
+        if parts == ["api", "enterprise"]:
+            return self._send(200, enterprise())
         if parts == ["api", "runs"]:
             return self._send(200, self.reg.list())
         if len(parts) < 3 or parts[:2] != ["api", "runs"] or not RUN_ID_RE.match(parts[2]):
@@ -466,7 +526,7 @@ class Handler(BaseHTTPRequestHandler):
             after = int((q.get("after") or ["0"])[0] or 0)
             return self._send(200, self.reg.stage_events(rid, after))
         readers = {"events": raw_events, "observables": observables, "metrics": metrics, "cops": cops,
-                   "memory": memory}
+                   "memory": memory, "ground_truth": ground_truth, "coverage": coverage, "references": references}
         if len(sub) == 1 and sub[0] in readers:
             data = readers[sub[0]](rid)
         elif len(sub) == 2 and sub[0] == "cops" and COP_RE.match(sub[1]):
