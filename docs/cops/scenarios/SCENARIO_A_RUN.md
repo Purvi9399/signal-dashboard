@@ -202,3 +202,11 @@ durations are the real ones of each run.
 - **C and D edits** are prose. Either Malhar supplies exact diffs, or they run only with a real agent.
 - Stage 3 (B, D, C, E), the 18 x 5 coverage matrix, the multi-session scenario and the scenario selector wait for
   your review of this run.
+
+## 7. Test results
+
+Full suite, `python3 -m pytest tests/ -q` on this branch: **1,216 passed, 1 skipped, 1 xfailed, 0 failed**
+(baseline at e83a6a8 was 1,210 passed / 1 skipped). The 6 new tests are in `tests/test_scenario_replay.py`; the
+xfail is the strict one that records the failed-tool-call curation gap. The first full run found 6 errors in
+`tests/test_signal_pages_export.py` (the Signal app export did not know the new `scenario_run` source); fixed by
+adding one case group, then the whole suite was run again.
