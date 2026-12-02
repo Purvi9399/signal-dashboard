@@ -162,19 +162,16 @@
   },
   "context_memory": {
    "cop": "context_memory",
-   "needs": "context snapshots and instruction versions",
+   "needs": "earlier COP memory for the requesting COP (retrieval only)",
    "current_tools": [
-    "get_context_snapshots",
-    "compare_instruction_versions",
-    "inspect_context_references",
-    "verify_context_provenance"
+    "assess_context_memory_questions"
    ],
-   "current_data_source": "CaseData.artifact('context_snapshots') (synthetic in evaluation)",
+   "current_data_source": "MemoryGateway over the local SQLiteStore (cop_memory_records)",
    "reaches_database": false,
    "proposed_query_types": [
-    "context_snapshots"
+    "decision_history"
    ],
-   "gap": "no authoritative context snapshot store"
+   "gap": "memory limited to the records the local store holds"
   },
   "audit_traceability": {
    "cop": "audit_traceability",
@@ -267,12 +264,12 @@
   }
  },
  "meta": {
-  "git_commit": "6132f16",
+  "git_commit": "e83a6a8",
   "generated_by": "collector/cops/dashboard_export.py",
   "sources": [
    {
     "file": "collector/cops/runtime/evidence_query.py",
-    "sha256": "c1d72a97db2c00cd222c16bbb913acb94439d48b9bdfebb3a18e08eca12a2473"
+    "sha256": "feaa33e7e10a2b0dcb0beec2ab1d7f67096552b6fc2d947c2a108e04a750b5e8"
    }
   ]
  }

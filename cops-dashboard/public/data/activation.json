@@ -8,7 +8,7 @@
  },
  "mapping": {
   "contract": "cops-activation/1",
-  "version": "map-4d9303c348c9f5cf",
+  "version": "map-ee3421ccb5d0de7b",
   "label": "first slice: RM, BA, AD, R&R",
   "parent": null,
   "metrics": [
@@ -991,12 +991,11 @@
     "missing_evidence": "REPORT_UNKNOWN",
     "depends_on": [
      "runtime_monitoring",
-     "context_memory",
      "workflow_orchestration"
     ],
     "rationale": "one failed test run followed by a rerun is ordinary debugging (retry=1 is WARNING); behaviour is investigated from EXCEPTION up",
     "version": "1",
-    "policy_id": "behavior_analytics@1#cadc46f0dc"
+    "policy_id": "behavior_analytics@1#df20805abf"
    },
    {
     "cop": "anomaly_detection",
@@ -1120,10 +1119,10 @@
   ]
  },
  "registry": {
-  "active_version": "map-4d9303c348c9f5cf",
+  "active_version": "map-ee3421ccb5d0de7b",
   "versions": [
    {
-    "version": "map-4d9303c348c9f5cf",
+    "version": "map-ee3421ccb5d0de7b",
     "label": "first slice: RM, BA, AD, R&R",
     "status": "APPROVED",
     "parent": null,
@@ -1133,19 +1132,19 @@
     "reason": "first slice of the activation contract",
     "history": [
      {
-      "at": "2026-11-13T23:27:12.661+00:00",
+      "at": "2026-11-28T14:32:21.172+00:00",
       "event": "proposed",
       "by": "cops-maintainer@tenant-a.example",
       "kind": "human",
       "errors": []
      },
      {
-      "at": "2026-11-13T23:27:12.661+00:00",
+      "at": "2026-11-28T14:32:21.173+00:00",
       "event": "approved",
       "by": "cops-owner@tenant-a.example"
      },
      {
-      "at": "2026-11-13T23:27:12.662+00:00",
+      "at": "2026-11-28T14:32:21.173+00:00",
       "event": "activated"
      }
     ]
@@ -1158,10 +1157,10 @@
    "scenario": "normal_debugging",
    "version": "activation-scenario-1",
    "case_id": "case:tenant-a:dbg-normal",
-   "investigation_id": "a6669595-c07e-5e58",
+   "investigation_id": "98d26973-b379-51c3",
    "session_id": "dbg-normal",
    "tenant_id": "tenant-a",
-   "mapping_version": "map-4d9303c348c9f5cf",
+   "mapping_version": "map-ee3421ccb5d0de7b",
    "simulated": {
     "session_rows": "synthetic, collector schema fields",
     "estate": "synthetic: 7 earlier ordinary debugging sessions",
@@ -1194,39 +1193,39 @@
    },
    "chain_verified": true,
    "replay": {
-    "pinned_version": "map-4d9303c348c9f5cf",
+    "pinned_version": "map-ee3421ccb5d0de7b",
     "identical": true
    },
    "records": [
     {
-     "record_id": "53742eb3-217a-52ae-85a9-8d711e1b454a",
+     "record_id": "d4e3def6-ec5e-567b-9876-6049becfbab4",
      "seq": 1,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "runtime_monitoring",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy runtime_monitoring@1#05d90513af in mapping map-4d9303c348c9f5cf"
+      "policy runtime_monitoring@1#05d90513af in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
      "prev_record_id": null,
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.181+00:00"
     },
     {
-     "record_id": "612b0c80-94a1-56bb-a386-7c136b00eb7b",
+     "record_id": "46873386-1835-525f-a353-35e0b60a8743",
      "seq": 2,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "runtime_monitoring",
      "transition": "ELIGIBLE",
      "reasons": [
       "8 observables in the case"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [
       {
@@ -1248,36 +1247,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "53742eb3-217a-52ae-85a9-8d711e1b454a",
+     "prev_record_id": "d4e3def6-ec5e-567b-9876-6049becfbab4",
      "decision_id": null,
      "detail": {
       "missing_evidence": "ACTIVATE_TO_ASSESS"
      },
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.181+00:00"
     },
     {
-     "record_id": "7136083a-eb6e-5214-8ec0-3580ac154caf",
+     "record_id": "25cc79ef-5231-53f1-9e72-52126028cffb",
      "seq": 3,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "behavior_analytics",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy behavior_analytics@1#cadc46f0dc in mapping map-4d9303c348c9f5cf"
+      "policy behavior_analytics@1#df20805abf in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "612b0c80-94a1-56bb-a386-7c136b00eb7b",
+     "prev_record_id": "46873386-1835-525f-a353-35e0b60a8743",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.181+00:00"
     },
     {
-     "record_id": "10f71552-648e-59bb-a036-5dbb345cdb66",
+     "record_id": "51b1d71f-f369-55b3-893e-bf9bee95ee7e",
      "seq": 4,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "behavior_analytics",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -1285,8 +1284,8 @@
       "insights.failed=1 is WARNING (needs >= EXCEPTION)",
       "insights.repetition=1 is WARNING (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [
       {
        "metric": "insights.failed",
@@ -1313,36 +1312,36 @@
        ]
       }
      ],
-     "prev_record_id": "7136083a-eb6e-5214-8ec0-3580ac154caf",
+     "prev_record_id": "25cc79ef-5231-53f1-9e72-52126028cffb",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.181+00:00"
     },
     {
-     "record_id": "946cdd10-45a5-5e47-aca2-fd94fe1b8808",
+     "record_id": "2c922efc-f8ac-5284-a61e-d0670d152efe",
      "seq": 5,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "anomaly_detection",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy anomaly_detection@1#c33f5fba76 in mapping map-4d9303c348c9f5cf"
+      "policy anomaly_detection@1#c33f5fba76 in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "10f71552-648e-59bb-a036-5dbb345cdb66",
+     "prev_record_id": "51b1d71f-f369-55b3-893e-bf9bee95ee7e",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.181+00:00"
     },
     {
-     "record_id": "a625d0e9-6c41-5493-aa0b-88e835502e04",
+     "record_id": "e9672acc-408d-56c4-9545-535d43913e1d",
      "seq": 6,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "anomaly_detection",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -1352,7 +1351,7 @@
       "access.first_seen_mcp=0 is NORMAL (needs >= EXCEPTION)",
       "path.transition_novelty=0.0 is NORMAL (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [
       {
@@ -1386,36 +1385,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "946cdd10-45a5-5e47-aca2-fd94fe1b8808",
+     "prev_record_id": "2c922efc-f8ac-5284-a61e-d0670d152efe",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.182+00:00"
     },
     {
-     "record_id": "deb16c3d-e8ab-54a7-8a4e-26c3fe29c04e",
+     "record_id": "4b524fd4-cb67-5b6d-949f-6803b81b2cad",
      "seq": 7,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "recovery_resilience",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy recovery_resilience@1#c89326d33e in mapping map-4d9303c348c9f5cf"
+      "policy recovery_resilience@1#c89326d33e in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "a625d0e9-6c41-5493-aa0b-88e835502e04",
+     "prev_record_id": "e9672acc-408d-56c4-9545-535d43913e1d",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.182+00:00"
     },
     {
-     "record_id": "6b8ac54d-2feb-531c-8497-7dfa192b21e9",
+     "record_id": "597ee60d-fac3-5fbc-91a5-2719bb122840",
      "seq": 8,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "recovery_resilience",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -1423,7 +1422,7 @@
       "insights.retry=1 is WARNING (needs >= EXCEPTION)",
       "insights.failed=1 is WARNING (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [
       {
@@ -1449,49 +1448,49 @@
        "refs": []
       }
      ],
-     "prev_record_id": "deb16c3d-e8ab-54a7-8a4e-26c3fe29c04e",
+     "prev_record_id": "4b524fd4-cb67-5b6d-949f-6803b81b2cad",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.182+00:00"
     },
     {
-     "record_id": "ca9f8135-1311-5236-a2e7-ec113559ac4c",
+     "record_id": "432a0155-0350-5d9a-8c2f-2409952026d1",
      "seq": 9,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "runtime_monitoring",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "6b8ac54d-2feb-531c-8497-7dfa192b21e9",
+     "prev_record_id": "597ee60d-fac3-5fbc-91a5-2719bb122840",
      "decision_id": null,
      "detail": {
       "wave": 0,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:12.668+00:00"
+     "at": "2026-11-28T14:32:21.182+00:00"
     },
     {
-     "record_id": "a8840feb-b16f-58f6-b2fe-c643d1f44d0e",
+     "record_id": "f87e99df-c7dd-5bfa-8f1a-965b2f509d6d",
      "seq": 10,
      "case_id": "case:tenant-a:dbg-normal",
-     "investigation_id": "a6669595-c07e-5e58",
+     "investigation_id": "98d26973-b379-51c3",
      "cop": "runtime_monitoring",
      "transition": "COMPLETED",
      "reasons": [
       "SUFFICIENT (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "ca9f8135-1311-5236-a2e7-ec113559ac4c",
-     "decision_id": "c26d78c0-6315-59d7-ac5b-8404c003f8af",
+     "prev_record_id": "432a0155-0350-5d9a-8c2f-2409952026d1",
+     "decision_id": "059b45c1-fbeb-5993-ba8a-0ca5d4c621fc",
      "detail": {
       "label": "SUFFICIENT",
       "status": "SUBSTANTIVE",
@@ -1501,10 +1500,10 @@
       "authority_stage": "NO_ACTION_PROPOSED",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "d13b66e4-5b2e-5a89-97c3-e6e8e5a1a75c",
-      "run_id": "route:a6669595-c07e-5e58",
+      "run_id": "route:98d26973-b379-51c3",
       "consultation": null
      },
-     "at": "2026-11-13T23:27:12.688+00:00"
+     "at": "2026-11-28T14:32:21.289+00:00"
     }
    ],
    "source": "docs/cops/evaluation/activation/normal_debugging.json"
@@ -1513,10 +1512,10 @@
    "scenario": "repeated_failures",
    "version": "activation-scenario-1",
    "case_id": "case:tenant-a:dbg-repeat",
-   "investigation_id": "cea3c4dc-d3f7-5d29",
+   "investigation_id": "538a93db-7a88-5eab",
    "session_id": "dbg-repeat",
    "tenant_id": "tenant-a",
-   "mapping_version": "map-4d9303c348c9f5cf",
+   "mapping_version": "map-ee3421ccb5d0de7b",
    "simulated": {
     "session_rows": "synthetic, collector schema fields",
     "estate": "synthetic: 7 earlier ordinary debugging sessions",
@@ -1555,39 +1554,39 @@
    },
    "chain_verified": true,
    "replay": {
-    "pinned_version": "map-4d9303c348c9f5cf",
+    "pinned_version": "map-ee3421ccb5d0de7b",
     "identical": true
    },
    "records": [
     {
-     "record_id": "4b692323-d67d-56d8-955c-7d8a8678e03c",
+     "record_id": "c4874c39-6325-5695-8b71-55b35b3ec25f",
      "seq": 1,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "runtime_monitoring",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy runtime_monitoring@1#05d90513af in mapping map-4d9303c348c9f5cf"
+      "policy runtime_monitoring@1#05d90513af in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
      "prev_record_id": null,
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "09e55649-e0f5-5a6f-bffa-704bba3fe020",
+     "record_id": "e714f16e-7cac-51b5-9f5c-da1d466c4db3",
      "seq": 2,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "runtime_monitoring",
      "transition": "ELIGIBLE",
      "reasons": [
       "17 observables in the case"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [
       {
@@ -1609,36 +1608,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "4b692323-d67d-56d8-955c-7d8a8678e03c",
+     "prev_record_id": "c4874c39-6325-5695-8b71-55b35b3ec25f",
      "decision_id": null,
      "detail": {
       "missing_evidence": "ACTIVATE_TO_ASSESS"
      },
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "309b7d1b-1054-5510-83f2-aecc8dcc6cd0",
+     "record_id": "d60583bd-5de6-5baf-b29e-484296ae4c84",
      "seq": 3,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "behavior_analytics",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy behavior_analytics@1#cadc46f0dc in mapping map-4d9303c348c9f5cf"
+      "policy behavior_analytics@1#df20805abf in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "09e55649-e0f5-5a6f-bffa-704bba3fe020",
+     "prev_record_id": "e714f16e-7cac-51b5-9f5c-da1d466c4db3",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "0ae07d50-a8ea-5a7d-9438-87ae3ba1f90e",
+     "record_id": "863e93b7-63d0-5c11-ad78-17e4f5768a2b",
      "seq": 4,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "behavior_analytics",
      "transition": "ELIGIBLE",
      "reasons": [
@@ -1646,8 +1645,8 @@
       "insights.failed=5 is EXCEPTION (needs >= EXCEPTION)",
       "insights.repetition=4 is EXCEPTION (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [
       {
        "metric": "insights.failed",
@@ -1684,36 +1683,36 @@
        ]
       }
      ],
-     "prev_record_id": "309b7d1b-1054-5510-83f2-aecc8dcc6cd0",
+     "prev_record_id": "d60583bd-5de6-5baf-b29e-484296ae4c84",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "d36af1f3-0885-52a9-a883-d79f478d6c12",
+     "record_id": "6c47b5eb-298e-560c-a33f-b2ba5136041d",
      "seq": 5,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "anomaly_detection",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy anomaly_detection@1#c33f5fba76 in mapping map-4d9303c348c9f5cf"
+      "policy anomaly_detection@1#c33f5fba76 in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "0ae07d50-a8ea-5a7d-9438-87ae3ba1f90e",
+     "prev_record_id": "863e93b7-63d0-5c11-ad78-17e4f5768a2b",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "1b44017c-df13-588b-97f8-bdb09354b9bc",
+     "record_id": "2c0f4908-a2eb-56b8-afc6-9042d6bed32b",
      "seq": 6,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "anomaly_detection",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -1723,7 +1722,7 @@
       "access.first_seen_mcp=0 is NORMAL (needs >= EXCEPTION)",
       "path.transition_novelty=0.0 is NORMAL (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [
       {
@@ -1757,36 +1756,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "d36af1f3-0885-52a9-a883-d79f478d6c12",
+     "prev_record_id": "6c47b5eb-298e-560c-a33f-b2ba5136041d",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "4df768a9-1844-54de-9daf-6d0c29be7a5d",
+     "record_id": "2d0a313d-126a-58a5-9fbe-ce583006f1d6",
      "seq": 7,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "recovery_resilience",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy recovery_resilience@1#c89326d33e in mapping map-4d9303c348c9f5cf"
+      "policy recovery_resilience@1#c89326d33e in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "1b44017c-df13-588b-97f8-bdb09354b9bc",
+     "prev_record_id": "2c0f4908-a2eb-56b8-afc6-9042d6bed32b",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "f7dca6c5-153e-5c69-91c3-a7763e413e0c",
+     "record_id": "f53fc068-765e-53c2-86a9-0737b64fbf1d",
      "seq": 8,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "recovery_resilience",
      "transition": "ELIGIBLE",
      "reasons": [
@@ -1794,7 +1793,7 @@
       "insights.retry=4 is EXCEPTION (needs >= EXCEPTION)",
       "insights.failed=5 is EXCEPTION (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [
       {
@@ -1834,49 +1833,49 @@
        ]
       }
      ],
-     "prev_record_id": "4df768a9-1844-54de-9daf-6d0c29be7a5d",
+     "prev_record_id": "2d0a313d-126a-58a5-9fbe-ce583006f1d6",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "606a8251-b751-513d-a3a6-3c21603e8ec7",
+     "record_id": "a4ace4fb-5736-55fa-82e0-0e2c7d4fa14f",
      "seq": 9,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "runtime_monitoring",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "f7dca6c5-153e-5c69-91c3-a7763e413e0c",
+     "prev_record_id": "f53fc068-765e-53c2-86a9-0737b64fbf1d",
      "decision_id": null,
      "detail": {
       "wave": 0,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:12.711+00:00"
+     "at": "2026-11-28T14:32:21.347+00:00"
     },
     {
-     "record_id": "4add22cc-1116-59b4-8be9-6c4c2cafa936",
+     "record_id": "1906d8d0-5499-5cbb-b6d7-b9e6ee31897a",
      "seq": 10,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "runtime_monitoring",
      "transition": "COMPLETED",
      "reasons": [
       "SUFFICIENT (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "606a8251-b751-513d-a3a6-3c21603e8ec7",
-     "decision_id": "c69b3e39-96ec-55ed-ab75-8b66368af2fd",
+     "prev_record_id": "a4ace4fb-5736-55fa-82e0-0e2c7d4fa14f",
+     "decision_id": "73eaa196-59dd-5f9b-87fe-ce48b4df2450",
      "detail": {
       "label": "SUFFICIENT",
       "status": "SUBSTANTIVE",
@@ -1886,27 +1885,26 @@
       "authority_stage": "NO_ACTION_PROPOSED",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "3aaddc66-d9fd-573a-bbda-6fc4f5e9a93e",
-      "run_id": "route:cea3c4dc-d3f7-5d29",
+      "run_id": "route:538a93db-7a88-5eab",
       "consultation": null
      },
-     "at": "2026-11-13T23:27:12.727+00:00"
+     "at": "2026-11-28T14:32:21.418+00:00"
     },
     {
-     "record_id": "7da08174-6fd9-5e4d-9f2f-aaa7402ccbaf",
+     "record_id": "a70cb0c4-d345-57c9-af66-1ee5ee530e62",
      "seq": 11,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "behavior_analytics",
      "transition": "WAITING",
      "reasons": [
       "waiting on runtime_monitoring",
-      "dependency context_memory not activated in this case: consumed as absent",
       "dependency workflow_orchestration not activated in this case: consumed as absent"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "4add22cc-1116-59b4-8be9-6c4c2cafa936",
+     "prev_record_id": "1906d8d0-5499-5cbb-b6d7-b9e6ee31897a",
      "decision_id": null,
      "detail": {
       "waiting_on": [
@@ -1914,44 +1912,44 @@
       ],
       "wave": 1
      },
-     "at": "2026-11-13T23:27:12.727+00:00"
+     "at": "2026-11-28T14:32:21.418+00:00"
     },
     {
-     "record_id": "2160a205-21a5-5f28-891d-8fd6227eaffd",
+     "record_id": "8f7b6f56-a06a-5daa-8568-cd1330f50ce5",
      "seq": 12,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "behavior_analytics",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 1; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "7da08174-6fd9-5e4d-9f2f-aaa7402ccbaf",
+     "prev_record_id": "a70cb0c4-d345-57c9-af66-1ee5ee530e62",
      "decision_id": null,
      "detail": {
       "wave": 1,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:12.727+00:00"
+     "at": "2026-11-28T14:32:21.418+00:00"
     },
     {
-     "record_id": "95f1b422-6842-576c-8fda-945aa0f53148",
+     "record_id": "635028fd-6c16-578b-9992-2d221c888c99",
      "seq": 13,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "behavior_analytics",
      "transition": "COMPLETED",
      "reasons": [
       "POOR_RECOVERY (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "2160a205-21a5-5f28-891d-8fd6227eaffd",
-     "decision_id": "6ac23185-608e-52c1-9ccc-24e435a5e919",
+     "prev_record_id": "8f7b6f56-a06a-5daa-8568-cd1330f50ce5",
+     "decision_id": "bbf8c230-46e2-513b-b7c6-b051be9dd8f8",
      "detail": {
       "label": "POOR_RECOVERY",
       "status": "SUBSTANTIVE",
@@ -1961,25 +1959,25 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "98cfda39-ac20-51c1-898d-9cbe175ae1fc",
-      "run_id": "route:cea3c4dc-d3f7-5d29:root:behavior_analytics:65a467a0-2418:r0",
+      "run_id": "route:538a93db-7a88-5eab:root:behavior_analytics:65a467a0-2418:r0",
       "consultation": "{\"not_referred\": [{\"reason\": \"SUPPORTED and the action only records: nothing to check\", \"receiver\": null}], \"resolution\": {\"admitted\": [], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"needs were found but none could be referred: SUPPORTED and the action only records: nothing to check\", \"status\": \"NOT_NEEDED\", \"still_uncertain\": false, \"support_direction\": null}, \"responses\": [], \"runs\": 1, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:12.751+00:00"
+     "at": "2026-11-28T14:32:21.577+00:00"
     },
     {
-     "record_id": "6e1b31df-b005-5716-9015-66b303b67f90",
+     "record_id": "007d2b5c-eca3-5f6f-9748-d789e901ed45",
      "seq": 14,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "recovery_resilience",
      "transition": "WAITING",
      "reasons": [
       "waiting on behavior_analytics"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "95f1b422-6842-576c-8fda-945aa0f53148",
+     "prev_record_id": "635028fd-6c16-578b-9992-2d221c888c99",
      "decision_id": null,
      "detail": {
       "waiting_on": [
@@ -1987,44 +1985,44 @@
       ],
       "wave": 2
      },
-     "at": "2026-11-13T23:27:12.751+00:00"
+     "at": "2026-11-28T14:32:21.577+00:00"
     },
     {
-     "record_id": "65dbcb92-3e6b-5731-893d-b4e8ddd43bb2",
+     "record_id": "36b94d6c-dc3e-5ee1-91af-07d484f05975",
      "seq": 15,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "recovery_resilience",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 2; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "6e1b31df-b005-5716-9015-66b303b67f90",
+     "prev_record_id": "007d2b5c-eca3-5f6f-9748-d789e901ed45",
      "decision_id": null,
      "detail": {
       "wave": 2,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:12.752+00:00"
+     "at": "2026-11-28T14:32:21.577+00:00"
     },
     {
-     "record_id": "78fb41e1-c2a2-500b-8384-dffc8d518dc9",
+     "record_id": "9a36e82c-536b-5c78-896e-f1ce49d251ef",
      "seq": 16,
      "case_id": "case:tenant-a:dbg-repeat",
-     "investigation_id": "cea3c4dc-d3f7-5d29",
+     "investigation_id": "538a93db-7a88-5eab",
      "cop": "recovery_resilience",
      "transition": "COMPLETED",
      "reasons": [
       "INCONCLUSIVE (MISSING_DEPENDENCY)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "65dbcb92-3e6b-5731-893d-b4e8ddd43bb2",
-     "decision_id": "79979231-aef3-528a-9dcf-4ab2a47aa2b4",
+     "prev_record_id": "36b94d6c-dc3e-5ee1-91af-07d484f05975",
+     "decision_id": "ab37067a-867e-5abd-8cb9-bedf9c8000d8",
      "detail": {
       "label": "INCONCLUSIVE",
       "status": "MISSING_DEPENDENCY",
@@ -2034,10 +2032,10 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_DRY_RUN",
       "finding_id": "1a4de4b3-0531-5ad5-884c-d35a29422115",
-      "run_id": "route:cea3c4dc-d3f7-5d29:root:recovery_resilience:024fa354-bb4a:r1",
+      "run_id": "route:538a93db-7a88-5eab:root:recovery_resilience:024fa354-bb4a:r1",
       "consultation": "{\"not_referred\": [], \"resolution\": {\"admitted\": [\"behavior_analytics\"], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"answers were admitted (behavior_analytics) but the reading is still INCONCLUSIVE INSUFFICIENT_EVIDENCE; unknown 1.0 -> 1.0\", \"status\": \"UNRESOLVED\", \"still_uncertain\": true, \"support_direction\": \"level\"}, \"responses\": [{\"delivered_as\": \"evidence\", \"receiver\": \"behavior_analytics\", \"referral_id\": \"6ed6ee81-87e4-5791-b8cc-6df92d39172c\", \"status\": \"ANSWERED_VERIFIED\"}], \"runs\": 5, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:12.846+00:00"
+     "at": "2026-11-28T14:32:22.273+00:00"
     }
    ],
    "source": "docs/cops/evaluation/activation/repeated_failures.json"
@@ -2046,10 +2044,10 @@
    "scenario": "missing_evidence",
    "version": "activation-scenario-1",
    "case_id": "case:tenant-a:dbg-missing",
-   "investigation_id": "51631717-da42-55b4",
+   "investigation_id": "245db771-abb3-5f0a",
    "session_id": "dbg-missing",
    "tenant_id": "tenant-a",
-   "mapping_version": "map-4d9303c348c9f5cf",
+   "mapping_version": "map-ee3421ccb5d0de7b",
    "simulated": {
     "session_rows": "synthetic, collector schema fields",
     "estate": "synthetic: 7 earlier ordinary debugging sessions",
@@ -2082,39 +2080,39 @@
    },
    "chain_verified": true,
    "replay": {
-    "pinned_version": "map-4d9303c348c9f5cf",
+    "pinned_version": "map-ee3421ccb5d0de7b",
     "identical": true
    },
    "records": [
     {
-     "record_id": "a2f8fc84-cefe-5c47-8a96-843ed58d7910",
+     "record_id": "7b12bd68-7b11-517c-bd5d-3721a2b0bf38",
      "seq": 1,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "runtime_monitoring",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy runtime_monitoring@1#05d90513af in mapping map-4d9303c348c9f5cf"
+      "policy runtime_monitoring@1#05d90513af in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
      "prev_record_id": null,
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.965+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "99c2f8d4-a742-5d3f-8414-e4c15ebd635c",
+     "record_id": "f8aa6c86-89d1-56a1-8377-9606859b8d47",
      "seq": 2,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "runtime_monitoring",
      "transition": "ELIGIBLE",
      "reasons": [
       "10 observables in the case"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [
       {
@@ -2136,36 +2134,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "a2f8fc84-cefe-5c47-8a96-843ed58d7910",
+     "prev_record_id": "7b12bd68-7b11-517c-bd5d-3721a2b0bf38",
      "decision_id": null,
      "detail": {
       "missing_evidence": "ACTIVATE_TO_ASSESS"
      },
-     "at": "2026-11-13T23:27:12.965+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "b297d952-a2b3-5091-867a-29584722ac7d",
+     "record_id": "e25a19b5-8908-5833-bdea-569cc23fa8f0",
      "seq": 3,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "behavior_analytics",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy behavior_analytics@1#cadc46f0dc in mapping map-4d9303c348c9f5cf"
+      "policy behavior_analytics@1#df20805abf in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "99c2f8d4-a742-5d3f-8414-e4c15ebd635c",
+     "prev_record_id": "f8aa6c86-89d1-56a1-8377-9606859b8d47",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.965+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "ec58ba3c-80b4-5dbd-8d81-79eee2ac62cb",
+     "record_id": "41825e15-4397-583a-8033-17df585e10ec",
      "seq": 4,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "behavior_analytics",
      "transition": "UNKNOWN",
      "reasons": [
@@ -2173,8 +2171,8 @@
       "insights.failed is UNKNOWN: cannot be judged",
       "insights.repetition=2 is WARNING (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [
       {
        "metric": "insights.failed",
@@ -2198,36 +2196,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "b297d952-a2b3-5091-867a-29584722ac7d",
+     "prev_record_id": "e25a19b5-8908-5833-bdea-569cc23fa8f0",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.965+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "cdb00e95-7a81-5d12-8eb5-0826cd83f1e0",
+     "record_id": "fd6d5a74-fc13-57d3-a3e6-40d3b9a42e4c",
      "seq": 5,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "anomaly_detection",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy anomaly_detection@1#c33f5fba76 in mapping map-4d9303c348c9f5cf"
+      "policy anomaly_detection@1#c33f5fba76 in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "ec58ba3c-80b4-5dbd-8d81-79eee2ac62cb",
+     "prev_record_id": "41825e15-4397-583a-8033-17df585e10ec",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.966+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "21491c29-ca37-536b-97f0-987f70e3f78e",
+     "record_id": "cc98a53e-4c2b-5c9c-bd7d-705f469a0c5d",
      "seq": 6,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "anomaly_detection",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -2237,7 +2235,7 @@
       "access.first_seen_mcp=0 is NORMAL (needs >= EXCEPTION)",
       "path.transition_novelty=0.111 is NORMAL (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [
       {
@@ -2271,36 +2269,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "cdb00e95-7a81-5d12-8eb5-0826cd83f1e0",
+     "prev_record_id": "fd6d5a74-fc13-57d3-a3e6-40d3b9a42e4c",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.966+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "0ee2bf67-86ab-54a5-b11e-7c4f5c82b1ee",
+     "record_id": "7e15c75f-d033-536e-8e2e-68222a768176",
      "seq": 7,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "recovery_resilience",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy recovery_resilience@1#c89326d33e in mapping map-4d9303c348c9f5cf"
+      "policy recovery_resilience@1#c89326d33e in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "21491c29-ca37-536b-97f0-987f70e3f78e",
+     "prev_record_id": "cc98a53e-4c2b-5c9c-bd7d-705f469a0c5d",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:12.966+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "61cde85e-be29-5fc6-abfd-a7d80d9a3ff0",
+     "record_id": "08835d9f-9780-5b0b-821e-bbfea0f0d99d",
      "seq": 8,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "recovery_resilience",
      "transition": "UNKNOWN",
      "reasons": [
@@ -2308,7 +2306,7 @@
       "insights.retry is UNKNOWN: cannot be judged",
       "insights.failed is UNKNOWN: cannot be judged"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [
       {
@@ -2330,49 +2328,49 @@
        "refs": []
       }
      ],
-     "prev_record_id": "0ee2bf67-86ab-54a5-b11e-7c4f5c82b1ee",
+     "prev_record_id": "7e15c75f-d033-536e-8e2e-68222a768176",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:12.966+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "7ab9ed2e-0ed4-57d2-8707-f92f29b2233b",
+     "record_id": "1edd3f38-e0b7-5f33-b933-abb2b8e9e713",
      "seq": 9,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "runtime_monitoring",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "61cde85e-be29-5fc6-abfd-a7d80d9a3ff0",
+     "prev_record_id": "08835d9f-9780-5b0b-821e-bbfea0f0d99d",
      "decision_id": null,
      "detail": {
       "wave": 0,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:12.966+00:00"
+     "at": "2026-11-28T14:32:23.080+00:00"
     },
     {
-     "record_id": "dea21f59-08d7-54a1-a645-41404138df03",
+     "record_id": "ba152bf8-0b9b-52a7-b2dc-acc437d014cd",
      "seq": 10,
      "case_id": "case:tenant-a:dbg-missing",
-     "investigation_id": "51631717-da42-55b4",
+     "investigation_id": "245db771-abb3-5f0a",
      "cop": "runtime_monitoring",
      "transition": "COMPLETED",
      "reasons": [
       "INSUFFICIENT (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "7ab9ed2e-0ed4-57d2-8707-f92f29b2233b",
-     "decision_id": "581dc3af-a607-50da-908c-ebf6722bb750",
+     "prev_record_id": "1edd3f38-e0b7-5f33-b933-abb2b8e9e713",
+     "decision_id": "94415c91-8627-5e69-b6b4-1b80ee84aeae",
      "detail": {
       "label": "INSUFFICIENT",
       "status": "SUBSTANTIVE",
@@ -2382,10 +2380,10 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_DRY_RUN",
       "finding_id": "7051201e-39c1-5a62-a7e6-4accfbeab4f2",
-      "run_id": "route:51631717-da42-55b4",
+      "run_id": "route:245db771-abb3-5f0a",
       "consultation": null
      },
-     "at": "2026-11-13T23:27:12.978+00:00"
+     "at": "2026-11-28T14:32:23.152+00:00"
     }
    ],
    "source": "docs/cops/evaluation/activation/missing_evidence.json"
@@ -2394,10 +2392,10 @@
    "scenario": "concurrent",
    "version": "activation-scenario-1",
    "case_id": "case:tenant-a:dbg-concurrent",
-   "investigation_id": "5cfed68b-c32f-5983",
+   "investigation_id": "1586c674-bf9b-5755",
    "session_id": "dbg-concurrent",
    "tenant_id": "tenant-a",
-   "mapping_version": "map-4d9303c348c9f5cf",
+   "mapping_version": "map-ee3421ccb5d0de7b",
    "simulated": {
     "session_rows": "synthetic, collector schema fields",
     "estate": "synthetic: 7 earlier ordinary debugging sessions",
@@ -2443,39 +2441,39 @@
    },
    "chain_verified": true,
    "replay": {
-    "pinned_version": "map-4d9303c348c9f5cf",
+    "pinned_version": "map-ee3421ccb5d0de7b",
     "identical": true
    },
    "records": [
     {
-     "record_id": "33e5e60a-e068-5642-906e-b9aed3023567",
+     "record_id": "f926a2ee-8e43-5bb4-86ab-6ab79e9a0be7",
      "seq": 1,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "runtime_monitoring",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy runtime_monitoring@1#05d90513af in mapping map-4d9303c348c9f5cf"
+      "policy runtime_monitoring@1#05d90513af in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
      "prev_record_id": null,
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.232+00:00"
     },
     {
-     "record_id": "6f68432d-75d4-5d42-811c-c415f80f5ebe",
+     "record_id": "885f1aec-9642-5604-a635-18398acaa4fc",
      "seq": 2,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "runtime_monitoring",
      "transition": "ELIGIBLE",
      "reasons": [
       "17 observables in the case"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [
       {
@@ -2497,36 +2495,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "33e5e60a-e068-5642-906e-b9aed3023567",
+     "prev_record_id": "f926a2ee-8e43-5bb4-86ab-6ab79e9a0be7",
      "decision_id": null,
      "detail": {
       "missing_evidence": "ACTIVATE_TO_ASSESS"
      },
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.232+00:00"
     },
     {
-     "record_id": "78878105-a1c2-5214-8428-f49cc306808f",
+     "record_id": "f0d05cbb-a5d3-5a2a-ab08-256485a8541c",
      "seq": 3,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "behavior_analytics",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy behavior_analytics@1#cadc46f0dc in mapping map-4d9303c348c9f5cf"
+      "policy behavior_analytics@1#df20805abf in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "6f68432d-75d4-5d42-811c-c415f80f5ebe",
+     "prev_record_id": "885f1aec-9642-5604-a635-18398acaa4fc",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "26833211-c44e-591f-93ec-2e654876924b",
+     "record_id": "7bfee808-39a4-5771-9308-06720a079bc8",
      "seq": 4,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "behavior_analytics",
      "transition": "ELIGIBLE",
      "reasons": [
@@ -2534,8 +2532,8 @@
       "insights.failed=5 is EXCEPTION (needs >= EXCEPTION)",
       "insights.repetition=4 is EXCEPTION (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [
       {
        "metric": "insights.failed",
@@ -2572,42 +2570,42 @@
        ]
       }
      ],
-     "prev_record_id": "78878105-a1c2-5214-8428-f49cc306808f",
+     "prev_record_id": "f0d05cbb-a5d3-5a2a-ab08-256485a8541c",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "2837fed9-1521-58da-9e50-9000e90f79d3",
+     "record_id": "4b678c2c-794f-5dab-b872-5e8e53d4d78a",
      "seq": 5,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "anomaly_detection",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy anomaly_detection@1#c33f5fba76 in mapping map-4d9303c348c9f5cf"
+      "policy anomaly_detection@1#c33f5fba76 in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "26833211-c44e-591f-93ec-2e654876924b",
+     "prev_record_id": "7bfee808-39a4-5771-9308-06720a079bc8",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "8e4049f9-93a5-5d43-bd33-de009d0383e6",
+     "record_id": "43489635-5aaa-5b53-bdf0-975ce2efc9ff",
      "seq": 6,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "anomaly_detection",
      "transition": "ELIGIBLE",
      "reasons": [
       "insights.token_outlier=40.0 is CRITICAL (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [
       {
@@ -2641,36 +2639,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "2837fed9-1521-58da-9e50-9000e90f79d3",
+     "prev_record_id": "4b678c2c-794f-5dab-b872-5e8e53d4d78a",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "f362f105-c21b-5d55-be44-9ae31216db3d",
+     "record_id": "d105d871-64fa-5ede-bcc1-431316803ab6",
      "seq": 7,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "recovery_resilience",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy recovery_resilience@1#c89326d33e in mapping map-4d9303c348c9f5cf"
+      "policy recovery_resilience@1#c89326d33e in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "8e4049f9-93a5-5d43-bd33-de009d0383e6",
+     "prev_record_id": "43489635-5aaa-5b53-bdf0-975ce2efc9ff",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "7150c5a7-624f-585b-bbde-8ececb63a0c6",
+     "record_id": "83651df1-cb90-5efc-a286-ff591a679e48",
      "seq": 8,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "recovery_resilience",
      "transition": "ELIGIBLE",
      "reasons": [
@@ -2678,7 +2676,7 @@
       "insights.retry=4 is EXCEPTION (needs >= EXCEPTION)",
       "insights.failed=5 is EXCEPTION (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [
       {
@@ -2718,49 +2716,49 @@
        ]
       }
      ],
-     "prev_record_id": "f362f105-c21b-5d55-be44-9ae31216db3d",
+     "prev_record_id": "d105d871-64fa-5ede-bcc1-431316803ab6",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "16658dce-af51-5140-80c6-e693643afc71",
+     "record_id": "897abf3d-21bd-5771-bf9d-98787e58a53f",
      "seq": 9,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "runtime_monitoring",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "7150c5a7-624f-585b-bbde-8ececb63a0c6",
+     "prev_record_id": "83651df1-cb90-5efc-a286-ff591a679e48",
      "decision_id": null,
      "detail": {
       "wave": 0,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:13.000+00:00"
+     "at": "2026-11-28T14:32:23.233+00:00"
     },
     {
-     "record_id": "5ad7c35c-e4a7-54de-a8b6-8a563c15e342",
+     "record_id": "819cd205-e107-5a53-ae7b-9b734d4881a4",
      "seq": 10,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "runtime_monitoring",
      "transition": "COMPLETED",
      "reasons": [
       "SUFFICIENT (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "16658dce-af51-5140-80c6-e693643afc71",
-     "decision_id": "74200631-a51c-5a55-bcad-7feee942f2be",
+     "prev_record_id": "897abf3d-21bd-5771-bf9d-98787e58a53f",
+     "decision_id": "e9b7553b-b1ac-59df-81b6-1e5cd69bdae3",
      "detail": {
       "label": "SUFFICIENT",
       "status": "SUBSTANTIVE",
@@ -2770,27 +2768,26 @@
       "authority_stage": "NO_ACTION_PROPOSED",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "991f533f-8af4-54d1-8eed-a6bacc5bc50f",
-      "run_id": "route:5cfed68b-c32f-5983",
+      "run_id": "route:1586c674-bf9b-5755",
       "consultation": null
      },
-     "at": "2026-11-13T23:27:13.014+00:00"
+     "at": "2026-11-28T14:32:23.288+00:00"
     },
     {
-     "record_id": "4019649d-5635-5287-ae2d-8489533b2a9d",
+     "record_id": "f4f168e4-fe92-59fe-8140-d34af87771a6",
      "seq": 11,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "behavior_analytics",
      "transition": "WAITING",
      "reasons": [
       "waiting on runtime_monitoring",
-      "dependency context_memory not activated in this case: consumed as absent",
       "dependency workflow_orchestration not activated in this case: consumed as absent"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "5ad7c35c-e4a7-54de-a8b6-8a563c15e342",
+     "prev_record_id": "819cd205-e107-5a53-ae7b-9b734d4881a4",
      "decision_id": null,
      "detail": {
       "waiting_on": [
@@ -2798,44 +2795,44 @@
       ],
       "wave": 1
      },
-     "at": "2026-11-13T23:27:13.014+00:00"
+     "at": "2026-11-28T14:32:23.288+00:00"
     },
     {
-     "record_id": "4c84ee5d-2537-5885-b289-3bc677aa89a8",
+     "record_id": "6ac187da-1f13-59db-a50c-d863c57eb5e2",
      "seq": 12,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "behavior_analytics",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 1; concurrent with none"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "4019649d-5635-5287-ae2d-8489533b2a9d",
+     "prev_record_id": "f4f168e4-fe92-59fe-8140-d34af87771a6",
      "decision_id": null,
      "detail": {
       "wave": 1,
       "concurrent_with": []
      },
-     "at": "2026-11-13T23:27:13.014+00:00"
+     "at": "2026-11-28T14:32:23.288+00:00"
     },
     {
-     "record_id": "4b0db0a5-ad67-56f5-8cbc-f4b530c2d343",
+     "record_id": "11678f63-b8f9-5440-b500-41686305a5a7",
      "seq": 13,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "behavior_analytics",
      "transition": "COMPLETED",
      "reasons": [
       "POOR_RECOVERY (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "4c84ee5d-2537-5885-b289-3bc677aa89a8",
-     "decision_id": "67c70000-dc80-5a2d-a394-064e39630bd2",
+     "prev_record_id": "6ac187da-1f13-59db-a50c-d863c57eb5e2",
+     "decision_id": "c1937be3-418c-506a-ba5c-a49e6e07b11c",
      "detail": {
       "label": "POOR_RECOVERY",
       "status": "SUBSTANTIVE",
@@ -2845,25 +2842,25 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "fa14520a-b7ce-5416-a49a-acd55ca47f44",
-      "run_id": "route:5cfed68b-c32f-5983:root:behavior_analytics:038b8356-b1ad:r0",
+      "run_id": "route:1586c674-bf9b-5755:root:behavior_analytics:038b8356-b1ad:r0",
       "consultation": "{\"not_referred\": [{\"reason\": \"SUPPORTED and the action only records: nothing to check\", \"receiver\": null}], \"resolution\": {\"admitted\": [], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"needs were found but none could be referred: SUPPORTED and the action only records: nothing to check\", \"status\": \"NOT_NEEDED\", \"still_uncertain\": false, \"support_direction\": null}, \"responses\": [], \"runs\": 1, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:13.033+00:00"
+     "at": "2026-11-28T14:32:23.458+00:00"
     },
     {
-     "record_id": "6c8d91c5-0019-54ad-848b-a601bebcefa8",
+     "record_id": "5d818880-197f-5362-8427-f058be5e8ad6",
      "seq": 14,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "anomaly_detection",
      "transition": "WAITING",
      "reasons": [
       "waiting on runtime_monitoring, behavior_analytics"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "4b0db0a5-ad67-56f5-8cbc-f4b530c2d343",
+     "prev_record_id": "11678f63-b8f9-5440-b500-41686305a5a7",
      "decision_id": null,
      "detail": {
       "waiting_on": [
@@ -2872,22 +2869,22 @@
       ],
       "wave": 2
      },
-     "at": "2026-11-13T23:27:13.033+00:00"
+     "at": "2026-11-28T14:32:23.458+00:00"
     },
     {
-     "record_id": "83a2c3b9-974e-5530-86bb-a85f70dc0773",
+     "record_id": "be6bec60-2ead-59b3-a417-8356d43d3879",
      "seq": 15,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "recovery_resilience",
      "transition": "WAITING",
      "reasons": [
       "waiting on behavior_analytics"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "6c8d91c5-0019-54ad-848b-a601bebcefa8",
+     "prev_record_id": "5d818880-197f-5362-8427-f058be5e8ad6",
      "decision_id": null,
      "detail": {
       "waiting_on": [
@@ -2895,22 +2892,22 @@
       ],
       "wave": 2
      },
-     "at": "2026-11-13T23:27:13.033+00:00"
+     "at": "2026-11-28T14:32:23.458+00:00"
     },
     {
-     "record_id": "4bedb455-3e56-5247-bc2d-3ec35c7de21b",
+     "record_id": "2058fcbc-90bc-5d8e-b25d-d64f0b40c8f8",
      "seq": 16,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "anomaly_detection",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 2; concurrent with recovery_resilience"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "83a2c3b9-974e-5530-86bb-a85f70dc0773",
+     "prev_record_id": "be6bec60-2ead-59b3-a417-8356d43d3879",
      "decision_id": null,
      "detail": {
       "wave": 2,
@@ -2918,22 +2915,22 @@
        "recovery_resilience"
       ]
      },
-     "at": "2026-11-13T23:27:13.033+00:00"
+     "at": "2026-11-28T14:32:23.458+00:00"
     },
     {
-     "record_id": "c30d97fc-4317-5c88-9f40-ff663d745f75",
+     "record_id": "aeada0e3-e88b-55b9-bc8b-4031b092c414",
      "seq": 17,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "recovery_resilience",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 2; concurrent with anomaly_detection"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "4bedb455-3e56-5247-bc2d-3ec35c7de21b",
+     "prev_record_id": "2058fcbc-90bc-5d8e-b25d-d64f0b40c8f8",
      "decision_id": null,
      "detail": {
       "wave": 2,
@@ -2941,23 +2938,23 @@
        "anomaly_detection"
       ]
      },
-     "at": "2026-11-13T23:27:13.033+00:00"
+     "at": "2026-11-28T14:32:23.458+00:00"
     },
     {
-     "record_id": "7234c42f-5819-5110-9cb8-f28f0a4df346",
+     "record_id": "91bd75cf-d965-5b47-a3f2-4bee820f9267",
      "seq": 18,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "anomaly_detection",
      "transition": "COMPLETED",
      "reasons": [
       "INCONCLUSIVE (INCONCLUSIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "c30d97fc-4317-5c88-9f40-ff663d745f75",
-     "decision_id": "65260acd-074f-5066-823b-577644fedb25",
+     "prev_record_id": "aeada0e3-e88b-55b9-bc8b-4031b092c414",
+     "decision_id": "2c018082-56da-5ecd-8142-bbdc71ef78e4",
      "detail": {
       "label": "INCONCLUSIVE",
       "status": "INCONCLUSIVE",
@@ -2967,26 +2964,26 @@
       "authority_stage": "NO_ACTION_PROPOSED",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "e88f1688-74ca-5a93-a247-b9c57d2ef4b4",
-      "run_id": "route:5cfed68b-c32f-5983:root:anomaly_detection:0e3153c9-467a:r1",
+      "run_id": "route:1586c674-bf9b-5755:root:anomaly_detection:0e3153c9-467a:r1",
       "consultation": "{\"not_referred\": [], \"resolution\": {\"admitted\": [\"behavior_analytics\"], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"answers were admitted (behavior_analytics) but the reading is still INCONCLUSIVE INSUFFICIENT_EVIDENCE; unknown 1.0 -> 1.0\", \"status\": \"UNRESOLVED\", \"still_uncertain\": true, \"support_direction\": \"level\"}, \"responses\": [{\"delivered_as\": \"evidence\", \"receiver\": \"behavior_analytics\", \"referral_id\": \"d2f81239-5329-5670-bf1c-e976c5919d66\", \"status\": \"ANSWERED_VERIFIED\"}], \"runs\": 5, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:13.201+00:00"
+     "at": "2026-11-28T14:32:24.712+00:00"
     },
     {
-     "record_id": "d695d167-a421-5e4e-b92b-a794a4d31355",
+     "record_id": "0b52c8dc-fb35-5a4c-a29d-dfab99bdb9d1",
      "seq": 19,
      "case_id": "case:tenant-a:dbg-concurrent",
-     "investigation_id": "5cfed68b-c32f-5983",
+     "investigation_id": "1586c674-bf9b-5755",
      "cop": "recovery_resilience",
      "transition": "COMPLETED",
      "reasons": [
       "INCONCLUSIVE (MISSING_DEPENDENCY)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "7234c42f-5819-5110-9cb8-f28f0a4df346",
-     "decision_id": "a858063c-b4f2-58bf-85c1-3d8ca65144d8",
+     "prev_record_id": "91bd75cf-d965-5b47-a3f2-4bee820f9267",
+     "decision_id": "2114411c-f921-5ac2-ac55-d6525024de60",
      "detail": {
       "label": "INCONCLUSIVE",
       "status": "MISSING_DEPENDENCY",
@@ -2996,10 +2993,10 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_DRY_RUN",
       "finding_id": "eeb3287b-d4eb-55f3-9de1-5567bd364f6b",
-      "run_id": "route:5cfed68b-c32f-5983:root:recovery_resilience:1785ab02-4ee1:r1",
+      "run_id": "route:1586c674-bf9b-5755:root:recovery_resilience:1785ab02-4ee1:r1",
       "consultation": "{\"not_referred\": [], \"resolution\": {\"admitted\": [\"behavior_analytics\"], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"answers were admitted (behavior_analytics) but the reading is still INCONCLUSIVE INSUFFICIENT_EVIDENCE; unknown 1.0 -> 1.0\", \"status\": \"UNRESOLVED\", \"still_uncertain\": true, \"support_direction\": \"level\"}, \"responses\": [{\"delivered_as\": \"evidence\", \"receiver\": \"behavior_analytics\", \"referral_id\": \"32dd65fe-dc0a-5240-91d8-27564a1d672f\", \"status\": \"ANSWERED_VERIFIED\"}], \"runs\": 5, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:13.201+00:00"
+     "at": "2026-11-28T14:32:24.712+00:00"
     }
    ],
    "source": "docs/cops/evaluation/activation/concurrent.json"
@@ -3008,10 +3005,10 @@
    "scenario": "consultation",
    "version": "activation-scenario-1",
    "case_id": "case:tenant-a:dbg-consult",
-   "investigation_id": "88586638-7b55-5d1e",
+   "investigation_id": "80d02d74-740b-5b85",
    "session_id": "dbg-consult",
    "tenant_id": "tenant-a",
-   "mapping_version": "map-4d9303c348c9f5cf",
+   "mapping_version": "map-ee3421ccb5d0de7b",
    "simulated": {
     "session_rows": "synthetic, collector schema fields",
     "estate": "synthetic: 7 earlier ordinary debugging sessions",
@@ -3051,39 +3048,39 @@
    },
    "chain_verified": true,
    "replay": {
-    "pinned_version": "map-4d9303c348c9f5cf",
+    "pinned_version": "map-ee3421ccb5d0de7b",
     "identical": true
    },
    "records": [
     {
-     "record_id": "9943be1d-0330-5982-817e-6c774e856e19",
+     "record_id": "5a01bc4d-4229-5ffd-9492-c7ea47ad0f49",
      "seq": 1,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "runtime_monitoring",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy runtime_monitoring@1#05d90513af in mapping map-4d9303c348c9f5cf"
+      "policy runtime_monitoring@1#05d90513af in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
      "prev_record_id": null,
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.403+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "15d71cb6-8c2f-5842-a73c-d8d05f95e624",
+     "record_id": "29a5b891-4131-53cb-ab4a-0a5121508511",
      "seq": 2,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "runtime_monitoring",
      "transition": "ELIGIBLE",
      "reasons": [
       "9 observables in the case"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [
       {
@@ -3105,36 +3102,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "9943be1d-0330-5982-817e-6c774e856e19",
+     "prev_record_id": "5a01bc4d-4229-5ffd-9492-c7ea47ad0f49",
      "decision_id": null,
      "detail": {
       "missing_evidence": "ACTIVATE_TO_ASSESS"
      },
-     "at": "2026-11-13T23:27:13.403+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "b2387cfe-9bf0-5c09-bca5-73b3a4f669eb",
+     "record_id": "353c9826-0267-5b74-9f8f-e34e9b8315d2",
      "seq": 3,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "behavior_analytics",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy behavior_analytics@1#cadc46f0dc in mapping map-4d9303c348c9f5cf"
+      "policy behavior_analytics@1#df20805abf in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [],
-     "prev_record_id": "15d71cb6-8c2f-5842-a73c-d8d05f95e624",
+     "prev_record_id": "29a5b891-4131-53cb-ab4a-0a5121508511",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.403+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "7669d142-195e-5075-bf37-72a158a496bc",
+     "record_id": "7ebe994d-135a-5bf9-a100-9341b3aca6fb",
      "seq": 4,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "behavior_analytics",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -3142,8 +3139,8 @@
       "insights.failed=0 is NORMAL (needs >= EXCEPTION)",
       "insights.repetition=0 is NORMAL (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
-     "policy_id": "behavior_analytics@1#cadc46f0dc",
+     "mapping_version": "map-ee3421ccb5d0de7b",
+     "policy_id": "behavior_analytics@1#df20805abf",
      "evidence": [
       {
        "metric": "insights.failed",
@@ -3164,36 +3161,36 @@
        "refs": []
       }
      ],
-     "prev_record_id": "b2387cfe-9bf0-5c09-bca5-73b3a4f669eb",
+     "prev_record_id": "353c9826-0267-5b74-9f8f-e34e9b8315d2",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.403+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "c574cb11-2de2-5f04-b904-56a7f6fdde6f",
+     "record_id": "f04abebf-2bb7-5437-a994-f7f26ad243ed",
      "seq": 5,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "anomaly_detection",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy anomaly_detection@1#c33f5fba76 in mapping map-4d9303c348c9f5cf"
+      "policy anomaly_detection@1#c33f5fba76 in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [],
-     "prev_record_id": "7669d142-195e-5075-bf37-72a158a496bc",
+     "prev_record_id": "7ebe994d-135a-5bf9-a100-9341b3aca6fb",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.403+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "69f17a0a-ff65-5bf0-ad36-ad386067b463",
+     "record_id": "b1266c8f-2362-5c93-9a09-48aeecc1b3d9",
      "seq": 6,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "anomaly_detection",
      "transition": "NOT_ELIGIBLE",
      "reasons": [
@@ -3203,7 +3200,7 @@
       "access.first_seen_mcp=0 is NORMAL (needs >= EXCEPTION)",
       "path.transition_novelty=0.333 is WARNING (needs >= EXCEPTION)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "anomaly_detection@1#c33f5fba76",
      "evidence": [
       {
@@ -3237,42 +3234,42 @@
        "refs": []
       }
      ],
-     "prev_record_id": "c574cb11-2de2-5f04-b904-56a7f6fdde6f",
+     "prev_record_id": "f04abebf-2bb7-5437-a994-f7f26ad243ed",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.404+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "31ee96c5-f209-5573-86d4-dc7e5c327ac8",
+     "record_id": "0c9215b0-5afb-515c-aed5-e3d4dbda0e12",
      "seq": 7,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "recovery_resilience",
      "transition": "CANDIDATE",
      "reasons": [
-      "policy recovery_resilience@1#c89326d33e in mapping map-4d9303c348c9f5cf"
+      "policy recovery_resilience@1#c89326d33e in mapping map-ee3421ccb5d0de7b"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "69f17a0a-ff65-5bf0-ad36-ad386067b463",
+     "prev_record_id": "b1266c8f-2362-5c93-9a09-48aeecc1b3d9",
      "decision_id": null,
      "detail": {},
-     "at": "2026-11-13T23:27:13.404+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "8422b341-dcc9-549c-a495-da559c9fae77",
+     "record_id": "57c651ba-9ed7-5f43-b5ff-e5317287c691",
      "seq": 8,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "recovery_resilience",
      "transition": "ELIGIBLE",
      "reasons": [
       "insights.reverted=2 is WARNING (needs >= WARNING)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [
       {
@@ -3297,27 +3294,27 @@
        ]
       }
      ],
-     "prev_record_id": "31ee96c5-f209-5573-86d4-dc7e5c327ac8",
+     "prev_record_id": "0c9215b0-5afb-515c-aed5-e3d4dbda0e12",
      "decision_id": null,
      "detail": {
       "missing_evidence": "REPORT_UNKNOWN"
      },
-     "at": "2026-11-13T23:27:13.404+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "91e863d3-2784-5a22-806d-27e246c3dc25",
+     "record_id": "93f5ead0-4963-5809-91f0-01062bd62b1c",
      "seq": 9,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "recovery_resilience",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with runtime_monitoring"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "8422b341-dcc9-549c-a495-da559c9fae77",
+     "prev_record_id": "57c651ba-9ed7-5f43-b5ff-e5317287c691",
      "decision_id": null,
      "detail": {
       "wave": 0,
@@ -3325,22 +3322,22 @@
        "runtime_monitoring"
       ]
      },
-     "at": "2026-11-13T23:27:13.404+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "8acdb896-383d-5e3a-aeac-b53cc517ce46",
+     "record_id": "eab05305-010e-5eb7-8b9c-d582487cbf74",
      "seq": 10,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "runtime_monitoring",
      "transition": "ACTIVATED",
      "reasons": [
       "wave 0; concurrent with recovery_resilience"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "91e863d3-2784-5a22-806d-27e246c3dc25",
+     "prev_record_id": "93f5ead0-4963-5809-91f0-01062bd62b1c",
      "decision_id": null,
      "detail": {
       "wave": 0,
@@ -3348,23 +3345,23 @@
        "recovery_resilience"
       ]
      },
-     "at": "2026-11-13T23:27:13.404+00:00"
+     "at": "2026-11-28T14:32:26.158+00:00"
     },
     {
-     "record_id": "2e5afeb8-1416-5294-acf2-d19dfce32e81",
+     "record_id": "91c3e68b-db37-5b66-b82f-fd1b0f10093f",
      "seq": 11,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "recovery_resilience",
      "transition": "COMPLETED",
      "reasons": [
       "INCONCLUSIVE (MISSING_DEPENDENCY)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "recovery_resilience@1#c89326d33e",
      "evidence": [],
-     "prev_record_id": "8acdb896-383d-5e3a-aeac-b53cc517ce46",
-     "decision_id": "263ce4b0-eb0d-570f-96b2-e2f8632003d3",
+     "prev_record_id": "eab05305-010e-5eb7-8b9c-d582487cbf74",
+     "decision_id": "35574459-65ad-58ad-85ac-3379d80edb9d",
      "detail": {
       "label": "INCONCLUSIVE",
       "status": "MISSING_DEPENDENCY",
@@ -3374,26 +3371,26 @@
       "authority_stage": "AUTHORISED_DRY_RUN",
       "execution_status": "NOT_EXECUTED_DRY_RUN",
       "finding_id": "74947af1-28d9-51bd-918e-90f92b442fe4",
-      "run_id": "route:88586638-7b55-5d1e:root:recovery_resilience:070a1939-1718:r1",
+      "run_id": "route:80d02d74-740b-5b85:root:recovery_resilience:070a1939-1718:r1",
       "consultation": "{\"not_referred\": [], \"resolution\": {\"admitted\": [\"behavior_analytics\"], \"component_changes\": [], \"limit_hit\": [], \"reason\": \"answers were admitted (behavior_analytics) but the reading is still INCONCLUSIVE INSUFFICIENT_EVIDENCE; unknown 1.0 -> 1.0\", \"status\": \"UNRESOLVED\", \"still_uncertain\": true, \"support_direction\": \"level\"}, \"responses\": [{\"delivered_as\": \"evidence\", \"receiver\": \"behavior_analytics\", \"referral_id\": \"c6fd9822-01ab-52e1-8881-4cfb22f2aabe\", \"status\": \"ANSWERED_VERIFIED\"}], \"runs\": 5, \"spent_usd\": 0.0, \"via\": \"referrals.run_investigation\"}"
      },
-     "at": "2026-11-13T23:27:13.506+00:00"
+     "at": "2026-11-28T14:32:26.949+00:00"
     },
     {
-     "record_id": "6b327241-9f1a-5736-b506-219a1e6d5642",
+     "record_id": "28648304-39e2-555b-bc9a-e3a365ef154a",
      "seq": 12,
      "case_id": "case:tenant-a:dbg-consult",
-     "investigation_id": "88586638-7b55-5d1e",
+     "investigation_id": "80d02d74-740b-5b85",
      "cop": "runtime_monitoring",
      "transition": "COMPLETED",
      "reasons": [
       "SUFFICIENT (SUBSTANTIVE)"
      ],
-     "mapping_version": "map-4d9303c348c9f5cf",
+     "mapping_version": "map-ee3421ccb5d0de7b",
      "policy_id": "runtime_monitoring@1#05d90513af",
      "evidence": [],
-     "prev_record_id": "2e5afeb8-1416-5294-acf2-d19dfce32e81",
-     "decision_id": "2175edaa-949f-5c2c-8a28-f7bf24b12198",
+     "prev_record_id": "91c3e68b-db37-5b66-b82f-fd1b0f10093f",
+     "decision_id": "85172c10-3e20-525c-817e-9c636033793f",
      "detail": {
       "label": "SUFFICIENT",
       "status": "SUBSTANTIVE",
@@ -3403,42 +3400,42 @@
       "authority_stage": "NO_ACTION_PROPOSED",
       "execution_status": "NOT_EXECUTED_NO_ACTION",
       "finding_id": "b5f27839-847c-5019-a962-7db95011416e",
-      "run_id": "route:88586638-7b55-5d1e",
+      "run_id": "route:80d02d74-740b-5b85",
       "consultation": null
      },
-     "at": "2026-11-13T23:27:13.506+00:00"
+     "at": "2026-11-28T14:32:26.949+00:00"
     }
    ],
    "source": "docs/cops/evaluation/activation/consultation.json"
   }
  ],
  "meta": {
-  "git_commit": "6132f16",
+  "git_commit": "e83a6a8",
   "generated_by": "collector/cops/dashboard_export.py",
   "sources": [
    {
     "file": "docs/cops/evaluation/activation/mapping.json",
-    "sha256": "4d45c67ad2eb8aa8e29b5a1d9b0acdae1b027c33939769f193c5fd7f54ee7f48"
+    "sha256": "44a1f3cdfc0c775898a9f44c04df19d2baa7dea19fd5e671a28b112795d493ac"
    },
    {
     "file": "docs/cops/evaluation/activation/concurrent.json",
-    "sha256": "707123f4a48e34056fb2c62fa95993e409dbf1a896ca00759afdfd84208b571e"
+    "sha256": "9e28ef3ee69980f8b4cf421aa988e52143163da7b63aa1aebd6f91eb38155b6e"
    },
    {
     "file": "docs/cops/evaluation/activation/consultation.json",
-    "sha256": "af96e9cbfcc55d0163bbe4786d42eb55d0fa65913fefcb2e6f4a806a41b2ab83"
+    "sha256": "afd2d661d17284d2883cba42f2c98da27db5cd72cefdfeec6a0e79614370358f"
    },
    {
     "file": "docs/cops/evaluation/activation/missing_evidence.json",
-    "sha256": "33bcd0878949773593706d8eb1b87be569a0881bc9807a1fd0836e6584eb08a7"
+    "sha256": "12cd8a0087f67e5f28734de5124279ae680096f34b9a6196dab304be2b9b4fcf"
    },
    {
     "file": "docs/cops/evaluation/activation/normal_debugging.json",
-    "sha256": "ad3f7f60e19aa5deeca4a6b30848b84d7fbeecd4d448b2a9ba4886d74b58234d"
+    "sha256": "ed6292d222b02419d90d085ca08d0f6b3a0e559d4525c4a42a8287108f2dfdd7"
    },
    {
     "file": "docs/cops/evaluation/activation/repeated_failures.json",
-    "sha256": "4a63f2ca151ecadfb93354147bf50d038c01e7dc00a13f78686f143e2201f534"
+    "sha256": "a456458c36aa2331948fb604608056d4b171237e6d61b21c82060bc6db70415b"
    }
   ]
  }

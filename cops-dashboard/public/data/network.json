@@ -106,11 +106,13 @@
     "compare_workflow_failures",
     "retrieve_trace_window",
     "get_task_milestones",
-    "analyse_execution_transitions"
+    "analyse_execution_transitions",
+    "assess_workflow_questions"
    ],
    "deterministic_tools": [
     "get_task_milestones",
-    "analyse_execution_transitions"
+    "analyse_execution_transitions",
+    "assess_workflow_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -121,11 +123,24 @@
    ],
    "prompt_version": "workflow_orchestration/prompt-2",
    "consumes": [
-    "runtime_monitoring"
+    "runtime_monitoring",
+    "interaction_discovery"
    ],
    "referral_receiver": true,
    "specialist": "specialist:workflow_plan_reconstruction",
    "evidence_components": [
+    {
+     "name": "workflow_independent_check",
+     "kind": "workflow_independent_check",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": null
+    },
     {
      "name": "task_milestones",
      "kind": "milestones",
@@ -198,8 +213,8 @@
    ],
    "source": {
     "spec": "collector/cops/specs.py:22",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -237,12 +252,15 @@
    "tools": [
     "get_collector_breakdown",
     "check_collector_expectations",
+    "assess_runtime_evidence",
     "get_collector_breakdown",
-    "check_collector_expectations"
+    "check_collector_expectations",
+    "assess_runtime_evidence"
    ],
    "deterministic_tools": [
     "get_collector_breakdown",
-    "check_collector_expectations"
+    "check_collector_expectations",
+    "assess_runtime_evidence"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -303,6 +321,20 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_runtime_evidence",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_runtime_evidence"
+     ],
+     "upstream": null
+    },
+    {
      "name": "validated_memory",
      "kind": "memory",
      "relevance": "contextual",
@@ -317,8 +349,8 @@
    ],
    "source": {
     "spec": "collector/cops/specs.py:33",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -359,9 +391,12 @@
     "compare_versioned_baseline",
     "find_similar_validated_cases",
     "calculate_deviation",
-    "analyse_tool_call_sequence"
+    "analyse_tool_call_sequence",
+    "assess_anomaly_questions"
    ],
-   "deterministic_tools": [],
+   "deterministic_tools": [
+    "assess_anomaly_questions"
+   ],
    "approval_actions": [
     "REQUEST_APPROVAL",
     "INSTRUCT",
@@ -393,6 +428,18 @@
       "insights.retry",
       "insights.repetition"
      ],
+     "artifact": null,
+     "tools": null,
+     "upstream": null
+    },
+    {
+     "name": "legitimacy_context",
+     "kind": "legitimacy",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "legitimacy_context",
+     "metrics": null,
      "artifact": null,
      "tools": null,
      "upstream": null
@@ -450,23 +497,22 @@
    ],
    "source": {
     "spec": "collector/cops/specs.py:45",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
    "id": "context_memory",
    "name": "Context & Memory",
-   "behavioural_question": "Is the current context internally consistent, relevant to the task, and supported by useful precedent?",
+   "behavioural_question": "What previously recorded information is relevant to the requesting COP's current question, and can that information be retrieved reliably with its provenance intact?",
    "spec_version": "1",
-   "classification": "llm",
+   "classification": "deterministic",
    "cadence": "session",
    "interpretations": [
-    "CONTEXT_OK",
-    "STALE",
-    "CONTRADICTORY",
-    "CONTEXT_LOSS",
-    "PRECEDENT_FOUND"
+    "NO_RELEVANT_MEMORY",
+    "MEMORY_RETURNED",
+    "MEMORY_PARTIAL",
+    "MEMORY_UNAVAILABLE"
    ],
    "permitted_actions": [
     "NONE",
@@ -481,20 +527,11 @@
     "context_consistency"
    ],
    "tools": [
-    "get_context_snapshots",
-    "inspect_context_references",
-    "compare_instruction_versions",
-    "verify_context_provenance",
-    "get_context_snapshots",
-    "compare_instruction_versions",
-    "inspect_context_references",
-    "verify_context_provenance"
+    "assess_context_memory_questions",
+    "assess_context_memory_questions"
    ],
    "deterministic_tools": [
-    "get_context_snapshots",
-    "compare_instruction_versions",
-    "inspect_context_references",
-    "verify_context_provenance"
+    "assess_context_memory_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -503,40 +540,25 @@
     "PAUSE",
     "BLOCK"
    ],
-   "prompt_version": "context_memory/prompt-2",
+   "prompt_version": null,
    "consumes": [
     "runtime_monitoring"
    ],
    "referral_receiver": false,
-   "specialist": "specialist:context_provenance",
+   "specialist": "specialist:memory_provenance",
    "evidence_components": [
     {
-     "name": "record:context_snapshots",
+     "name": "tool:assess_context_memory_questions",
      "kind": "record",
      "relevance": "direct",
      "weight": 1.0,
-     "required": "quiet",
-     "source": "authoritative_record",
-     "metrics": null,
-     "artifact": "context_snapshots",
-     "tools": [
-      "get_context_snapshots",
-      "compare_instruction_versions",
-      "inspect_context_references",
-      "verify_context_provenance"
-     ],
-     "upstream": null
-    },
-    {
-     "name": "rule_baseline",
-     "kind": "baseline",
-     "relevance": "supporting",
-     "weight": 0.5,
      "required": null,
-     "source": "rule_baseline",
+     "source": "measurement_tool",
      "metrics": null,
      "artifact": null,
-     "tools": null,
+     "tools": [
+      "assess_context_memory_questions"
+     ],
      "upstream": null
     },
     {
@@ -553,9 +575,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:60",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:63",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -594,12 +616,15 @@
    "tools": [
     "build_interaction_graph",
     "compare_known_routes",
+    "assess_interaction_questions",
     "build_interaction_graph",
-    "compare_known_routes"
+    "compare_known_routes",
+    "assess_interaction_questions"
    ],
    "deterministic_tools": [
     "build_interaction_graph",
-    "compare_known_routes"
+    "compare_known_routes",
+    "assess_interaction_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -662,6 +687,20 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_interaction_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_interaction_questions"
+     ],
+     "upstream": null
+    },
+    {
      "name": "validated_memory",
      "kind": "memory",
      "relevance": "contextual",
@@ -675,9 +714,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:69",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:74",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -718,10 +757,12 @@
     "check_exposure",
     "check_approval_requirements",
     "get_incident_outcomes",
-    "check_exposure"
+    "check_exposure",
+    "assess_incident_questions"
    ],
    "deterministic_tools": [
-    "check_exposure"
+    "check_exposure",
+    "assess_incident_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -737,7 +778,9 @@
     "policy_enforcement",
     "interaction_discovery",
     "workflow_orchestration",
-    "recovery_resilience"
+    "recovery_resilience",
+    "classification_tagging",
+    "resource_management"
    ],
    "referral_receiver": false,
    "specialist": "specialist:incident_correlation",
@@ -783,6 +826,20 @@
      "artifact": null,
      "tools": [
       "check_exposure"
+     ],
+     "upstream": null
+    },
+    {
+     "name": "tool:assess_incident_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_incident_questions"
      ],
      "upstream": null
     },
@@ -847,6 +904,30 @@
      "upstream": "recovery_resilience"
     },
     {
+     "name": "upstream:classification_tagging",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:classification_tagging",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "classification_tagging"
+    },
+    {
+     "name": "upstream:resource_management",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:resource_management",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "resource_management"
+    },
+    {
      "name": "rule_baseline",
      "kind": "baseline",
      "relevance": "supporting",
@@ -872,9 +953,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:81",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:86",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -913,11 +994,13 @@
     "compare_validated_examples",
     "inspect_event_metadata",
     "query_taxonomy",
-    "inspect_event_metadata"
+    "inspect_event_metadata",
+    "assess_classification_questions"
    ],
    "deterministic_tools": [
     "query_taxonomy",
-    "inspect_event_metadata"
+    "inspect_event_metadata",
+    "assess_classification_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -929,7 +1012,10 @@
    "prompt_version": "classification_tagging/prompt-2",
    "consumes": [
     "anomaly_detection",
-    "agent_lifecycle_management"
+    "agent_lifecycle_management",
+    "policy_enforcement",
+    "interaction_discovery",
+    "resource_management"
    ],
    "referral_receiver": false,
    "specialist": "specialist:taxonomy_interpretation",
@@ -980,6 +1066,20 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_classification_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_classification_questions"
+     ],
+     "upstream": null
+    },
+    {
      "name": "upstream:anomaly_detection",
      "kind": "upstream",
      "relevance": "supporting",
@@ -1002,6 +1102,42 @@
      "artifact": null,
      "tools": null,
      "upstream": "agent_lifecycle_management"
+    },
+    {
+     "name": "upstream:policy_enforcement",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:policy_enforcement",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "policy_enforcement"
+    },
+    {
+     "name": "upstream:interaction_discovery",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:interaction_discovery",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "interaction_discovery"
+    },
+    {
+     "name": "upstream:resource_management",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:resource_management",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "resource_management"
     },
     {
      "name": "rule_baseline",
@@ -1029,9 +1165,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:94",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:99",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1071,12 +1207,15 @@
    "tools": [
     "evaluate_session_operations",
     "check_entitlements",
+    "assess_policy_questions",
     "evaluate_session_operations",
-    "check_entitlements"
+    "check_entitlements",
+    "assess_policy_questions"
    ],
    "deterministic_tools": [
     "evaluate_session_operations",
-    "check_entitlements"
+    "check_entitlements",
+    "assess_policy_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1191,9 +1330,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:102",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:107",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1233,11 +1372,13 @@
     "get_mitigation_outcomes",
     "calculate_risk_components",
     "read_risk_register",
-    "calculate_risk_components"
+    "calculate_risk_components",
+    "assess_risk_questions"
    ],
    "deterministic_tools": [
     "read_risk_register",
-    "calculate_risk_components"
+    "calculate_risk_components",
+    "assess_risk_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1252,7 +1393,8 @@
     "interaction_discovery",
     "policy_enforcement",
     "resource_management",
-    "incident_response"
+    "incident_response",
+    "classification_tagging"
    ],
    "referral_receiver": false,
    "specialist": "specialist:risk_assessment",
@@ -1351,6 +1493,18 @@
      "upstream": "incident_response"
     },
     {
+     "name": "upstream:classification_tagging",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:classification_tagging",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "classification_tagging"
+    },
+    {
      "name": "rule_baseline",
      "kind": "baseline",
      "relevance": "supporting",
@@ -1376,9 +1530,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:114",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:119",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1414,12 +1568,15 @@
    "tools": [
     "compute_consumption",
     "get_quota",
+    "assess_resource_questions",
     "compute_consumption",
-    "get_quota"
+    "get_quota",
+    "assess_resource_questions"
    ],
    "deterministic_tools": [
     "compute_consumption",
-    "get_quota"
+    "get_quota",
+    "assess_resource_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1430,7 +1587,8 @@
    ],
    "prompt_version": null,
    "consumes": [
-    "runtime_monitoring"
+    "runtime_monitoring",
+    "interaction_discovery"
    ],
    "referral_receiver": false,
    "specialist": "specialist:quota_resolution",
@@ -1481,6 +1639,32 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_resource_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_resource_questions"
+     ],
+     "upstream": null
+    },
+    {
+     "name": "upstream:interaction_discovery",
+     "kind": "upstream",
+     "relevance": "supporting",
+     "weight": 0.5,
+     "required": null,
+     "source": "upstream:interaction_discovery",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": "interaction_discovery"
+    },
+    {
      "name": "validated_memory",
      "kind": "memory",
      "relevance": "contextual",
@@ -1494,9 +1678,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:123",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:128",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1527,10 +1711,12 @@
     "compare_time_windows",
     "get_confirmed_incidents",
     "get_previous_reviews",
-    "query_aggregate_report"
+    "query_aggregate_report",
+    "assess_governance_questions"
    ],
    "deterministic_tools": [
-    "query_aggregate_report"
+    "query_aggregate_report",
+    "assess_governance_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1549,6 +1735,18 @@
    "specialist": "specialist:systemic_trends",
    "evidence_components": [
     {
+     "name": "governance_independent_check",
+     "kind": "governance_independent_check",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": null
+    },
+    {
      "name": "record:decision_store",
      "kind": "record",
      "relevance": "direct",
@@ -1559,45 +1757,9 @@
      "artifact": "decision_store",
      "tools": [
       "query_aggregate_report",
-      "compare_time_windows"
+      "assess_governance_questions"
      ],
      "upstream": null
-    },
-    {
-     "name": "upstream:classification_tagging",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:classification_tagging",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "classification_tagging"
-    },
-    {
-     "name": "upstream:recovery_resilience",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:recovery_resilience",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "recovery_resilience"
-    },
-    {
-     "name": "upstream:incident_response",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:incident_response",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "incident_response"
     },
     {
      "name": "rule_baseline",
@@ -1625,9 +1787,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:136",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:141",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1664,12 +1826,15 @@
    "tools": [
     "compute_sequence_statistics",
     "compare_behaviour_history",
+    "assess_behaviour_questions",
     "compute_sequence_statistics",
-    "compare_behaviour_history"
+    "compare_behaviour_history",
+    "assess_behaviour_questions"
    ],
    "deterministic_tools": [
     "compute_sequence_statistics",
-    "compare_behaviour_history"
+    "compare_behaviour_history",
+    "assess_behaviour_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1681,7 +1846,6 @@
    "prompt_version": null,
    "consumes": [
     "runtime_monitoring",
-    "context_memory",
     "workflow_orchestration"
    ],
    "referral_receiver": true,
@@ -1734,16 +1898,18 @@
      "upstream": null
     },
     {
-     "name": "upstream:context_memory",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
+     "name": "tool:assess_behaviour_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
      "required": null,
-     "source": "upstream:context_memory",
+     "source": "measurement_tool",
      "metrics": null,
      "artifact": null,
-     "tools": null,
-     "upstream": "context_memory"
+     "tools": [
+      "assess_behaviour_questions"
+     ],
+     "upstream": null
     },
     {
      "name": "upstream:workflow_orchestration",
@@ -1771,9 +1937,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:146",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:151",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1807,12 +1973,15 @@
    "tools": [
     "get_recovery_records",
     "validate_checkpoints",
+    "assess_recovery_questions",
     "get_recovery_records",
-    "validate_checkpoints"
+    "validate_checkpoints",
+    "assess_recovery_questions"
    ],
    "deterministic_tools": [
     "get_recovery_records",
-    "validate_checkpoints"
+    "validate_checkpoints",
+    "assess_recovery_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1860,6 +2029,20 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_recovery_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_recovery_questions"
+     ],
+     "upstream": null
+    },
+    {
      "name": "upstream:behavior_analytics",
      "kind": "upstream",
      "relevance": "supporting",
@@ -1885,9 +2068,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:157",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:162",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -1926,11 +2109,13 @@
     "inspect_repeated_operations",
     "evaluate_previous_changes",
     "calculate_usage_rates",
-    "inspect_repeated_operations"
+    "inspect_repeated_operations",
+    "assess_workload_questions"
    ],
    "deterministic_tools": [
     "calculate_usage_rates",
-    "inspect_repeated_operations"
+    "inspect_repeated_operations",
+    "assess_workload_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -1948,18 +2133,13 @@
    "specialist": "specialist:workload_comparison",
    "evidence_components": [
     {
-     "name": "signal_metrics",
-     "kind": "metrics",
+     "name": "workload_independent_check",
+     "kind": "workload_independent_check",
      "relevance": "direct",
      "weight": 1.0,
-     "required": "quiet",
-     "source": "telemetry",
-     "metrics": [
-      "insights.repetition",
-      "insights.duration_outlier",
-      "insights.token_outlier",
-      "activity.action_rate_ratio"
-     ],
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
      "artifact": null,
      "tools": null,
      "upstream": null
@@ -1974,49 +2154,25 @@
      "metrics": null,
      "artifact": "task_classes",
      "tools": [
-      "compare_task_classes"
+      "assess_workload_questions"
      ],
      "upstream": null
     },
     {
-     "name": "tool:calculate_usage_rates",
-     "kind": "record",
+     "name": "usage_metrics",
+     "kind": "metrics",
      "relevance": "direct",
      "weight": 1.0,
      "required": null,
-     "source": "measurement_tool",
-     "metrics": null,
-     "artifact": null,
-     "tools": [
-      "calculate_usage_rates"
+     "source": "telemetry",
+     "metrics": [
+      "insights.token_outlier",
+      "activity.action_rate_ratio",
+      "insights.repetition"
      ],
-     "upstream": null
-    },
-    {
-     "name": "tool:inspect_repeated_operations",
-     "kind": "record",
-     "relevance": "direct",
-     "weight": 1.0,
-     "required": null,
-     "source": "measurement_tool",
-     "metrics": null,
-     "artifact": null,
-     "tools": [
-      "inspect_repeated_operations"
-     ],
-     "upstream": null
-    },
-    {
-     "name": "upstream:resource_management",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:resource_management",
-     "metrics": null,
      "artifact": null,
      "tools": null,
-     "upstream": "resource_management"
+     "upstream": null
     },
     {
      "name": "rule_baseline",
@@ -2044,9 +2200,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:166",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:171",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -2080,12 +2236,15 @@
    "tools": [
     "reconstruct_trace",
     "check_decision_linkage",
+    "assess_audit_questions",
     "reconstruct_trace",
-    "check_decision_linkage"
+    "check_decision_linkage",
+    "assess_audit_questions"
    ],
    "deterministic_tools": [
     "reconstruct_trace",
-    "check_decision_linkage"
+    "check_decision_linkage",
+    "assess_audit_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -2149,6 +2308,20 @@
      "upstream": null
     },
     {
+     "name": "tool:assess_audit_questions",
+     "kind": "record",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": null,
+     "source": "measurement_tool",
+     "metrics": null,
+     "artifact": null,
+     "tools": [
+      "assess_audit_questions"
+     ],
+     "upstream": null
+    },
+    {
      "name": "upstream:interaction_discovery",
      "kind": "upstream",
      "relevance": "supporting",
@@ -2186,9 +2359,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:175",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:180",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -2224,13 +2397,15 @@
     "get_policy_versions",
     "compare_policy_documents",
     "inspect_rule_dependencies",
-    "check_authorisation_records"
+    "check_authorisation_records",
+    "assess_knowledge_policy_questions"
    ],
    "deterministic_tools": [
     "get_policy_versions",
     "compare_policy_documents",
     "inspect_rule_dependencies",
-    "check_authorisation_records"
+    "check_authorisation_records",
+    "assess_knowledge_policy_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -2248,6 +2423,18 @@
    "specialist": "specialist:policy_precedence",
    "evidence_components": [
     {
+     "name": "policy_knowledge_independent_check",
+     "kind": "policy_knowledge_independent_check",
+     "relevance": "direct",
+     "weight": 1.0,
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
+     "artifact": null,
+     "tools": null,
+     "upstream": null
+    },
+    {
      "name": "record:policy_store",
      "kind": "record",
      "relevance": "direct",
@@ -2258,35 +2445,9 @@
      "artifact": "policy_store",
      "tools": [
       "get_policy_versions",
-      "compare_policy_documents",
-      "inspect_rule_dependencies",
-      "check_authorisation_records"
+      "assess_knowledge_policy_questions"
      ],
      "upstream": null
-    },
-    {
-     "name": "upstream:governance_intelligence",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:governance_intelligence",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "governance_intelligence"
-    },
-    {
-     "name": "upstream:policy_enforcement",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:policy_enforcement",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "policy_enforcement"
     },
     {
      "name": "rule_baseline",
@@ -2314,9 +2475,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:185",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:190",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -2352,12 +2513,15 @@
    "tools": [
     "get_agent_registry",
     "detect_configuration_changes",
+    "assess_lifecycle_questions",
     "get_agent_registry",
-    "detect_configuration_changes"
+    "detect_configuration_changes",
+    "assess_lifecycle_questions"
    ],
    "deterministic_tools": [
     "get_agent_registry",
-    "detect_configuration_changes"
+    "detect_configuration_changes",
+    "assess_lifecycle_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -2375,15 +2539,13 @@
    "specialist": "specialist:configuration_validation",
    "evidence_components": [
     {
-     "name": "signal_metrics",
-     "kind": "metrics",
+     "name": "lifecycle_independent_check",
+     "kind": "lifecycle_independent_check",
      "relevance": "direct",
      "weight": 1.0,
-     "required": "quiet",
-     "source": "telemetry",
-     "metrics": [
-      "access.first_seen_mcp"
-     ],
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
      "artifact": null,
      "tools": null,
      "upstream": null
@@ -2398,35 +2560,24 @@
      "metrics": null,
      "artifact": "agent_registry",
      "tools": [
-      "get_agent_registry"
+      "get_agent_registry",
+      "assess_lifecycle_questions"
      ],
      "upstream": null
     },
     {
-     "name": "tool:detect_configuration_changes",
-     "kind": "record",
-     "relevance": "direct",
-     "weight": 1.0,
-     "required": null,
-     "source": "measurement_tool",
-     "metrics": null,
-     "artifact": null,
-     "tools": [
-      "detect_configuration_changes"
-     ],
-     "upstream": null
-    },
-    {
-     "name": "upstream:interaction_discovery",
-     "kind": "upstream",
+     "name": "lifecycle_metrics",
+     "kind": "metrics",
      "relevance": "supporting",
      "weight": 0.5,
      "required": null,
-     "source": "upstream:interaction_discovery",
-     "metrics": null,
+     "source": "telemetry",
+     "metrics": [
+      "access.first_seen_mcp"
+     ],
      "artifact": null,
      "tools": null,
-     "upstream": "interaction_discovery"
+     "upstream": null
     },
     {
      "name": "validated_memory",
@@ -2442,9 +2593,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:194",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:199",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   },
   {
@@ -2478,11 +2629,13 @@
     "validate_cop_relationships",
     "get_confirmed_coverage_gaps",
     "query_coverage_matrix",
-    "validate_cop_relationships"
+    "validate_cop_relationships",
+    "assess_architecture_questions"
    ],
    "deterministic_tools": [
     "query_coverage_matrix",
-    "validate_cop_relationships"
+    "validate_cop_relationships",
+    "assess_architecture_questions"
    ],
    "approval_actions": [
     "REQUEST_APPROVAL",
@@ -2491,7 +2644,7 @@
     "PAUSE",
     "BLOCK"
    ],
-   "prompt_version": "governance_architecture/prompt-3",
+   "prompt_version": "governance_architecture/prompt-4",
    "consumes": [
     "governance_intelligence",
     "knowledge_policy_management",
@@ -2501,82 +2654,16 @@
    "specialist": "specialist:architecture_review",
    "evidence_components": [
     {
-     "name": "signal_metrics",
-     "kind": "metrics",
+     "name": "architecture_independent_check",
+     "kind": "architecture_independent_check",
      "relevance": "direct",
      "weight": 1.0,
-     "required": "quiet",
-     "source": "telemetry",
-     "metrics": [
-      "telemetry.unknown_share"
-     ],
+     "required": "all",
+     "source": "independent_recomputation",
+     "metrics": null,
      "artifact": null,
      "tools": null,
      "upstream": null
-    },
-    {
-     "name": "tool:query_coverage_matrix",
-     "kind": "record",
-     "relevance": "direct",
-     "weight": 1.0,
-     "required": null,
-     "source": "measurement_tool",
-     "metrics": null,
-     "artifact": null,
-     "tools": [
-      "query_coverage_matrix"
-     ],
-     "upstream": null
-    },
-    {
-     "name": "tool:validate_cop_relationships",
-     "kind": "record",
-     "relevance": "direct",
-     "weight": 1.0,
-     "required": null,
-     "source": "measurement_tool",
-     "metrics": null,
-     "artifact": null,
-     "tools": [
-      "validate_cop_relationships"
-     ],
-     "upstream": null
-    },
-    {
-     "name": "upstream:governance_intelligence",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:governance_intelligence",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "governance_intelligence"
-    },
-    {
-     "name": "upstream:knowledge_policy_management",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:knowledge_policy_management",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "knowledge_policy_management"
-    },
-    {
-     "name": "upstream:audit_traceability",
-     "kind": "upstream",
-     "relevance": "supporting",
-     "weight": 0.5,
-     "required": null,
-     "source": "upstream:audit_traceability",
-     "metrics": null,
-     "artifact": null,
-     "tools": null,
-     "upstream": "audit_traceability"
     },
     {
      "name": "rule_baseline",
@@ -2604,9 +2691,9 @@
     }
    ],
    "source": {
-    "spec": "collector/cops/specs.py:203",
-    "profile": "collector/cops/runtime/profiles.py:336",
-    "support_profile": "collector/cops/runtime/support.py:257"
+    "spec": "collector/cops/specs.py:208",
+    "profile": "collector/cops/runtime/profiles.py:341",
+    "support_profile": "collector/cops/runtime/support.py:374"
    }
   }
  ],
@@ -2983,7 +3070,7 @@
     "exception": 0.5,
     "critical": 0.0
    },
-   "recomputed_by_mc01": false,
+   "recomputed_by_mc01": true,
    "consumed_by": [
     "runtime_monitoring"
    ]
@@ -3006,7 +3093,7 @@
     "exception": 0.9,
     "critical": 0.5
    },
-   "recomputed_by_mc01": false,
+   "recomputed_by_mc01": true,
    "consumed_by": [
     "runtime_monitoring",
     "audit_traceability"
@@ -3271,7 +3358,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component progress_metrics"
+     "source": "collector/cops/runtime/support.py:374 component progress_metrics"
     }
    ],
    "why_relevant": {
@@ -3363,7 +3450,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component progress_metrics"
+     "source": "collector/cops/runtime/support.py:374 component progress_metrics"
     }
    ],
    "why_relevant": {
@@ -3432,17 +3519,22 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 9,
+    "count": 14,
     "decision_ids": [
-     "112d7456-ba25-5c72-ad4c-04583c38c430",
      "1e882cd1-9ba5-5ab0-8172-a328052bae90",
-     "29ddc69d-f1ab-52ef-aaed-9cd3822c3f63",
+     "2580701e-39da-52f2-902c-387b84436065",
      "2f80f168-d09b-5529-aa43-823b02d91ff5",
-     "5dcd686b-3174-5720-b69f-6b17237bab47",
-     "88be6846-1e0f-5c00-a502-92b3257a9850",
+     "37f4b888-3642-53e0-982c-66913d5c21b6",
+     "63d31039-8c22-5454-a2d8-807a5b0534b6",
+     "897e26f8-ae7e-512b-945a-7dcf8e691fea",
+     "964402b1-a191-55b1-9eb4-6bad98e1edfd",
+     "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
      "bench:workflow_orchestration:normal",
-     "d00618fe-3fb9-5f53-b566-7136d3fed648",
-     "d1afdcd7-5c92-5508-a241-1e6296bae5cb"
+     "d8cb5a24-45cc-5985-bf0e-39dd3df9849e",
+     "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "f1fb5eeb-d73f-5655-9f9c-6a8d443e0e3b",
+     "f299107d-a399-51d0-ac0d-723ab852d73b",
+     "f7b960d7-c990-501f-a10f-52be3e0fe1d5"
     ]
    }
   },
@@ -3459,7 +3551,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component progress_metrics"
+     "source": "collector/cops/runtime/support.py:374 component progress_metrics"
     }
    ],
    "why_relevant": {
@@ -3540,7 +3632,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component progress_metrics"
+     "source": "collector/cops/runtime/support.py:374 component progress_metrics"
     }
    ],
    "why_relevant": {
@@ -3605,17 +3697,22 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 9,
+    "count": 14,
     "decision_ids": [
-     "112d7456-ba25-5c72-ad4c-04583c38c430",
      "1e882cd1-9ba5-5ab0-8172-a328052bae90",
-     "29ddc69d-f1ab-52ef-aaed-9cd3822c3f63",
+     "2580701e-39da-52f2-902c-387b84436065",
      "2f80f168-d09b-5529-aa43-823b02d91ff5",
-     "5dcd686b-3174-5720-b69f-6b17237bab47",
-     "88be6846-1e0f-5c00-a502-92b3257a9850",
+     "37f4b888-3642-53e0-982c-66913d5c21b6",
+     "63d31039-8c22-5454-a2d8-807a5b0534b6",
+     "897e26f8-ae7e-512b-945a-7dcf8e691fea",
+     "964402b1-a191-55b1-9eb4-6bad98e1edfd",
+     "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
      "bench:workflow_orchestration:normal",
-     "d00618fe-3fb9-5f53-b566-7136d3fed648",
-     "d1afdcd7-5c92-5508-a241-1e6296bae5cb"
+     "d8cb5a24-45cc-5985-bf0e-39dd3df9849e",
+     "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "f1fb5eeb-d73f-5655-9f9c-6a8d443e0e3b",
+     "f299107d-a399-51d0-ac0d-723ab852d73b",
+     "f7b960d7-c990-501f-a10f-52be3e0fe1d5"
     ]
    }
   },
@@ -3637,7 +3734,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component telemetry_measures"
+     "source": "collector/cops/runtime/support.py:374 component telemetry_measures"
     },
     {
      "type": "triggers",
@@ -3715,7 +3812,7 @@
    },
    "evidence_source": {
     "metric_row": "metric_events (session, telemetry.collector_coverage)",
-    "recomputed_by_mc01": false,
+    "recomputed_by_mc01": true,
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
@@ -3728,10 +3825,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 8,
+    "count": 10,
     "decision_ids": [
      "452794af-9866-561b-b1a0-2981a6fd8170",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
+     "703023ff-21a2-59a8-b465-6d7a9de2160b",
+     "798a1721-fe53-5a9a-8e7d-99e04f449be9",
      "7cc52561-e5af-52bb-b4ea-15326a5ff493",
      "ac16fa11-6f45-58ca-b104-1828e494ef0e",
      "bench:runtime_monitoring:normal",
@@ -3759,7 +3858,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component telemetry_measures"
+     "source": "collector/cops/runtime/support.py:374 component telemetry_measures"
     },
     {
      "type": "acts",
@@ -3820,7 +3919,7 @@
    },
    "evidence_source": {
     "metric_row": "metric_events (session, telemetry.source_agreement)",
-    "recomputed_by_mc01": false,
+    "recomputed_by_mc01": true,
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
@@ -3857,7 +3956,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component telemetry_measures"
+     "source": "collector/cops/runtime/support.py:374 component telemetry_measures"
     },
     {
      "type": "acts",
@@ -3933,10 +4032,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 10,
+    "count": 12,
     "decision_ids": [
      "452794af-9866-561b-b1a0-2981a6fd8170",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
+     "703023ff-21a2-59a8-b465-6d7a9de2160b",
+     "798a1721-fe53-5a9a-8e7d-99e04f449be9",
      "7cc52561-e5af-52bb-b4ea-15326a5ff493",
      "ac16fa11-6f45-58ca-b104-1828e494ef0e",
      "bench:runtime_monitoring:normal",
@@ -3966,7 +4067,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component telemetry_measures"
+     "source": "collector/cops/runtime/support.py:374 component telemetry_measures"
     },
     {
      "type": "acts",
@@ -4065,7 +4166,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component telemetry_measures"
+     "source": "collector/cops/runtime/support.py:374 component telemetry_measures"
     },
     {
      "type": "triggers",
@@ -4134,10 +4235,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 10,
+    "count": 12,
     "decision_ids": [
      "452794af-9866-561b-b1a0-2981a6fd8170",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
+     "703023ff-21a2-59a8-b465-6d7a9de2160b",
+     "798a1721-fe53-5a9a-8e7d-99e04f449be9",
      "7cc52561-e5af-52bb-b4ea-15326a5ff493",
      "ac16fa11-6f45-58ca-b104-1828e494ef0e",
      "bench:runtime_monitoring:normal",
@@ -4167,7 +4270,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     },
     {
      "type": "triggers",
@@ -4291,7 +4394,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     },
     {
      "type": "triggers",
@@ -4366,15 +4469,12 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 22,
+    "count": 19,
     "decision_ids": [
      "08e3b95d-0c47-5fd7-99bd-92f75271e2bf",
      "101863f3-1240-59f6-8e8d-5cc6948af9f6",
-     "2574c902-d4ee-5246-ac73-7e7e27b1107d",
      "2cb41d20-0862-5d05-968d-365ee1669d34",
      "64a8b132-8831-59da-a87b-339e0b31661e",
-     "7a8048a6-eb79-5c9d-88af-f9edceb9ef7e",
-     "814b4360-abd3-5a93-b7c0-ef15f4416f10",
      "9b989c33-f1ed-5497-ad7f-70e8eff1737d",
      "9fc313ee-1c27-5308-aefc-f86b47410b89",
      "b1c093a0-aca4-56e0-9418-4c8c38088924",
@@ -4411,7 +4511,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     },
     {
      "type": "triggers",
@@ -4537,7 +4637,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     },
     {
      "type": "triggers",
@@ -4660,7 +4760,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     },
     {
      "type": "triggers",
@@ -4740,7 +4840,7 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 19,
+    "count": 21,
     "decision_ids": [
      "08e3b95d-0c47-5fd7-99bd-92f75271e2bf",
      "101863f3-1240-59f6-8e8d-5cc6948af9f6",
@@ -4748,12 +4848,14 @@
      "64a8b132-8831-59da-a87b-339e0b31661e",
      "7a8048a6-eb79-5c9d-88af-f9edceb9ef7e",
      "814b4360-abd3-5a93-b7c0-ef15f4416f10",
+     "971ef98f-0035-54bd-ac91-f117797292d3",
      "9b989c33-f1ed-5497-ad7f-70e8eff1737d",
      "9fc313ee-1c27-5308-aefc-f86b47410b89",
      "b1c093a0-aca4-56e0-9418-4c8c38088924",
      "b28e490d-44a8-5786-91dc-9a957665f062",
      "b86ebaa6-5b27-5184-ad6e-0bd30c3fd705",
      "bench:anomaly_detection:normal",
+     "c96ed485-2b61-5b96-9b2a-9995409c80f3",
      "cace5af5-68de-5ec5-b715-4b425e340f9f",
      "ce133726-3986-5485-962b-718399092929",
      "e1bb6b88-6a17-50ed-8dae-e8533cbf68d4",
@@ -4782,7 +4884,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     }
    ],
    "why_relevant": {
@@ -4887,7 +4989,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component deviation_metrics"
+     "source": "collector/cops/runtime/support.py:374 component deviation_metrics"
     }
    ],
    "why_relevant": {
@@ -4960,7 +5062,7 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 22,
+    "count": 24,
     "decision_ids": [
      "08e3b95d-0c47-5fd7-99bd-92f75271e2bf",
      "101863f3-1240-59f6-8e8d-5cc6948af9f6",
@@ -4969,6 +5071,7 @@
      "64a8b132-8831-59da-a87b-339e0b31661e",
      "7a8048a6-eb79-5c9d-88af-f9edceb9ef7e",
      "814b4360-abd3-5a93-b7c0-ef15f4416f10",
+     "971ef98f-0035-54bd-ac91-f117797292d3",
      "9b989c33-f1ed-5497-ad7f-70e8eff1737d",
      "9fc313ee-1c27-5308-aefc-f86b47410b89",
      "b1c093a0-aca4-56e0-9418-4c8c38088924",
@@ -4977,6 +5080,7 @@
      "bench:anomaly_detection:normal",
      "bfa57225-0496-532f-a758-1b21474f2e39",
      "c36ddacc-e388-5a2e-8ce2-1077f6610210",
+     "c96ed485-2b61-5b96-9b2a-9995409c80f3",
      "cace5af5-68de-5ec5-b715-4b425e340f9f",
      "ce133726-3986-5485-962b-718399092929",
      "e1bb6b88-6a17-50ed-8dae-e8533cbf68d4",
@@ -4995,7 +5099,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:69"
+     "source": "collector/cops/specs.py:74"
     },
     {
      "type": "interprets",
@@ -5005,7 +5109,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5077,7 +5181,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:69",
+    "collector/cops/specs.py:74",
     "collector/signal_metrics.py:340",
     "interpret._interaction_discovery"
    ],
@@ -5086,9 +5190,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
+     "8adbe14a-4873-5741-8498-d751353d9b0e",
      "9dd3a9b1-6871-5634-8551-920efac0d8e8",
      "bench:interaction_discovery:normal"
     ]
@@ -5102,7 +5208,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:69"
+     "source": "collector/cops/specs.py:74"
     },
     {
      "type": "interprets",
@@ -5112,7 +5218,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -5169,7 +5275,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:69",
+    "collector/cops/specs.py:74",
     "collector/signal_metrics.py:344",
     "interpret._interaction_discovery"
    ],
@@ -5178,9 +5284,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
+     "8adbe14a-4873-5741-8498-d751353d9b0e",
      "bench:interaction_discovery:normal"
     ]
    }
@@ -5193,7 +5301,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:69"
+     "source": "collector/cops/specs.py:74"
     },
     {
      "type": "interprets",
@@ -5203,7 +5311,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5275,7 +5383,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:69",
+    "collector/cops/specs.py:74",
     "collector/signal_metrics.py:320",
     "interpret._interaction_discovery"
    ],
@@ -5285,9 +5393,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
+     "8adbe14a-4873-5741-8498-d751353d9b0e",
      "bench:interaction_discovery:normal"
     ]
    }
@@ -5300,7 +5410,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:69"
+     "source": "collector/cops/specs.py:74"
     },
     {
      "type": "interprets",
@@ -5310,7 +5420,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5383,7 +5493,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:69",
+    "collector/cops/specs.py:74",
     "collector/signal_metrics.py:291",
     "interpret._interaction_discovery"
    ],
@@ -5404,7 +5514,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:69"
+     "source": "collector/cops/specs.py:74"
     },
     {
      "type": "interprets",
@@ -5414,7 +5524,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5487,7 +5597,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:69",
+    "collector/cops/specs.py:74",
     "collector/signal_metrics.py:198",
     "interpret._interaction_discovery"
    ],
@@ -5497,9 +5607,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
+     "8adbe14a-4873-5741-8498-d751353d9b0e",
      "bench:interaction_discovery:normal"
     ]
    }
@@ -5512,7 +5624,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:81"
+     "source": "collector/cops/specs.py:86"
     },
     {
      "type": "interprets",
@@ -5522,7 +5634,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5600,7 +5712,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:81",
+    "collector/cops/specs.py:86",
     "collector/signal_metrics.py:213",
     "interpret.RuleInterpreter.incident_response"
    ],
@@ -5610,8 +5722,10 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "1e6b6002-1bdd-591c-80e3-8defee56047a",
+     "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
      "6e902849-341c-5765-9a85-eb3501e8b3ae",
      "bench:incident_response:normal"
@@ -5626,7 +5740,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:81"
+     "source": "collector/cops/specs.py:86"
     },
     {
      "type": "interprets",
@@ -5636,7 +5750,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5702,7 +5816,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:81",
+    "collector/cops/specs.py:86",
     "collector/signal_metrics.py:203",
     "interpret.RuleInterpreter.incident_response"
    ],
@@ -5712,8 +5826,10 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "1e6b6002-1bdd-591c-80e3-8defee56047a",
+     "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
      "6e902849-341c-5765-9a85-eb3501e8b3ae",
      "bench:incident_response:normal"
@@ -5728,7 +5844,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:81"
+     "source": "collector/cops/specs.py:86"
     },
     {
      "type": "interprets",
@@ -5738,7 +5854,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "acts",
@@ -5803,7 +5919,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:81",
+    "collector/cops/specs.py:86",
     "collector/signal_metrics.py:218",
     "interpret.RuleInterpreter.incident_response"
    ],
@@ -5813,8 +5929,10 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "1e6b6002-1bdd-591c-80e3-8defee56047a",
+     "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
      "bench:incident_response:normal"
     ]
@@ -5828,7 +5946,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:94"
+     "source": "collector/cops/specs.py:99"
     },
     {
      "type": "interprets",
@@ -5838,7 +5956,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -5902,7 +6020,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:94",
+    "collector/cops/specs.py:99",
     "collector/signal_metrics.py:213",
     "interpret._classification_tagging"
    ],
@@ -5912,9 +6030,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
+     "559d77bc-df12-58bf-87cb-03a5fd149806",
      "bench:classification_tagging:abnormal",
      "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
     ]
@@ -5928,7 +6048,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:94"
+     "source": "collector/cops/specs.py:99"
     },
     {
      "type": "interprets",
@@ -5938,7 +6058,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -6004,7 +6124,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:94",
+    "collector/cops/specs.py:99",
     "collector/signal_metrics.py:203",
     "interpret._classification_tagging"
    ],
@@ -6014,9 +6134,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
+     "559d77bc-df12-58bf-87cb-03a5fd149806",
      "bench:classification_tagging:abnormal",
      "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
     ]
@@ -6030,7 +6152,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:94"
+     "source": "collector/cops/specs.py:99"
     },
     {
      "type": "interprets",
@@ -6040,7 +6162,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -6105,7 +6227,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:94",
+    "collector/cops/specs.py:99",
     "collector/signal_metrics.py:198",
     "interpret._classification_tagging"
    ],
@@ -6116,9 +6238,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
+     "559d77bc-df12-58bf-87cb-03a5fd149806",
      "bench:classification_tagging:abnormal",
      "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
     ]
@@ -6132,7 +6256,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:94"
+     "source": "collector/cops/specs.py:99"
     },
     {
      "type": "interprets",
@@ -6142,7 +6266,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -6201,7 +6325,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:94",
+    "collector/cops/specs.py:99",
     "collector/signal_metrics.py:218",
     "interpret._classification_tagging"
    ],
@@ -6211,9 +6335,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
+     "559d77bc-df12-58bf-87cb-03a5fd149806",
      "bench:classification_tagging:abnormal",
      "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
     ]
@@ -6227,7 +6353,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:102"
+     "source": "collector/cops/specs.py:107"
     },
     {
      "type": "interprets",
@@ -6237,7 +6363,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component policy_signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component policy_signal_metrics"
     },
     {
      "type": "triggers",
@@ -6312,7 +6438,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:102",
+    "collector/cops/specs.py:107",
     "collector/signal_metrics.py:218",
     "interpret._policy_enforcement"
    ],
@@ -6321,9 +6447,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 6,
     "decision_ids": [
+     "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
+     "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
      "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
@@ -6338,7 +6466,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:102"
+     "source": "collector/cops/specs.py:107"
     },
     {
      "type": "interprets",
@@ -6348,7 +6476,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component policy_signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component policy_signal_metrics"
     },
     {
      "type": "triggers",
@@ -6427,7 +6555,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:102",
+    "collector/cops/specs.py:107",
     "collector/signal_metrics.py:203",
     "interpret._policy_enforcement"
    ],
@@ -6438,9 +6566,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 6,
     "decision_ids": [
+     "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
+     "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
      "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
@@ -6455,7 +6585,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:102"
+     "source": "collector/cops/specs.py:107"
     },
     {
      "type": "interprets",
@@ -6465,7 +6595,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component policy_signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component policy_signal_metrics"
     },
     {
      "type": "triggers",
@@ -6543,7 +6673,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:102",
+    "collector/cops/specs.py:107",
     "collector/signal_metrics.py:198",
     "interpret._policy_enforcement"
    ],
@@ -6554,9 +6684,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 6,
     "decision_ids": [
+     "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
+     "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
      "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
@@ -6571,7 +6703,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:102"
+     "source": "collector/cops/specs.py:107"
     },
     {
      "type": "interprets",
@@ -6581,7 +6713,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component policy_signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component policy_signal_metrics"
     },
     {
      "type": "triggers",
@@ -6653,7 +6785,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:102",
+    "collector/cops/specs.py:107",
     "collector/signal_metrics.py:213",
     "interpret._policy_enforcement"
    ],
@@ -6662,9 +6794,11 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 6,
     "decision_ids": [
+     "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
+     "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
      "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
@@ -6679,7 +6813,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:102"
+     "source": "collector/cops/specs.py:107"
     },
     {
      "type": "interprets",
@@ -6689,7 +6823,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component policy_signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component policy_signal_metrics"
     },
     {
      "type": "triggers",
@@ -6760,7 +6894,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:102",
+    "collector/cops/specs.py:107",
     "collector/signal_metrics.py:334",
     "interpret._policy_enforcement"
    ],
@@ -6781,12 +6915,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:114"
+     "source": "collector/cops/specs.py:119"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component exposure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component exposure_metrics"
     }
    ],
    "why_relevant": {
@@ -6842,7 +6976,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:114",
+    "collector/cops/specs.py:119",
     "collector/signal_metrics.py:213"
    ],
    "limitations": [
@@ -6851,9 +6985,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "514fe1c7-3116-519b-b3df-6883f1704eb5",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -6867,12 +7003,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:114"
+     "source": "collector/cops/specs.py:119"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component exposure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component exposure_metrics"
     }
    ],
    "why_relevant": {
@@ -6930,7 +7066,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:114",
+    "collector/cops/specs.py:119",
     "collector/signal_metrics.py:203"
    ],
    "limitations": [
@@ -6941,9 +7077,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "514fe1c7-3116-519b-b3df-6883f1704eb5",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -6957,12 +7095,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:114"
+     "source": "collector/cops/specs.py:119"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component exposure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component exposure_metrics"
     }
    ],
    "why_relevant": {
@@ -7019,7 +7157,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:114",
+    "collector/cops/specs.py:119",
     "collector/signal_metrics.py:198"
    ],
    "limitations": [
@@ -7030,9 +7168,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "514fe1c7-3116-519b-b3df-6883f1704eb5",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -7046,12 +7186,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:114"
+     "source": "collector/cops/specs.py:119"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component exposure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component exposure_metrics"
     }
    ],
    "why_relevant": {
@@ -7103,7 +7243,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:114",
+    "collector/cops/specs.py:119",
     "collector/signal_metrics.py:230"
    ],
    "limitations": [
@@ -7128,12 +7268,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:114"
+     "source": "collector/cops/specs.py:119"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component exposure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component exposure_metrics"
     }
    ],
    "why_relevant": {
@@ -7189,7 +7329,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:114",
+    "collector/cops/specs.py:119",
     "collector/signal_metrics.py:251"
    ],
    "limitations": [
@@ -7215,7 +7355,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:123"
+     "source": "collector/cops/specs.py:128"
     },
     {
      "type": "interprets",
@@ -7225,7 +7365,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -7298,7 +7438,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:123",
+    "collector/cops/specs.py:128",
     "collector/signal_metrics.py:251",
     "interpret.RuleInterpreter.resource_management"
    ],
@@ -7324,7 +7464,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:123"
+     "source": "collector/cops/specs.py:128"
     },
     {
      "type": "interprets",
@@ -7334,7 +7474,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -7398,7 +7538,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:123",
+    "collector/cops/specs.py:128",
     "collector/signal_metrics.py:257",
     "interpret.RuleInterpreter.resource_management"
    ],
@@ -7424,7 +7564,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:123"
+     "source": "collector/cops/specs.py:128"
     },
     {
      "type": "interprets",
@@ -7434,7 +7574,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -7506,7 +7646,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:123",
+    "collector/cops/specs.py:128",
     "collector/signal_metrics.py:193",
     "interpret.RuleInterpreter.resource_management"
    ],
@@ -7532,7 +7672,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:123"
+     "source": "collector/cops/specs.py:128"
     },
     {
      "type": "interprets",
@@ -7542,7 +7682,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -7607,7 +7747,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:123",
+    "collector/cops/specs.py:128",
     "collector/signal_metrics.py:312",
     "interpret.RuleInterpreter.resource_management"
    ],
@@ -7633,12 +7773,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:146"
+     "source": "collector/cops/specs.py:151"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -7705,7 +7845,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:146",
+    "collector/cops/specs.py:151",
     "collector/signal_metrics.py:169"
    ],
    "limitations": [
@@ -7715,18 +7855,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 15,
+    "count": 13,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
-     "1bacfea1-9667-54c2-b2f9-0c227559d9a6",
-     "1c386248-27c9-522d-971b-09733f762ce8",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
+     "2f38bbf8-619b-5d9e-893a-48cfbf913be4",
+     "32058807-7421-53f5-bd6d-c2bf1b4d478b",
      "4e0d8a48-b11e-523c-8430-eb7b10b77039",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
-     "70ea458c-c080-52d2-99ea-dead0b59de91",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
-     "826daa6a-f5b3-53c3-a697-9ca35923bef0",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
@@ -7743,12 +7881,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:146"
+     "source": "collector/cops/specs.py:151"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -7816,7 +7954,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:146",
+    "collector/cops/specs.py:151",
     "collector/signal_metrics.py:182"
    ],
    "limitations": [
@@ -7824,16 +7962,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 11,
+    "count": 7,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
-     "1bacfea1-9667-54c2-b2f9-0c227559d9a6",
-     "1c386248-27c9-522d-971b-09733f762ce8",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
-     "70ea458c-c080-52d2-99ea-dead0b59de91",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
-     "826daa6a-f5b3-53c3-a697-9ca35923bef0",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
      "b807d5bb-aa50-5854-b24a-b72877a71363"
@@ -7848,12 +7982,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:146"
+     "source": "collector/cops/specs.py:151"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -7906,7 +8040,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:146",
+    "collector/cops/specs.py:151",
     "collector/signal_metrics.py:193"
    ],
    "limitations": [
@@ -7933,12 +8067,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:146"
+     "source": "collector/cops/specs.py:151"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -7998,7 +8132,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:146",
+    "collector/cops/specs.py:151",
     "collector/signal_metrics.py:242"
    ],
    "limitations": [
@@ -8006,18 +8140,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 15,
+    "count": 13,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
-     "1bacfea1-9667-54c2-b2f9-0c227559d9a6",
-     "1c386248-27c9-522d-971b-09733f762ce8",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
+     "2f38bbf8-619b-5d9e-893a-48cfbf913be4",
+     "32058807-7421-53f5-bd6d-c2bf1b4d478b",
      "4e0d8a48-b11e-523c-8430-eb7b10b77039",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
-     "70ea458c-c080-52d2-99ea-dead0b59de91",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
-     "826daa6a-f5b3-53c3-a697-9ca35923bef0",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
@@ -8034,12 +8166,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:146"
+     "source": "collector/cops/specs.py:151"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     }
    ],
    "why_relevant": {
@@ -8091,7 +8223,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:146",
+    "collector/cops/specs.py:151",
     "collector/signal_metrics.py:329"
    ],
    "limitations": [
@@ -8111,12 +8243,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:157"
+     "source": "collector/cops/specs.py:162"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component failure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component failure_metrics"
     }
    ],
    "why_relevant": {
@@ -8171,7 +8303,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:157",
+    "collector/cops/specs.py:162",
     "collector/signal_metrics.py:230"
    ],
    "limitations": [
@@ -8195,12 +8327,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:157"
+     "source": "collector/cops/specs.py:162"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component failure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component failure_metrics"
     }
    ],
    "why_relevant": {
@@ -8260,7 +8392,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:157",
+    "collector/cops/specs.py:162",
     "collector/signal_metrics.py:182"
    ],
    "limitations": [
@@ -8284,12 +8416,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:157"
+     "source": "collector/cops/specs.py:162"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component failure_metrics"
+     "source": "collector/cops/runtime/support.py:374 component failure_metrics"
     }
    ],
    "why_relevant": {
@@ -8344,7 +8476,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:157",
+    "collector/cops/specs.py:162",
     "collector/signal_metrics.py:242"
    ],
    "limitations": [
@@ -8352,10 +8484,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "0a76e67f-1dd7-5ec8-ada7-78d431eeab37",
      "bench:recovery_resilience:normal",
      "c4fa06b2-b47f-5e0c-be53-173ba5ed7fa0",
+     "cc84a340-adbc-516d-b48a-0d7fdc7b34de",
      "ff685234-91fc-5ed0-83c2-ecc253a39687"
     ]
    }
@@ -8368,12 +8502,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:166"
+     "source": "collector/cops/specs.py:171"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component usage_metrics"
     }
    ],
    "why_relevant": {
@@ -8391,8 +8525,8 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "optional",
+    "basis": "VS-01 component usage_metrics is not required for any label"
    },
    "evidence_role": {
     "value": "direct",
@@ -8436,7 +8570,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:166",
+    "collector/cops/specs.py:171",
     "collector/signal_metrics.py:169"
    ],
    "limitations": [
@@ -8447,11 +8581,13 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
+     "64b00bfc-eb35-5451-8f4d-edce0afd0c39",
      "9049c8bf-0502-561a-a4a0-6ec1475b5d48",
      "bench:workload_optimization:normal",
-     "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23"
+     "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23",
+     "e3e82884-7cab-5dd4-a29b-af380641092a"
     ]
    }
   },
@@ -8463,12 +8599,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:166"
-    },
-    {
-     "type": "validates",
-     "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/specs.py:171"
     }
    ],
    "why_relevant": {
@@ -8481,13 +8612,12 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "UNDEFINED",
+    "basis": "no VS-01 component weighs this metric for this COP",
+    "missing_contract": "support.profile component for this COP-metric pair"
    },
    "evidence_role": {
-    "value": "direct",
-    "weight": 1.0,
-    "source": "collector/cops/runtime/support.py:130 RELEVANCE"
+    "undefined": "no VS-01 component: relevance not defined"
    },
    "source_collector": {
     "computed_by": "m_duration_outlier",
@@ -8524,7 +8654,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:166",
+    "collector/cops/specs.py:171",
     "collector/signal_metrics.py:257"
    ],
    "limitations": [
@@ -8534,10 +8664,12 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "64b00bfc-eb35-5451-8f4d-edce0afd0c39",
      "bench:workload_optimization:normal",
-     "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23"
+     "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23",
+     "e3e82884-7cab-5dd4-a29b-af380641092a"
     ]
    }
   },
@@ -8549,12 +8681,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:166"
+     "source": "collector/cops/specs.py:171"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component usage_metrics"
     }
    ],
    "why_relevant": {
@@ -8567,8 +8699,8 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "optional",
+    "basis": "VS-01 component usage_metrics is not required for any label"
    },
    "evidence_role": {
     "value": "direct",
@@ -8610,7 +8742,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:166",
+    "collector/cops/specs.py:171",
     "collector/signal_metrics.py:251"
    ],
    "limitations": [
@@ -8636,12 +8768,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:166"
+     "source": "collector/cops/specs.py:171"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component usage_metrics"
     }
    ],
    "why_relevant": {
@@ -8654,8 +8786,8 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "optional",
+    "basis": "VS-01 component usage_metrics is not required for any label"
    },
    "evidence_role": {
     "value": "direct",
@@ -8698,7 +8830,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:166",
+    "collector/cops/specs.py:171",
     "collector/signal_metrics.py:312"
    ],
    "limitations": [
@@ -8724,7 +8856,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:175"
+     "source": "collector/cops/specs.py:180"
     },
     {
      "type": "interprets",
@@ -8734,7 +8866,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -8797,7 +8929,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:175",
+    "collector/cops/specs.py:180",
     "collector/signal_metrics.py:247",
     "interpret._audit_traceability"
    ],
@@ -8821,7 +8953,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:175"
+     "source": "collector/cops/specs.py:180"
     },
     {
      "type": "interprets",
@@ -8831,7 +8963,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -8895,7 +9027,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:175",
+    "collector/cops/specs.py:180",
     "collector/signal_metrics.py:284",
     "interpret._audit_traceability"
    ],
@@ -8904,10 +9036,12 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
      "120eeec4-6756-597d-9df9-7d6bbe5fe0a9",
      "87b613c1-dfe1-5aec-a62e-eb55a8012694",
+     "b2c25d5b-33f5-5e31-8a7c-7497f6b6daeb",
+     "b462e058-e230-5a0d-afed-9b41395691d5",
      "bench:audit_traceability:normal"
     ]
    }
@@ -8920,7 +9054,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:175"
+     "source": "collector/cops/specs.py:180"
     },
     {
      "type": "interprets",
@@ -8930,7 +9064,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -8995,7 +9129,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:175",
+    "collector/cops/specs.py:180",
     "collector/signal_metrics.py:291",
     "interpret._audit_traceability"
    ],
@@ -9016,7 +9150,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:175"
+     "source": "collector/cops/specs.py:180"
     },
     {
      "type": "interprets",
@@ -9026,7 +9160,7 @@
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component signal_metrics"
     },
     {
      "type": "triggers",
@@ -9084,11 +9218,11 @@
    },
    "evidence_source": {
     "metric_row": "metric_events (session, telemetry.source_agreement)",
-    "recomputed_by_mc01": false,
+    "recomputed_by_mc01": true,
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:175",
+    "collector/cops/specs.py:180",
     "collector/signal_metrics.py:276",
     "interpret._audit_traceability"
    ],
@@ -9112,12 +9246,12 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:194"
+     "source": "collector/cops/specs.py:199"
     },
     {
      "type": "validates",
      "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/runtime/support.py:374 component lifecycle_metrics"
     }
    ],
    "why_relevant": {
@@ -9130,12 +9264,12 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "optional",
+    "basis": "VS-01 component lifecycle_metrics is not required for any label"
    },
    "evidence_role": {
-    "value": "direct",
-    "weight": 1.0,
+    "value": "supporting",
+    "weight": 0.5,
     "source": "collector/cops/runtime/support.py:130 RELEVANCE"
    },
    "source_collector": {
@@ -9173,7 +9307,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:194",
+    "collector/cops/specs.py:199",
     "collector/signal_metrics.py:320"
    ],
    "limitations": [
@@ -9182,8 +9316,10 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 2,
+    "count": 4,
     "decision_ids": [
+     "3c613f0c-3c81-5942-a1c4-6ed91d45650a",
+     "3e394849-d05f-5ae3-ab84-d2bac6a9b755",
      "5a066f8d-ce05-5a2a-a046-78062facb353",
      "bench:agent_lifecycle_management:normal"
     ]
@@ -9197,12 +9333,7 @@
     {
      "type": "observes",
      "rule": "metric is in spec.metric_keys",
-     "source": "collector/cops/specs.py:203"
-    },
-    {
-     "type": "validates",
-     "rule": "a VS-01 evidence component weighs the metric",
-     "source": "collector/cops/runtime/support.py:257 component signal_metrics"
+     "source": "collector/cops/specs.py:208"
     }
    ],
    "why_relevant": {
@@ -9215,13 +9346,12 @@
     "undefined": "UNDEFINED: COP has no rule interpreter"
    },
    "requirement": {
-    "value": "conditional",
-    "basis": "VS-01 component signal_metrics required only for the COP's quiet label"
+    "value": "UNDEFINED",
+    "basis": "no VS-01 component weighs this metric for this COP",
+    "missing_contract": "support.profile component for this COP-metric pair"
    },
    "evidence_role": {
-    "value": "direct",
-    "weight": 1.0,
-    "source": "collector/cops/runtime/support.py:130 RELEVANCE"
+    "undefined": "no VS-01 component: relevance not defined"
    },
    "source_collector": {
     "computed_by": "signal_metrics.compute",
@@ -9254,7 +9384,7 @@
     "mc01_source": "collector/cops/runtime/verifiers.py:190"
    },
    "code_refs": [
-    "collector/cops/specs.py:203",
+    "collector/cops/specs.py:208",
     "collector/signal_metrics.py:537"
    ],
    "limitations": [
@@ -9263,9 +9393,11 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 3,
+    "count": 5,
     "decision_ids": [
      "3694cd47-88f6-522b-8217-d84636a41e3a",
+     "3bfb1ad4-8d74-562f-8690-dea42ff17828",
+     "7174342c-dba1-5120-b548-d451707aeea2",
      "718a3ed5-40ea-509c-a50b-8f79111d6773",
      "cb9f19a4-29eb-5d26-ae93-d33e53392030"
     ]
@@ -9279,7 +9411,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9295,7 +9427,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 2,
     "decision_ids": [
@@ -9310,7 +9442,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 2,
     "decision_ids": [
@@ -9325,7 +9457,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9341,19 +9473,34 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
-    "count": 8,
+    "count": 11,
     "decision_ids": [
-     "112d7456-ba25-5c72-ad4c-04583c38c430",
      "1e882cd1-9ba5-5ab0-8172-a328052bae90",
+     "2580701e-39da-52f2-902c-387b84436065",
      "2f80f168-d09b-5529-aa43-823b02d91ff5",
-     "5dcd686b-3174-5720-b69f-6b17237bab47",
-     "88be6846-1e0f-5c00-a502-92b3257a9850",
+     "37f4b888-3642-53e0-982c-66913d5c21b6",
+     "63d31039-8c22-5454-a2d8-807a5b0534b6",
+     "964402b1-a191-55b1-9eb4-6bad98e1edfd",
+     "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
      "bench:workflow_orchestration:normal",
-     "d00618fe-3fb9-5f53-b566-7136d3fed648",
-     "d1afdcd7-5c92-5508-a241-1e6296bae5cb"
+     "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "f1fb5eeb-d73f-5655-9f9c-6a8d443e0e3b",
+     "f299107d-a399-51d0-ac0d-723ab852d73b"
     ]
+   }
+  },
+  {
+   "from": "interaction_discovery",
+   "to": "workflow_orchestration",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
    }
   },
   {
@@ -9362,38 +9509,19 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
-    "count": 13,
+    "count": 10,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
-     "1bacfea1-9667-54c2-b2f9-0c227559d9a6",
-     "1c386248-27c9-522d-971b-09733f762ce8",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
      "4e0d8a48-b11e-523c-8430-eb7b10b77039",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
-     "70ea458c-c080-52d2-99ea-dead0b59de91",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
-     "bench:behavior_analytics:normal"
-    ]
-   }
-  },
-  {
-   "from": "context_memory",
-   "to": "behavior_analytics",
-   "kind": "consumes",
-   "executed": true,
-   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
-   "exercised": {
-    "count": 3,
-    "decision_ids": [
-     "22e9c366-93ad-5505-a2db-67048ac7ed3f",
-     "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
      "bench:behavior_analytics:normal"
     ]
    }
@@ -9404,16 +9532,12 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
-    "count": 8,
+    "count": 4,
     "decision_ids": [
-     "1bacfea1-9667-54c2-b2f9-0c227559d9a6",
-     "1c386248-27c9-522d-971b-09733f762ce8",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
-     "70ea458c-c080-52d2-99ea-dead0b59de91",
-     "826daa6a-f5b3-53c3-a697-9ca35923bef0",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "bench:behavior_analytics:normal"
     ]
@@ -9425,7 +9549,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 13,
     "decision_ids": [
@@ -9451,7 +9575,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 15,
     "decision_ids": [
@@ -9479,7 +9603,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9490,12 +9614,24 @@
    }
   },
   {
+   "from": "interaction_discovery",
+   "to": "resource_management",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
    "from": "runtime_monitoring",
    "to": "workload_optimization",
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9511,7 +9647,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9527,7 +9663,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9543,7 +9679,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9559,7 +9695,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9575,7 +9711,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9591,7 +9727,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9607,7 +9743,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9615,6 +9751,42 @@
      "bench:classification_tagging:abnormal",
      "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
     ]
+   }
+  },
+  {
+   "from": "policy_enforcement",
+   "to": "classification_tagging",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
+   "from": "interaction_discovery",
+   "to": "classification_tagging",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
+   "from": "resource_management",
+   "to": "classification_tagging",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
    }
   },
   {
@@ -9623,7 +9795,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9639,7 +9811,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9655,7 +9827,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9671,7 +9843,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9687,7 +9859,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9703,7 +9875,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9719,7 +9891,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9730,12 +9902,36 @@
    }
   },
   {
+   "from": "classification_tagging",
+   "to": "incident_response",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
+   "from": "resource_management",
+   "to": "incident_response",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
    "from": "anomaly_detection",
    "to": "risk_mitigation",
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9751,7 +9947,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9767,7 +9963,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9783,7 +9979,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9799,7 +9995,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9810,12 +10006,24 @@
    }
   },
   {
+   "from": "classification_tagging",
+   "to": "risk_mitigation",
+   "kind": "consumes",
+   "executed": true,
+   "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
+   "source": "collector/cops/specs.py:234",
+   "exercised": {
+    "count": 0,
+    "decision_ids": []
+   }
+  },
+  {
    "from": "runtime_monitoring",
    "to": "audit_traceability",
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9831,7 +10039,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9847,7 +10055,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9863,7 +10071,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9879,7 +10087,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9895,7 +10103,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9911,7 +10119,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 2,
     "decision_ids": [
@@ -9926,7 +10134,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 2,
     "decision_ids": [
@@ -9941,7 +10149,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9957,7 +10165,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9973,7 +10181,7 @@
    "kind": "consumes",
    "executed": true,
    "rule": "the case graph runs the consumer after the producer and hands it the producer's published finding",
-   "source": "collector/cops/specs.py:229",
+   "source": "collector/cops/specs.py:234",
    "exercised": {
     "count": 3,
     "decision_ids": [
@@ -9989,7 +10197,7 @@
    "kind": "declared_handoff",
    "executed": false,
    "rule": "named in spec.downstream_cops but not consumed (specs.edge_report)",
-   "source": "collector/cops/specs.py:114",
+   "source": "collector/cops/specs.py:119",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10001,7 +10209,7 @@
    "kind": "declared_handoff",
    "executed": false,
    "rule": "named in spec.downstream_cops but not consumed (specs.edge_report)",
-   "source": "collector/cops/specs.py:166",
+   "source": "collector/cops/specs.py:171",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10013,7 +10221,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:459",
+   "source": "collector/cops/runtime/triage.py:461",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10025,7 +10233,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:465",
+   "source": "collector/cops/runtime/triage.py:467",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10037,7 +10245,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:471",
+   "source": "collector/cops/runtime/triage.py:473",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10049,7 +10257,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:476",
+   "source": "collector/cops/runtime/triage.py:478",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10061,7 +10269,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:481",
+   "source": "collector/cops/runtime/triage.py:484",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10073,7 +10281,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:486",
+   "source": "collector/cops/runtime/triage.py:489",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10085,7 +10293,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:492",
+   "source": "collector/cops/runtime/triage.py:495",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10097,7 +10305,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:497",
+   "source": "collector/cops/runtime/triage.py:500",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10109,7 +10317,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:503",
+   "source": "collector/cops/runtime/triage.py:506",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10121,7 +10329,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:508",
+   "source": "collector/cops/runtime/triage.py:511",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10133,7 +10341,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:513",
+   "source": "collector/cops/runtime/triage.py:516",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10145,7 +10353,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:518",
+   "source": "collector/cops/runtime/triage.py:521",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10157,7 +10365,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:523",
+   "source": "collector/cops/runtime/triage.py:526",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10169,7 +10377,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:529",
+   "source": "collector/cops/runtime/triage.py:532",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10181,7 +10389,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:534",
+   "source": "collector/cops/runtime/triage.py:537",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10193,7 +10401,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:539",
+   "source": "collector/cops/runtime/triage.py:542",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10205,7 +10413,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:544",
+   "source": "collector/cops/runtime/triage.py:547",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10217,7 +10425,7 @@
    "kind": "specialist_support",
    "executed": false,
    "rule": "triage.SPECIALISTS support_cops: the COP a FAIL_OUT referral goes to",
-   "source": "collector/cops/runtime/triage.py:549",
+   "source": "collector/cops/runtime/triage.py:552",
    "exercised": {
     "count": 0,
     "decision_ids": []
@@ -10300,10 +10508,13 @@
    "rule": "a recorded runtime referral (request_for_support) from the sender to the receiver",
    "source": "collector/cops/runtime/referrals.py",
    "exercised": {
-    "count": 2,
+    "count": 5,
     "decision_ids": [
-     "29ddc69d-f1ab-52ef-aaed-9cd3822c3f63",
-     "d1afdcd7-5c92-5508-a241-1e6296bae5cb"
+     "2580701e-39da-52f2-902c-387b84436065",
+     "37f4b888-3642-53e0-982c-66913d5c21b6",
+     "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
+     "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "f7b960d7-c990-501f-a10f-52be3e0fe1d5"
     ]
    }
   }
@@ -10769,7 +10980,7 @@
   }
  },
  "meta": {
-  "git_commit": "6132f16",
+  "git_commit": "e83a6a8",
   "generated_by": "collector/cops/dashboard_export.py",
   "sources": [
    {
@@ -10778,7 +10989,7 @@
    },
    {
     "file": "docs/cops/cops_topology.json",
-    "sha256": "6754a6297a5f452889250d126788285e69d1cb7dfc680f9798d125167a4350d0"
+    "sha256": "2ebc7f4c65c754ecf0fc49bbadd525d6ba802ba357fd2b2dac140f76f2ea6998"
    },
    {
     "file": "collector/metrics_config.json",
@@ -10786,15 +10997,15 @@
    },
    {
     "file": "collector/cops/specs.py",
-    "sha256": "2166c8d8b56c9b1ff77051bf4c6ab6be5b1c1b8513bf280d6cb8af1d85bb839f"
+    "sha256": "e4367360224f695baa564bf8cde63ce3d1091e6725cba3b47e4ccf48289f0729"
    },
    {
     "file": "collector/cops/runtime/support.py",
-    "sha256": "b5c8381cdd2cc69011500b26d5de514236850cc5123aa4871131748dc9508081"
+    "sha256": "d89a70739c7800198cb7fe675954d28ea77a7ba53d37f5f9d2f8d1ed2fc9d3a3"
    },
    {
     "file": "collector/signal_metrics.py",
-    "sha256": "caf187649279b96454f852cfbf6e37bb74ec4f99b5c58bc5cb08c2ff203e926c"
+    "sha256": "5d65e9baf509560a7a1a4766a0db7af58b47e99e5e18f8261e10822f89c28278"
    }
   ]
  },
