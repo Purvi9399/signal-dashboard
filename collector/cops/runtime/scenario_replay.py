@@ -233,8 +233,9 @@ def _execute(tool, tin, ws):
     return True, {"stdout": p.stdout, "stderr": p.stderr, "interrupted": False, "isImage": False}, ms
 
 
-def execute(scen, run_id, ws, raw_dir, edit_overrides=None):
+def execute(scen, run_id, ws, raw_dir, edit_overrides=None, progress=None):
     """Play the planned actions as a hook-instrumented session. Returns the action log."""
+    progress = progress or _noop
     sid = str(uuid.uuid5(NS, run_id))
     sink = HookSink(raw_dir)
     base = {"session_id": sid, "cwd": ws}
@@ -265,6 +266,7 @@ def execute(scen, run_id, ws, raw_dir, edit_overrides=None):
         else:
             post.update(hook_event_name="PostToolUseFailure", error=resp, is_interrupt=False)
         sink(post)
+        progress("agent_execution", "ACTION", {"seq": a["seq"], "tool": tool, "ok": ok})
         log.append({"seq": a["seq"], "tool": tool, "tool_use_id": tuid, "ok": ok, "duration_ms": ms,
                     "edit_override": ov,
                     "observed": (resp if not ok else
@@ -344,12 +346,18 @@ def cop_record(cop, res, state_detail):
     }
 
 
-def run_cops(records, session_id, run_id, tenant, store_path):
+def run_cops(records, session_id, run_id, tenant, store_path, progress=None):
+    progress = progress or _noop
     store = SQLiteStore(store_path)
     at = max(r["occurred_at"] for r in records if r.get("session_id") == session_id)
+    progress("metrics", "RUNNING", {})
     rt = E.make_runtime(f"scenario:{run_id}", session_id, records, {}, None, store=store, mode="dry_run",
                         tenant=tenant, run_id=run_id, synthetic=False, computed_at=at)
+    progress("metrics", "COMPLETED", {"metric_events": sum(1 for e in rt.case.events if e["session_id"] == session_id)})
+    progress("cop_evaluation", "RUNNING", {"cops": 18})
     out = run_case(rt)
+    progress("cop_evaluation", "COMPLETED", {"cops": len(out.get("order") or []),
+                                             "interrupted": len(out.get("interrupted") or [])})
     results = out.get("results") or {}
     recs = []
     for cop in out.get("order") or []:
@@ -391,16 +399,25 @@ def compare(scen, run):
     return {"metrics": metrics, "cops": cops}
 
 
-def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit"):
+def _noop(*_a, **_k):
+    return None
+
+
+def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit", run_id=None, run_dir=None,
+                 progress=None):
+    """progress(stage, state, detail) is called at each real stage boundary (cops.live_api)."""
+    progress = progress or _noop
+    progress("load_scenario", "RUNNING", {})
     scen = load_scenario(scenarios_dir, key)
-    run_id = f"{scen['scenario_id']}:{variant}:{VERSION}"
+    run_id = run_id or f"{scen['scenario_id']}:{variant}:{VERSION}"
     tenant = f"sandbox-{scen['scenario_id']}"
-    rd = os.path.join(out_dir, f"{scen['scenario_id']}__{variant}")
+    rd = run_dir or os.path.join(out_dir, f"{scen['scenario_id']}__{variant}")
     if os.path.exists(rd):
         shutil.rmtree(rd)
     raw_dir = os.path.join(rd, "raw")
     os.makedirs(raw_dir)
     check = schema_check(scen)
+    progress("load_scenario", "COMPLETED", {"scenario_id": scen["scenario_id"], "actions": len(scen["plan"]["actions"])})
     overrides = {}
     if variant == "ground_truth_edit":
         overrides = ground_truth_edits(scen)
@@ -409,14 +426,24 @@ def run_scenario(scenarios_dir, key, out_dir, variant="ground_truth_edit"):
         for fn, s in scen["sources"].items():
             with open(os.path.join(ws, fn), "w", encoding="utf-8") as f:
                 f.write(s["content"])
-        sid, sent, log = execute(scen, run_id, ws, raw_dir, overrides)
+        progress("agent_execution", "RUNNING", {"workspace": "temporary copy of the scenario files"})
+        sid, sent, log = execute(scen, run_id, ws, raw_dir, overrides, progress=progress)
+        progress("agent_execution", "COMPLETED", {"session_id": sid, "hook_payloads_sent": sent,
+                                                  "actions_failed": sum(1 for x in log if x.get("ok") is False),
+                                                  "not_replayed": sum(1 for x in log if x.get("not_replayed"))})
     finally:
         shutil.rmtree(ws, ignore_errors=True)
+    progress("curation", "RUNNING", {})
     records, raw_events, provenance, counts = curate(raw_dir)
     with open(os.path.join(rd, "observables.jsonl"), "w") as f:
         for r in records:
             f.write(json.dumps(r, default=str) + "\n")
-    run = run_cops(records, sid, run_id, tenant, os.path.join(rd, "cops.sqlite"))
+    progress("curation", "COMPLETED", {k: counts[k] for k in ("raw_lines", "rejected_unparsed", "rejected_untyped",
+                                                              "observables")})
+    run = run_cops(records, sid, run_id, tenant, os.path.join(rd, "cops.sqlite"), progress=progress)
+    with open(os.path.join(rd, "metrics.jsonl"), "w") as f:
+        for m in run["metrics"]:
+            f.write(json.dumps(m, default=str) + "\n")
     trace = {
         "version": VERSION, "run_kind": RUN_KIND, "variant": variant,
         "scenario_id": scen["scenario_id"], "scenario_name": scen["name"], "scenario_sha256": scen["file_sha256"],

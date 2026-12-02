@@ -6,6 +6,7 @@ import Insights from "./pages/Insights";
 import SessionObservability from "./pages/SessionObservability";
 import CopsNetwork from "./pages/CopsNetwork";
 import CopsDecisions from "./pages/CopsDecisions";
+import LiveSandbox from "./pages/LiveSandbox";
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_KEY;
@@ -29,6 +30,7 @@ const NAV = [
   ["sessionobs", "Session observability", "The same activity at three levels"],
   ["copsnet", "Metrics ↔ COPs", "Which metrics each of the 18 COPs uses"],
   ["copsdec", "COP decisions", "Recorded COP decisions, explained"],
+  ["sandbox", "Live sandbox", "Run a scenario through the real chain"],
 ];
 
 export default function App() {
@@ -99,6 +101,8 @@ export default function App() {
           <CopsNetwork />
         ) : page === "copsdec" ? (
           <CopsDecisions />
+        ) : page === "sandbox" ? (
+          <LiveSandbox />
         ) : status !== "ready" ? (
           <p className="text-sm" style={{ color: C.body }}>{status}</p>
         ) : (

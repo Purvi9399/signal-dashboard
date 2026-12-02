@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Live sandbox API: start a scenario run and watch it go through the real chain.
+
+One process, standard library only. A run is executed by the existing driver
+(cops.runtime.scenario_replay.run_scenario), which sends Claude Code hook
+payloads to the unchanged hook collector, curates them with signal_curate,
+computes metrics with signal_metrics and runs the 18 COPs with graph.run_case
+into the run's own SQLiteStore. This module adds no second runner: it queues a
+request, gives it a run id and a directory, records the stage callbacks the
+driver makes, and serves what the run wrote.
+
+    python -m cops.live_api                 # from collector/, serves 127.0.0.1:8790
+    SIGNAL_SANDBOX_DIR=/path  SIGNAL_API_TOKEN=secret  python -m cops.live_api --port 8790
+
+Nothing here fabricates progress: a stage appears only when the driver reports
+it, and every response is read from files the run produced.
+"""
+
+import argparse
+import json
+import os
+import queue
+import re
+import sqlite3
+import threading
+import time
+import traceback
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+from cops.runtime import scenario_replay as SR
+from cops.runtime.persistence import SQLiteStore
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+SCENARIOS_DIR = os.environ.get("SIGNAL_SCENARIOS_DIR",
+                               os.path.join(REPO, "experiments", "scenarios_handoff", "scenarios"))
+SANDBOX_DIR = os.environ.get("SIGNAL_SANDBOX_DIR", os.path.join(REPO, ".sandbox_runs"))
+
+# Block 1 enables Scenario A only. B-E run through the same driver from the CLI.
+ENABLED = {"a"}
+VARIANTS = ("ground_truth_edit", "as_planned")
+STAGES = ("load_scenario", "agent_execution", "curation", "metrics", "cop_evaluation", "persist_trace")
+RUN_ID_RE = re.compile(r"^run_[0-9]{8}T[0-9]{6}Z_[0-9a-f]{8}$")
+COP_RE = re.compile(r"^[a-z_]{3,60}$")
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def new_run_id():
+    return f"run_{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{uuid.uuid4().hex[:8]}"
+
+
+# ------------------------------------------------------------------ run registry
+
+class Registry:
+    """runs.sqlite: one row per requested run, plus an append-only stage log."""
+
+    def __init__(self, root):
+        os.makedirs(root, exist_ok=True)
+        self.root = root
+        self.conn = sqlite3.connect(os.path.join(root, "runs.sqlite"), check_same_thread=False)
+        self.lock = threading.Lock()
+        with self.lock:
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS runs (
+                  run_id TEXT PRIMARY KEY, scenario TEXT, scenario_id TEXT, variant TEXT, run_kind TEXT,
+                  status TEXT, created_at TEXT, started_at TEXT, finished_at TEXT, error TEXT,
+                  session_id TEXT, tenant_id TEXT, idempotency_key TEXT UNIQUE, stages TEXT);
+                CREATE TABLE IF NOT EXISTS stage_events (
+                  seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, at TEXT, stage TEXT,
+                  state TEXT, detail TEXT);
+            """)
+            # A run that was QUEUED or RUNNING when the last process stopped did not finish.
+            self.conn.execute("UPDATE runs SET status='FAILED', finished_at=?, "
+                              "error='interrupted: the API process stopped before the run finished' "
+                              "WHERE status IN ('QUEUED','RUNNING')", (_now(),))
+            self.conn.commit()
+
+    def _row(self, cur):
+        cols = [d[0] for d in cur.description]
+        out = []
+        for v in cur.fetchall():
+            r = dict(zip(cols, v))
+            r["stages"] = json.loads(r["stages"] or "{}")
+            r.pop("idempotency_key", None)
+            out.append(r)
+        return out
+
+    def create(self, scenario, variant, idem=None):
+        with self.lock:
+            if idem:
+                cur = self.conn.execute("SELECT * FROM runs WHERE idempotency_key=?", (idem,))
+                found = self._row(cur)
+                if found:
+                    return found[0], False
+            rid = new_run_id()
+            stages = {s: {"state": "PENDING"} for s in STAGES}
+            self.conn.execute("INSERT INTO runs (run_id, scenario, variant, run_kind, status, created_at, "
+                              "idempotency_key, stages) VALUES (?,?,?,?,?,?,?,?)",
+                              (rid, scenario, variant, SR.RUN_KIND, "QUEUED", _now(), idem, json.dumps(stages)))
+            self.conn.commit()
+        return self.get(rid), True
+
+    def get(self, rid):
+        with self.lock:
+            r = self._row(self.conn.execute("SELECT * FROM runs WHERE run_id=?", (rid,)))
+        return r[0] if r else None
+
+    def list(self, limit=50):
+        with self.lock:
+            return self._row(self.conn.execute("SELECT * FROM runs ORDER BY created_at DESC, run_id DESC "
+                                               "LIMIT ?", (limit,)))
+
+    def set(self, rid, **kv):
+        with self.lock:
+            self.conn.execute(f"UPDATE runs SET {', '.join(f'{k}=?' for k in kv)} WHERE run_id=?",
+                              (*kv.values(), rid))
+            self.conn.commit()
+
+    def stage(self, rid, stage, state, detail):
+        at = _now()
+        with self.lock:
+            self.conn.execute("INSERT INTO stage_events (run_id, at, stage, state, detail) VALUES (?,?,?,?,?)",
+                              (rid, at, stage, state, json.dumps(detail, default=str)))
+            if state != "ACTION":
+                cur = self.conn.execute("SELECT stages FROM runs WHERE run_id=?", (rid,))
+                stages = json.loads(cur.fetchone()[0])
+                s = stages.setdefault(stage, {})
+                s["state"] = state
+                s["started_at" if state == "RUNNING" else "finished_at"] = at
+                if detail:
+                    s["detail"] = detail
+                self.conn.execute("UPDATE runs SET stages=? WHERE run_id=?", (json.dumps(stages, default=str), rid))
+            self.conn.commit()
+
+    def stage_events(self, rid, after=0):
+        with self.lock:
+            cur = self.conn.execute("SELECT seq, at, stage, state, detail FROM stage_events "
+                                    "WHERE run_id=? AND seq>? ORDER BY seq", (rid, after))
+            return [{"seq": s, "at": a, "stage": st, "state": x, "detail": json.loads(d)}
+                    for s, a, st, x, d in cur.fetchall()]
+
+
+# ------------------------------------------------------------------ worker
+
+class Worker(threading.Thread):
+    """One run at a time: the driver writes a hook RAW file and a SQLite store per run."""
+
+    def __init__(self, reg):
+        super().__init__(daemon=True)
+        self.reg, self.q = reg, queue.Queue()
+
+    def submit(self, rid):
+        self.q.put(rid)
+
+    def run(self):
+        while True:
+            rid = self.q.get()
+            try:
+                self.execute(rid)
+            finally:
+                self.q.task_done()
+
+    def execute(self, rid):
+        r = self.reg.get(rid)
+        rd = run_dir(rid)
+        self.reg.set(rid, status="RUNNING", started_at=_now())
+        current = {"stage": None}
+
+        def progress(stage, state, detail):
+            if state == "RUNNING":
+                current["stage"] = stage
+            self.reg.stage(rid, stage, state, detail)
+
+        try:
+            trace = SR.run_scenario(SCENARIOS_DIR, r["scenario"], SANDBOX_DIR, r["variant"],
+                                    run_id=rid, run_dir=rd, progress=progress)
+            progress("persist_trace", "RUNNING", {})
+            n = len(trace["runtime"]["records"])
+            progress("persist_trace", "COMPLETED", {"trace": "trace.json", "cop_records": n})
+            self.reg.set(rid, status="COMPLETED", finished_at=_now(), scenario_id=trace["scenario_id"],
+                         session_id=trace["session_id"], tenant_id=trace["tenant_id"])
+        except Exception as e:  # noqa: BLE001 - the failure is the result
+            if current["stage"]:
+                self.reg.stage(rid, current["stage"], "FAILED", {"error": f"{type(e).__name__}: {e}"})
+            self.reg.set(rid, status="FAILED", finished_at=_now(),
+                         error=f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}")
+
+
+def run_dir(rid):
+    return os.path.join(SANDBOX_DIR, rid)
+
+
+# ------------------------------------------------------------------ readers
+
+def _jsonl(path):
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return [json.loads(ln) for ln in f if ln.strip()]
+
+
+def _trace(rid):
+    p = os.path.join(run_dir(rid), "trace.json")
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)
+
+
+def _store(rid):
+    p = os.path.join(run_dir(rid), "cops.sqlite")
+    return SQLiteStore(p) if os.path.exists(p) else None
+
+
+def raw_events(rid):
+    """Every hook payload the collector wrote for this run, with its file:line reference."""
+    d = os.path.join(run_dir(rid), "raw")
+    if not os.path.isdir(d):
+        return None
+    out = []
+    for fn in sorted(os.listdir(d)):
+        if not fn.endswith("-claude-RAW.jsonl"):
+            continue
+        with open(os.path.join(d, fn)) as f:
+            for i, ln in enumerate(f, 1):
+                if not ln.strip():
+                    continue
+                try:
+                    rec = json.loads(ln)
+                except ValueError:
+                    out.append({"ref": f"raw/{fn}:{i}", "unparsed": True})
+                    continue
+                p = rec.get("payload") or rec
+                out.append({"ref": f"raw/{fn}:{i}", "received_at": rec.get("received_at"),
+                            "hook_event_name": p.get("hook_event_name"), "tool_name": p.get("tool_name"),
+                            "tool_use_id": p.get("tool_use_id"), "session_id": p.get("session_id"),
+                            "record": rec})
+    return out
+
+
+def observables(rid):
+    rows = _jsonl(os.path.join(run_dir(rid), "observables.jsonl"))
+    if rows is None:
+        return None
+    t = _trace(rid)
+    prov = {o["observable_id"]: o["source_refs"] for o in (t or {}).get("ingest", {}).get("observable_rows", [])}
+    for r in rows:
+        r["source_refs"] = prov.get(r["observable_id"])  # None until the trace is written
+    return rows
+
+
+def metrics(rid):
+    return _jsonl(os.path.join(run_dir(rid), "metrics.jsonl"))
+
+
+def model_mode(row, invocations):
+    """How each COP's model step ran. Taken from the persisted invocations, never assumed."""
+    if not invocations:
+        return {"mode": "no_model_call",
+                "reason": "dry run with UnavailableProvider: no language model was called for this COP",
+                "cop_mode": row.get("cop_mode")}
+    if any(i.get("simulated") for i in invocations):
+        return {"mode": "scripted", "invocations": len(invocations)}
+    return {"mode": "live", "invocations": len(invocations),
+            "providers": sorted({i.get("provider") for i in invocations if i.get("provider")})}
+
+
+def cops(rid):
+    st = _store(rid)
+    if st is None:
+        return None
+    t = _trace(rid) or {}
+    recs = {r["cop"]: r for r in t.get("runtime", {}).get("records", [])}
+    order = t.get("runtime", {}).get("order") or []
+    inv = st.select("cop_llm_invocations")
+    out = []
+    for row in st.decisions(run_id=rid):
+        rec = recs.get(row["cop"], {})
+        out.append({"cop": row["cop"], "decision_id": row["decision_id"], "label": row["interpretation"],
+                    "decision_status": row["decision_status"], "severity": row["severity"],
+                    "verified": row["verified"], "action": row["action"],
+                    "execution_status": row["execution_status"],
+                    "verifier_summary": _verifier_summary(row.get("verifier_results")),
+                    "vs01": rec.get("vs01"),
+                    "model": model_mode(row, [i for i in inv if i["decision_id"] == row["decision_id"]]),
+                    "order": order.index(row["cop"]) if row["cop"] in order else None})
+    out.sort(key=lambda x: (x["order"] is None, x["order"]))
+    return out
+
+
+def _verifier_summary(vr):
+    s = {}
+    for v in vr or []:
+        s[v.get("result")] = s.get(v.get("result"), 0) + 1
+    return s
+
+
+def cop_detail(rid, cop):
+    st = _store(rid)
+    if st is None:
+        return None
+    rows = st.decisions(run_id=rid, cop=cop)
+    if not rows:
+        return None
+    row = rows[-1]
+    t = _trace(rid) or {}
+    rec = next((r for r in t.get("runtime", {}).get("records", []) if r["cop"] == cop), {})
+    did = row["decision_id"]
+    tools = st.select("cop_tool_calls", "decision_id = ?", (did,))
+    inv = st.select("cop_llm_invocations", "decision_id = ?", (did,))
+    return {"decision": row, "questions": rec.get("questions"), "vs01": rec.get("vs01"),
+            "missing_evidence": rec.get("missing_evidence"), "missing_dependencies": rec.get("missing_dependencies"),
+            "upstream_used": rec.get("upstream_used"), "memory_write": rec.get("memory_write"),
+            "tool_calls": tools, "llm_invocations": inv, "model": model_mode(row, inv),
+            "provenance": provenance(rid, row, tools)}
+
+
+def provenance(rid, row, tools):
+    """Resolve each evidence ref down the chain: metric -> observable -> RAW hook line."""
+    refs = list(row.get("evidence_refs") or [])
+    for c in (row.get("finding") or {}).get("claims") or []:
+        refs += c.get("evidence_refs") or []
+    seen, out = set(), []
+    ms = {m["metric_id"]: m for m in metrics(rid) or []}
+    obs = {o["observable_id"]: o for o in observables(rid) or []}
+    tl = {t["tool_call_id"]: t for t in tools}
+    st = _store(rid)
+    findings = {(d.get("finding") or {}).get("finding_id"): {"cop": d["cop"], "decision_id": d["decision_id"],
+                                                             "label": d["interpretation"]}
+                for d in (st.decisions(run_id=rid) if st else [])}
+    for ref in refs:
+        if ref in seen:
+            continue
+        seen.add(ref)
+        kind, _, key = ref.partition(":")
+        node = {"ref": ref, "kind": kind}
+        if kind == "metric":
+            m = ms.get(key)
+            if m is None:
+                node["resolved"] = False
+                node["reason"] = "metric not computed in this run"
+            else:
+                node.update(resolved=True, metric_event_id=m["metric_event_id"], value=m["value"],
+                            state=m["state"], basis=m.get("basis"), observables=[],
+                            observable_refs_recorded=bool(m.get("evidence_refs")))
+                if not m.get("evidence_refs"):
+                    node["note"] = ("signal_metrics recorded no per-observable refs for this metric; "
+                                    "it was computed over the session's observables as a whole")
+                for oref in m.get("evidence_refs") or []:
+                    oid = oref.split(":", 1)[1] if oref.startswith("observable:") else oref
+                    o = obs.get(oid)
+                    node["observables"].append(
+                        {"observable_id": oid, "observable_type": (o or {}).get("observable_type"),
+                         "raw_refs": (o or {}).get("source_refs")} if o else
+                        {"observable_id": oid, "resolved": False})
+        elif kind == "tool":
+            t = tl.get(key)
+            node.update(resolved=t is not None, tool_call=t)
+        elif kind == "finding":
+            f = findings.get(key)
+            node.update(resolved=f is not None, **(f or {"reason": "no finding with that id in this run"}))
+        else:
+            node.update(resolved=None, reason="reference kind is not resolved by this API")
+        out.append(node)
+    return out
+
+
+def memory(rid):
+    st = _store(rid)
+    if st is None:
+        return None
+    return {"records": st.select("cop_memory_records"), "access_log": st.select("cop_memory_access_log")}
+
+
+def scenarios():
+    out = []
+    for key in "abcde":
+        d = os.path.join(SCENARIOS_DIR, f"scenario_{key}")
+        if not os.path.isdir(d):
+            continue
+        try:
+            s = SR.load_scenario(SCENARIOS_DIR, key)
+            name, sid, n = s["name"], s["scenario_id"], len(s["plan"]["actions"])
+        except Exception as e:  # noqa: BLE001
+            name, sid, n = f"unreadable: {e}", f"scenario_{key}", None
+        out.append({"key": key, "scenario_id": sid, "name": name, "actions": n, "enabled": key in ENABLED,
+                    "variants": list(VARIANTS),
+                    "reason": None if key in ENABLED else "Block 1 enables Scenario A only"})
+    return out
+
+
+# ------------------------------------------------------------------ HTTP
+
+class Handler(BaseHTTPRequestHandler):
+    reg = None
+    worker = None
+    token = None
+
+    def log_message(self, *a):  # quiet
+        pass
+
+    def _send(self, code, body):
+        data = json.dumps(body, default=str).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _auth(self):
+        if not self.token:
+            return True
+        if self.headers.get("Authorization") == f"Bearer {self.token}":
+            return True
+        self._send(401, {"error": "unauthorized"})
+        return False
+
+    def do_POST(self):
+        if not self._auth():
+            return
+        if urlparse(self.path).path != "/api/runs":
+            return self._send(404, {"error": "not found"})
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self._send(400, {"error": "body is not JSON"})
+        key = str(body.get("scenario", "")).lower().removeprefix("scenario_")
+        variant = body.get("variant", "ground_truth_edit")
+        if key not in ENABLED:
+            return self._send(400, {"error": f"scenario {key!r} is not enabled", "enabled": sorted(ENABLED)})
+        if variant not in VARIANTS:
+            return self._send(400, {"error": f"variant must be one of {VARIANTS}"})
+        run, created = self.reg.create(key, variant, self.headers.get("Idempotency-Key"))
+        if created:
+            self.worker.submit(run["run_id"])
+        self._send(202 if created else 200, run)
+
+    def do_GET(self):
+        if not self._auth():
+            return
+        u = urlparse(self.path)
+        parts = [p for p in u.path.split("/") if p]
+        q = parse_qs(u.query)
+        if parts == ["api", "health"]:
+            return self._send(200, {"ok": True, "scenarios_dir": os.path.isdir(SCENARIOS_DIR),
+                                    "run_kind": SR.RUN_KIND, "driver_version": SR.VERSION})
+        if parts == ["api", "scenarios"]:
+            return self._send(200, scenarios())
+        if parts == ["api", "runs"]:
+            return self._send(200, self.reg.list())
+        if len(parts) < 3 or parts[:2] != ["api", "runs"] or not RUN_ID_RE.match(parts[2]):
+            return self._send(404, {"error": "not found"})
+        rid = parts[2]
+        run = self.reg.get(rid)
+        if run is None:
+            return self._send(404, {"error": "unknown run"})
+        sub = parts[3:]
+        if not sub:
+            return self._send(200, run)
+        if sub == ["stages"]:
+            after = int((q.get("after") or ["0"])[0] or 0)
+            return self._send(200, self.reg.stage_events(rid, after))
+        readers = {"events": raw_events, "observables": observables, "metrics": metrics, "cops": cops,
+                   "memory": memory}
+        if len(sub) == 1 and sub[0] in readers:
+            data = readers[sub[0]](rid)
+        elif len(sub) == 2 and sub[0] == "cops" and COP_RE.match(sub[1]):
+            data = cop_detail(rid, sub[1])
+            if data is None and run["status"] == "COMPLETED":
+                return self._send(404, {"error": "no decision for that COP in this run"})
+        elif sub == ["trace"]:
+            data = _trace(rid)
+        else:
+            return self._send(404, {"error": "not found"})
+        if data is None:
+            # Not produced (yet). Say so instead of returning an empty list that reads as "nothing happened".
+            return self._send(409, {"error": "not produced by this run yet", "status": run["status"],
+                                    "stages": run["stages"]})
+        self._send(200, data)
+
+
+def make_server(host="127.0.0.1", port=8790, token=None):
+    os.makedirs(SANDBOX_DIR, exist_ok=True)
+    reg = Registry(SANDBOX_DIR)
+    worker = Worker(reg)
+    worker.start()
+    H = type("H", (Handler,), {"reg": reg, "worker": worker, "token": token})
+    return ThreadingHTTPServer((host, port), H), reg, worker
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SIGNAL_API_PORT", 8790)))
+    a = ap.parse_args(argv)
+    srv, _, _ = make_server(a.host, a.port, os.environ.get("SIGNAL_API_TOKEN") or None)
+    print(f"live sandbox API on http://{a.host}:{a.port}  runs in {SANDBOX_DIR}")
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

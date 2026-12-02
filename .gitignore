@@ -10,3 +10,4 @@ collector/cops/__pycache__/
 
 # COPS dashboard prototype build output
 cops-dashboard/dist
+.sandbox_runs/
