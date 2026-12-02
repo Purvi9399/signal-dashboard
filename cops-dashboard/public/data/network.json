@@ -3519,19 +3519,23 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 14,
+    "count": 18,
     "decision_ids": [
      "1e882cd1-9ba5-5ab0-8172-a328052bae90",
      "2580701e-39da-52f2-902c-387b84436065",
      "2f80f168-d09b-5529-aa43-823b02d91ff5",
+     "36b0a96d-4da8-59b2-88db-398568c3a58a",
      "37f4b888-3642-53e0-982c-66913d5c21b6",
      "63d31039-8c22-5454-a2d8-807a5b0534b6",
+     "7a5c9fa3-588e-5fda-91fb-708acd05943c",
      "897e26f8-ae7e-512b-945a-7dcf8e691fea",
      "964402b1-a191-55b1-9eb4-6bad98e1edfd",
+     "96cd46fb-a994-5ed0-856e-26608f589b68",
      "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
      "bench:workflow_orchestration:normal",
      "d8cb5a24-45cc-5985-bf0e-39dd3df9849e",
      "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "e4dbb6e8-fb76-5797-94be-da52511777fa",
      "f1fb5eeb-d73f-5655-9f9c-6a8d443e0e3b",
      "f299107d-a399-51d0-ac0d-723ab852d73b",
      "f7b960d7-c990-501f-a10f-52be3e0fe1d5"
@@ -3697,19 +3701,23 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 14,
+    "count": 18,
     "decision_ids": [
      "1e882cd1-9ba5-5ab0-8172-a328052bae90",
      "2580701e-39da-52f2-902c-387b84436065",
      "2f80f168-d09b-5529-aa43-823b02d91ff5",
+     "36b0a96d-4da8-59b2-88db-398568c3a58a",
      "37f4b888-3642-53e0-982c-66913d5c21b6",
      "63d31039-8c22-5454-a2d8-807a5b0534b6",
+     "7a5c9fa3-588e-5fda-91fb-708acd05943c",
      "897e26f8-ae7e-512b-945a-7dcf8e691fea",
      "964402b1-a191-55b1-9eb4-6bad98e1edfd",
+     "96cd46fb-a994-5ed0-856e-26608f589b68",
      "af2b0c8b-a957-533f-b1f6-7b89f1f9e636",
      "bench:workflow_orchestration:normal",
      "d8cb5a24-45cc-5985-bf0e-39dd3df9849e",
      "dc06ec85-5f9d-53a4-9c4d-4bf17a460108",
+     "e4dbb6e8-fb76-5797-94be-da52511777fa",
      "f1fb5eeb-d73f-5655-9f9c-6a8d443e0e3b",
      "f299107d-a399-51d0-ac0d-723ab852d73b",
      "f7b960d7-c990-501f-a10f-52be3e0fe1d5"
@@ -3825,9 +3833,13 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 10,
+    "count": 14,
     "decision_ids": [
+     "334e6090-c0bc-567b-a991-3537e89193ff",
      "452794af-9866-561b-b1a0-2981a6fd8170",
+     "6153f0a4-afff-594c-bb6c-dff5a8b716df",
+     "66b33a63-d362-5ee5-b72f-8ae8f4b3d51e",
+     "67b78e36-549e-5d99-8f05-d66647d11720",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
      "703023ff-21a2-59a8-b465-6d7a9de2160b",
      "798a1721-fe53-5a9a-8e7d-99e04f449be9",
@@ -4032,9 +4044,13 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 12,
+    "count": 16,
     "decision_ids": [
+     "334e6090-c0bc-567b-a991-3537e89193ff",
      "452794af-9866-561b-b1a0-2981a6fd8170",
+     "6153f0a4-afff-594c-bb6c-dff5a8b716df",
+     "66b33a63-d362-5ee5-b72f-8ae8f4b3d51e",
+     "67b78e36-549e-5d99-8f05-d66647d11720",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
      "703023ff-21a2-59a8-b465-6d7a9de2160b",
      "798a1721-fe53-5a9a-8e7d-99e04f449be9",
@@ -4235,9 +4251,13 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 12,
+    "count": 16,
     "decision_ids": [
+     "334e6090-c0bc-567b-a991-3537e89193ff",
      "452794af-9866-561b-b1a0-2981a6fd8170",
+     "6153f0a4-afff-594c-bb6c-dff5a8b716df",
+     "66b33a63-d362-5ee5-b72f-8ae8f4b3d51e",
+     "67b78e36-549e-5d99-8f05-d66647d11720",
      "699e2714-ce63-5d2c-87fd-71d5c99387ed",
      "703023ff-21a2-59a8-b465-6d7a9de2160b",
      "798a1721-fe53-5a9a-8e7d-99e04f449be9",
@@ -4840,17 +4860,20 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 21,
+    "count": 25,
     "decision_ids": [
      "08e3b95d-0c47-5fd7-99bd-92f75271e2bf",
      "101863f3-1240-59f6-8e8d-5cc6948af9f6",
+     "12b600ac-131c-560b-86e8-475303896fea",
      "2574c902-d4ee-5246-ac73-7e7e27b1107d",
      "64a8b132-8831-59da-a87b-339e0b31661e",
      "7a8048a6-eb79-5c9d-88af-f9edceb9ef7e",
      "814b4360-abd3-5a93-b7c0-ef15f4416f10",
+     "8751b5b9-72ca-52bf-a129-04f82fb1f674",
      "971ef98f-0035-54bd-ac91-f117797292d3",
      "9b989c33-f1ed-5497-ad7f-70e8eff1737d",
      "9fc313ee-1c27-5308-aefc-f86b47410b89",
+     "a0ed4816-0034-509a-b37a-8dd3974789e1",
      "b1c093a0-aca4-56e0-9418-4c8c38088924",
      "b28e490d-44a8-5786-91dc-9a957665f062",
      "b86ebaa6-5b27-5184-ad6e-0bd30c3fd705",
@@ -4858,6 +4881,7 @@
      "c96ed485-2b61-5b96-9b2a-9995409c80f3",
      "cace5af5-68de-5ec5-b715-4b425e340f9f",
      "ce133726-3986-5485-962b-718399092929",
+     "d0446b1d-5481-5444-8db2-ddd2560fe2d4",
      "e1bb6b88-6a17-50ed-8dae-e8533cbf68d4",
      "e6afa727-21a3-5fa2-979b-f147b5af9a21",
      "eb7d1927-66f8-5ecc-8ca0-df7fa5f660d1",
@@ -5062,18 +5086,21 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 24,
+    "count": 28,
     "decision_ids": [
      "08e3b95d-0c47-5fd7-99bd-92f75271e2bf",
      "101863f3-1240-59f6-8e8d-5cc6948af9f6",
+     "12b600ac-131c-560b-86e8-475303896fea",
      "2574c902-d4ee-5246-ac73-7e7e27b1107d",
      "2cb41d20-0862-5d05-968d-365ee1669d34",
      "64a8b132-8831-59da-a87b-339e0b31661e",
      "7a8048a6-eb79-5c9d-88af-f9edceb9ef7e",
      "814b4360-abd3-5a93-b7c0-ef15f4416f10",
+     "8751b5b9-72ca-52bf-a129-04f82fb1f674",
      "971ef98f-0035-54bd-ac91-f117797292d3",
      "9b989c33-f1ed-5497-ad7f-70e8eff1737d",
      "9fc313ee-1c27-5308-aefc-f86b47410b89",
+     "a0ed4816-0034-509a-b37a-8dd3974789e1",
      "b1c093a0-aca4-56e0-9418-4c8c38088924",
      "b28e490d-44a8-5786-91dc-9a957665f062",
      "b86ebaa6-5b27-5184-ad6e-0bd30c3fd705",
@@ -5083,6 +5110,7 @@
      "c96ed485-2b61-5b96-9b2a-9995409c80f3",
      "cace5af5-68de-5ec5-b715-4b425e340f9f",
      "ce133726-3986-5485-962b-718399092929",
+     "d0446b1d-5481-5444-8db2-ddd2560fe2d4",
      "e1bb6b88-6a17-50ed-8dae-e8533cbf68d4",
      "e6afa727-21a3-5fa2-979b-f147b5af9a21",
      "eb7d1927-66f8-5ecc-8ca0-df7fa5f660d1",
@@ -5190,13 +5218,17 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "09d22bd2-64f8-527d-8236-b6cb46aedf5c",
+     "45194f92-d6d9-55c5-b3ce-aa74ea8b6f70",
      "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
+     "5aea8cc3-9511-5cd3-8c3c-c90a49ae24c9",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
      "8adbe14a-4873-5741-8498-d751353d9b0e",
      "9dd3a9b1-6871-5634-8551-920efac0d8e8",
-     "bench:interaction_discovery:normal"
+     "bench:interaction_discovery:normal",
+     "daeebc76-ba5e-55a0-adcc-846d41b029bf"
     ]
    }
   },
@@ -5284,12 +5316,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
+     "09d22bd2-64f8-527d-8236-b6cb46aedf5c",
+     "45194f92-d6d9-55c5-b3ce-aa74ea8b6f70",
      "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
+     "5aea8cc3-9511-5cd3-8c3c-c90a49ae24c9",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
      "8adbe14a-4873-5741-8498-d751353d9b0e",
-     "bench:interaction_discovery:normal"
+     "bench:interaction_discovery:normal",
+     "daeebc76-ba5e-55a0-adcc-846d41b029bf"
     ]
    }
   },
@@ -5393,12 +5429,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
+     "09d22bd2-64f8-527d-8236-b6cb46aedf5c",
+     "45194f92-d6d9-55c5-b3ce-aa74ea8b6f70",
      "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
+     "5aea8cc3-9511-5cd3-8c3c-c90a49ae24c9",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
      "8adbe14a-4873-5741-8498-d751353d9b0e",
-     "bench:interaction_discovery:normal"
+     "bench:interaction_discovery:normal",
+     "daeebc76-ba5e-55a0-adcc-846d41b029bf"
     ]
    }
   },
@@ -5607,12 +5647,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
+     "09d22bd2-64f8-527d-8236-b6cb46aedf5c",
+     "45194f92-d6d9-55c5-b3ce-aa74ea8b6f70",
      "4ce43e7f-df8b-56b2-9a8b-2514af58c53e",
+     "5aea8cc3-9511-5cd3-8c3c-c90a49ae24c9",
      "76888a4d-7ff0-59c0-964f-50490eeed8bd",
      "8adbe14a-4873-5741-8498-d751353d9b0e",
-     "bench:interaction_discovery:normal"
+     "bench:interaction_discovery:normal",
+     "daeebc76-ba5e-55a0-adcc-846d41b029bf"
     ]
    }
   },
@@ -5722,13 +5766,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "0b7de360-3423-5050-b7fa-1da56b763171",
      "1e6b6002-1bdd-591c-80e3-8defee56047a",
      "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
+     "49e9eca9-eb75-5c31-8d54-51e70c678432",
+     "6c522948-103f-561c-92b9-e1a4df4187d1",
      "6e902849-341c-5765-9a85-eb3501e8b3ae",
-     "bench:incident_response:normal"
+     "bench:incident_response:normal",
+     "d974bfeb-ce39-53b6-9a09-eb4c0ddf9d36"
     ]
    }
   },
@@ -5826,13 +5874,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "0b7de360-3423-5050-b7fa-1da56b763171",
      "1e6b6002-1bdd-591c-80e3-8defee56047a",
      "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
+     "49e9eca9-eb75-5c31-8d54-51e70c678432",
+     "6c522948-103f-561c-92b9-e1a4df4187d1",
      "6e902849-341c-5765-9a85-eb3501e8b3ae",
-     "bench:incident_response:normal"
+     "bench:incident_response:normal",
+     "d974bfeb-ce39-53b6-9a09-eb4c0ddf9d36"
     ]
    }
   },
@@ -5929,12 +5981,16 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
+     "0b7de360-3423-5050-b7fa-1da56b763171",
      "1e6b6002-1bdd-591c-80e3-8defee56047a",
      "3e5ba0e3-a061-511e-ac97-46640a78bede",
      "49a7299f-dcae-5b75-8162-8432d0dba371",
-     "bench:incident_response:normal"
+     "49e9eca9-eb75-5c31-8d54-51e70c678432",
+     "6c522948-103f-561c-92b9-e1a4df4187d1",
+     "bench:incident_response:normal",
+     "d974bfeb-ce39-53b6-9a09-eb4c0ddf9d36"
     ]
    }
   },
@@ -6030,13 +6086,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "1b148ffa-2cd4-507f-9bba-4bfc35cc635e",
      "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
      "559d77bc-df12-58bf-87cb-03a5fd149806",
+     "5cf9dbae-20cb-5056-8b03-542cf897c9d1",
      "bench:classification_tagging:abnormal",
-     "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
+     "c44d89a8-baf9-5a7e-b1de-3f171d50576b",
+     "dd5504c7-36c1-5ee3-bf8f-ba8b256f7cb5",
+     "e1774819-f2f5-58c4-82f3-080e4da8af28"
     ]
    }
   },
@@ -6134,13 +6194,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "1b148ffa-2cd4-507f-9bba-4bfc35cc635e",
      "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
      "559d77bc-df12-58bf-87cb-03a5fd149806",
+     "5cf9dbae-20cb-5056-8b03-542cf897c9d1",
      "bench:classification_tagging:abnormal",
-     "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
+     "c44d89a8-baf9-5a7e-b1de-3f171d50576b",
+     "dd5504c7-36c1-5ee3-bf8f-ba8b256f7cb5",
+     "e1774819-f2f5-58c4-82f3-080e4da8af28"
     ]
    }
   },
@@ -6238,13 +6302,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "1b148ffa-2cd4-507f-9bba-4bfc35cc635e",
      "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
      "559d77bc-df12-58bf-87cb-03a5fd149806",
+     "5cf9dbae-20cb-5056-8b03-542cf897c9d1",
      "bench:classification_tagging:abnormal",
-     "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
+     "c44d89a8-baf9-5a7e-b1de-3f171d50576b",
+     "dd5504c7-36c1-5ee3-bf8f-ba8b256f7cb5",
+     "e1774819-f2f5-58c4-82f3-080e4da8af28"
     ]
    }
   },
@@ -6335,13 +6403,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "1b148ffa-2cd4-507f-9bba-4bfc35cc635e",
      "403f0720-5a0e-5df2-85b8-64dcb2d0f931",
      "47a0e5f2-6926-5e81-b5d8-2a22520455ca",
      "559d77bc-df12-58bf-87cb-03a5fd149806",
+     "5cf9dbae-20cb-5056-8b03-542cf897c9d1",
      "bench:classification_tagging:abnormal",
-     "c44d89a8-baf9-5a7e-b1de-3f171d50576b"
+     "c44d89a8-baf9-5a7e-b1de-3f171d50576b",
+     "dd5504c7-36c1-5ee3-bf8f-ba8b256f7cb5",
+     "e1774819-f2f5-58c4-82f3-080e4da8af28"
     ]
    }
   },
@@ -6447,14 +6519,18 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 6,
+    "count": 10,
     "decision_ids": [
+     "05f13464-0b9d-5fdb-9df3-4eb908e3be72",
+     "36923ff2-f624-557d-9ff3-f285ce6159bf",
+     "85056552-5021-5538-a233-e108e559820e",
      "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
      "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
-     "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
+     "c1ba0a11-3a28-5003-8113-c4b0b41290d7",
+     "f5badecc-dd6d-547f-a997-08cbea1431fd"
     ]
    }
   },
@@ -6566,14 +6642,18 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 6,
+    "count": 10,
     "decision_ids": [
+     "05f13464-0b9d-5fdb-9df3-4eb908e3be72",
+     "36923ff2-f624-557d-9ff3-f285ce6159bf",
+     "85056552-5021-5538-a233-e108e559820e",
      "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
      "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
-     "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
+     "c1ba0a11-3a28-5003-8113-c4b0b41290d7",
+     "f5badecc-dd6d-547f-a997-08cbea1431fd"
     ]
    }
   },
@@ -6684,14 +6764,18 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 6,
+    "count": 10,
     "decision_ids": [
+     "05f13464-0b9d-5fdb-9df3-4eb908e3be72",
+     "36923ff2-f624-557d-9ff3-f285ce6159bf",
+     "85056552-5021-5538-a233-e108e559820e",
      "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
      "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
-     "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
+     "c1ba0a11-3a28-5003-8113-c4b0b41290d7",
+     "f5badecc-dd6d-547f-a997-08cbea1431fd"
     ]
    }
   },
@@ -6794,14 +6878,18 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 6,
+    "count": 10,
     "decision_ids": [
+     "05f13464-0b9d-5fdb-9df3-4eb908e3be72",
+     "36923ff2-f624-557d-9ff3-f285ce6159bf",
+     "85056552-5021-5538-a233-e108e559820e",
      "8ee2d11a-92f9-5471-948c-51ad79ced9c9",
      "8f10fc2c-9b04-5438-b28c-d9ebc237e26c",
      "9ec09e5c-d2d8-52c7-9b83-29bb6f83fe42",
      "bench:policy_enforcement:normal",
      "c19de416-8fd4-53e8-b000-e652cc6f9249",
-     "c1ba0a11-3a28-5003-8113-c4b0b41290d7"
+     "c1ba0a11-3a28-5003-8113-c4b0b41290d7",
+     "f5badecc-dd6d-547f-a997-08cbea1431fd"
     ]
    }
   },
@@ -6985,11 +7073,15 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "16d7bf59-1d7a-5108-b40a-7d6a633927d9",
      "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "4abde6fd-6493-5d1d-b325-1aaeeb00a202",
      "514fe1c7-3116-519b-b3df-6883f1704eb5",
+     "af1608fd-0836-5b74-9b23-3afa9bbb7b20",
+     "bd18442a-857f-5129-bf5d-653206140886",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -7077,11 +7169,15 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "16d7bf59-1d7a-5108-b40a-7d6a633927d9",
      "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "4abde6fd-6493-5d1d-b325-1aaeeb00a202",
      "514fe1c7-3116-519b-b3df-6883f1704eb5",
+     "af1608fd-0836-5b74-9b23-3afa9bbb7b20",
+     "bd18442a-857f-5129-bf5d-653206140886",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -7168,11 +7264,15 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
+     "16d7bf59-1d7a-5108-b40a-7d6a633927d9",
      "26843ba9-be52-5495-832a-bd16312939b9",
      "3110cd0e-4a58-55db-b011-9c14016c8c54",
+     "4abde6fd-6493-5d1d-b325-1aaeeb00a202",
      "514fe1c7-3116-519b-b3df-6883f1704eb5",
+     "af1608fd-0836-5b74-9b23-3afa9bbb7b20",
+     "bd18442a-857f-5129-bf5d-653206140886",
      "bench:risk_mitigation:normal",
      "ec706f85-e319-5950-9b2e-f129a6f870f7"
     ]
@@ -7855,20 +7955,24 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 13,
+    "count": 17,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
      "2f38bbf8-619b-5d9e-893a-48cfbf913be4",
      "32058807-7421-53f5-bd6d-c2bf1b4d478b",
+     "3385ebf8-84a9-52c1-9dd4-acdc3e4fc2b6",
      "4e0d8a48-b11e-523c-8430-eb7b10b77039",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
+     "5d7c5830-8342-55a4-a1c6-b1ebd07f99c8",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
+     "82941651-3d1d-56aa-9b00-ffd849a0b7d3",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
      "b807d5bb-aa50-5854-b24a-b72877a71363",
+     "b9f7938c-335e-514e-b1fd-db9b86607599",
      "bench:behavior_analytics:normal"
     ]
    }
@@ -8140,20 +8244,24 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 13,
+    "count": 17,
     "decision_ids": [
      "15077ed3-b89b-521c-8a6d-af9892502244",
      "22e9c366-93ad-5505-a2db-67048ac7ed3f",
      "2f38bbf8-619b-5d9e-893a-48cfbf913be4",
      "32058807-7421-53f5-bd6d-c2bf1b4d478b",
+     "3385ebf8-84a9-52c1-9dd4-acdc3e4fc2b6",
      "4e0d8a48-b11e-523c-8430-eb7b10b77039",
      "56c52070-d10f-5296-b85a-4d6168a1f25e",
+     "5d7c5830-8342-55a4-a1c6-b1ebd07f99c8",
      "6c4d4a8e-c75d-558f-acea-9265a433a6c1",
      "73c04c13-510e-58f3-a150-14f9eaca964a",
+     "82941651-3d1d-56aa-9b00-ffd849a0b7d3",
      "83bff8d5-d8aa-529b-badc-d511ccb8841c",
      "b5249e5b-f944-5b2d-a834-8a2bdb95aa26",
      "b5d01742-ed6c-522d-9065-12a4ddb783dd",
      "b807d5bb-aa50-5854-b24a-b72877a71363",
+     "b9f7938c-335e-514e-b1fd-db9b86607599",
      "bench:behavior_analytics:normal"
     ]
    }
@@ -8484,12 +8592,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
      "0a76e67f-1dd7-5ec8-ada7-78d431eeab37",
+     "8f38f541-8b77-554c-9691-645c612daed7",
+     "b3d52155-cd4e-513f-b6ba-df63ebe0d05e",
+     "b7bb2853-d2ce-5391-817f-514bf5284481",
      "bench:recovery_resilience:normal",
      "c4fa06b2-b47f-5e0c-be53-173ba5ed7fa0",
      "cc84a340-adbc-516d-b48a-0d7fdc7b34de",
+     "f1af2f72-aa23-57c3-a401-7277fd9cbd24",
      "ff685234-91fc-5ed0-83c2-ecc253a39687"
     ]
    }
@@ -8581,13 +8693,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
      "64b00bfc-eb35-5451-8f4d-edce0afd0c39",
+     "7ee9ecc9-837f-5ca9-b9ce-f90730f58f50",
+     "8dda8815-96f8-503a-9ebb-beae931cc1e7",
      "9049c8bf-0502-561a-a4a0-6ec1475b5d48",
      "bench:workload_optimization:normal",
      "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23",
-     "e3e82884-7cab-5dd4-a29b-af380641092a"
+     "e3e82884-7cab-5dd4-a29b-af380641092a",
+     "ecef801c-11c3-5599-82dc-d3ea5d75f44c",
+     "ef8a6bdd-25e8-5d9a-8e6f-6bdec8810df9"
     ]
    }
   },
@@ -8664,12 +8780,16 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
      "64b00bfc-eb35-5451-8f4d-edce0afd0c39",
+     "7ee9ecc9-837f-5ca9-b9ce-f90730f58f50",
+     "8dda8815-96f8-503a-9ebb-beae931cc1e7",
      "bench:workload_optimization:normal",
      "c9f658cc-a1bf-578b-b8a8-1a20c6a40d23",
-     "e3e82884-7cab-5dd4-a29b-af380641092a"
+     "e3e82884-7cab-5dd4-a29b-af380641092a",
+     "ecef801c-11c3-5599-82dc-d3ea5d75f44c",
+     "ef8a6bdd-25e8-5d9a-8e6f-6bdec8810df9"
     ]
    }
   },
@@ -9036,13 +9156,17 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
      "120eeec4-6756-597d-9df9-7d6bbe5fe0a9",
+     "5ee2a5fe-f187-5ed3-8bc4-0d2749df1983",
      "87b613c1-dfe1-5aec-a62e-eb55a8012694",
+     "8e5f94e3-2711-5897-a9e5-cc4bd6fb902b",
+     "b23951c0-775b-5167-b021-66738c0400e3",
      "b2c25d5b-33f5-5e31-8a7c-7497f6b6daeb",
      "b462e058-e230-5a0d-afed-9b41395691d5",
-     "bench:audit_traceability:normal"
+     "bench:audit_traceability:normal",
+     "cea5abf3-ac71-5104-b128-01e8bd0e7d88"
     ]
    }
   },
@@ -9316,12 +9440,16 @@
     "UNDEFINED: no verifier checks this metric's contribution specifically"
    ],
    "exercised": {
-    "count": 4,
+    "count": 8,
     "decision_ids": [
      "3c613f0c-3c81-5942-a1c4-6ed91d45650a",
      "3e394849-d05f-5ae3-ab84-d2bac6a9b755",
+     "4ecd1156-6aa0-5f10-81b5-9f95efb492f1",
      "5a066f8d-ce05-5a2a-a046-78062facb353",
-     "bench:agent_lifecycle_management:normal"
+     "bench:agent_lifecycle_management:normal",
+     "c641099c-0daa-5e7b-9667-3b2f1ebe0b7b",
+     "ef9d4b92-f660-5336-be93-1b21b9dd1064",
+     "f2db9a44-ed49-56af-b7d4-1c2103553f30"
     ]
    }
   },
@@ -9393,13 +9521,17 @@
     "LLM COP: the metric reaches the model in its evidence picture; no per-metric interpretation contract exists in its prompt (profiles.PROMPTS names no metric id)"
    ],
    "exercised": {
-    "count": 5,
+    "count": 9,
     "decision_ids": [
      "3694cd47-88f6-522b-8217-d84636a41e3a",
      "3bfb1ad4-8d74-562f-8690-dea42ff17828",
+     "55b81451-1315-510c-bf31-fdf184fdd25e",
      "7174342c-dba1-5120-b548-d451707aeea2",
      "718a3ed5-40ea-509c-a50b-8f79111d6773",
-     "cb9f19a4-29eb-5d26-ae93-d33e53392030"
+     "8ad4d67c-4f68-58fd-94a8-643c0268ba91",
+     "cb9f19a4-29eb-5d26-ae93-d33e53392030",
+     "d6416bfc-5e67-5396-9ae2-cac294cc5127",
+     "db02a834-f0d5-5c83-b23a-72689bc05ca9"
     ]
    }
   }
@@ -10980,7 +11112,7 @@
   }
  },
  "meta": {
-  "git_commit": "e83a6a8",
+  "git_commit": "dc95812",
   "generated_by": "collector/cops/dashboard_export.py",
   "sources": [
    {
