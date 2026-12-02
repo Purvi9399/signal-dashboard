@@ -225,7 +225,15 @@ def extract_claude_hook(p, when, decision=None):
     if prompt and has_secret(prompt):
         f["secret_detected"] = True
         f["sensitivity_tier"] = 3
-    if stderr or (isinstance(resp, dict) and resp.get("interrupted")):
+    if ev == "PostToolUseFailure":
+        # The event itself says the call failed. Keep only what Claude Code sent: the
+        # error text and the interrupt flag. No exit code is parsed out of the text.
+        err = p.get("error")
+        f["success"] = False
+        f["error_type"] = "interrupted" if p.get("is_interrupt") else "tool_failure"
+        f["error_message"] = (err if isinstance(err, str) else json.dumps(err))[:2000] if err else None
+        f["tool_interrupted"] = p.get("is_interrupt")
+    elif stderr or (isinstance(resp, dict) and resp.get("interrupted")):
         f["success"] = False
         f["error_type"] = (stderr or "interrupted")[:200]
     elif ev == "PostToolUse":
