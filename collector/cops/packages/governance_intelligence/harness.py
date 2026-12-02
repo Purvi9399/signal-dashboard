@@ -529,10 +529,23 @@ def _retrieval(res):
 
 def _ga_influenced(res):
     w, wo = res["ga_with"], res["ga_without"]
-    bw, bwo = (w.get("baseline") or {}).get("label") or w["label"], (wo.get("baseline") or {}).get("label") or wo["label"]
+
+    # COP 18 (2026-12-02, GA DECISIONS.md U-GA7): Governance Architecture now publishes its package decision and keeps
+    # the legacy rule's reading in cop_specific.legacy_reading; this check reads that reading (the rule this
+    # expectation was written against, unchanged) and also requires the package to carry this COP's recurring blind
+    # spots as items with their lineage, and none without this COP
+    def legacy(f):
+        cs = f.get("cop_specific") or {}
+        return ((cs.get("legacy_reading") or {}).get("label") or (f.get("baseline") or {}).get("label")
+                or f["label"])
+
+    def gi_items(f):
+        return [i for i in (f.get("cop_specific") or {}).get("items") or [] if i.get("source") == COP]
+    bw, bwo = legacy(w), legacy(wo)
     gi = _f(res)
     return (gi["label"] == "BLIND_SPOT" and gi["verified"] and bw == "STRUCTURAL_CHANGE_RECOMMENDED"
-            and bwo == "GAP"), (bw, bwo)
+            and bwo == "GAP" and bool(gi_items(w)) and not gi_items(wo)), (bw, bwo, len(gi_items(w)),
+                                                                             len(gi_items(wo)))
 
 
 def _kpm_unchanged(res):

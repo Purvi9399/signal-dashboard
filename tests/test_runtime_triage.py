@@ -307,21 +307,23 @@ def test_s08_high_impact_action_needs_a_human_however_strong_the_evidence():
     assert out["interrupted"][0]["typed_action"] == "BLOCK_OPERATION" and rt.enforcement.applied == []
 
 
-def test_s09_an_action_proposed_on_pass_is_suppressed_but_still_audited():
-    # Governance Architecture carries this: Anomaly Detection no longer reaches a model PASS reading (the package
-    # decides a quiet session without the model, D-AD1; a model NORMAL over a deviation is rejected, U-AD2), and
-    # Knowledge & Policy Management, its carrier until COP 17, now decides CURRENT without the model (D-KP16)
-    from cops.runtime import live_eval as L
+def test_s09_an_action_proposed_on_pass_is_suppressed_but_still_audited(monkeypatch):
+    # COP 18 (2026-12-02, GA DECISIONS.md U-GA8): no COP reaches a model PASS reading any more. Anomaly Detection
+    # (D-AD1, U-AD2), Knowledge & Policy Management (D-KP16) and now Governance Architecture (D-GA12) decide their
+    # labels without the model, so a model-proposed WATCH on a passing reading cannot arise end to end. The carrier is
+    # Governance Architecture's normal case with its rule's action replaced by WATCH (a COP proposing an action on a
+    # reading that passes); the triage and authority path under test is unchanged.
+    from cops.runtime import live_eval as L, rules as RU
     from cops.runtime.graph import run_case
-    b = next(c for c in L.CASES if c["id"] == "governance_architecture:normal")["build"]("gapass")
-    steps = FX.generic_careful("governance_architecture")
+    rule = RU.RULES["governance_architecture"]
 
-    def script(c, purpose, p, n):
-        r = steps[min(n, 1)](p)
-        if r.get("finding"):
-            r["finding"]["proposed_action"] = "WATCH"
-        return r
-    rt = E.make_runtime("tri-pass", "gapass", b["rows"], b["art"], provider=FixtureProvider(script))
+    def proposes_watch(ctx):
+        f = rule(ctx)
+        f["action"] = "WATCH"
+        return f
+    monkeypatch.setitem(RU.RULES, "governance_architecture", proposes_watch)
+    b = next(c for c in L.CASES if c["id"] == "governance_architecture:normal")["build"]("gapass")
+    rt = E.make_runtime("tri-pass", "gapass", b["rows"], b["art"], provider=UnavailableProvider())
     out = run_case(rt, cops=L.deterministic_upstream("governance_architecture"))["results"][
         "governance_architecture"]
     t, pa = out["triage"], out["proposed_action"]

@@ -383,6 +383,8 @@ def test_only_the_packaged_cops_and_shared_runtime_use_the_assessment():
                      os.path.join("cops", "packages", "classification_tagging", "harness.py"),
                      # COP 12 (2026-11-28): the Context & Memory harness runs the package's retrieval contract
                      os.path.join("cops", "packages", "context_memory", "harness.py"),
+                     # COP 18 (2026-12-02): the Governance Architecture harness reads the package's constants
+                     os.path.join("cops", "packages", "governance_architecture", "harness.py"),
                      # COP 16 (2026-11-30): the Governance Intelligence harness reads the package's constants
                      os.path.join("cops", "packages", "governance_intelligence", "harness.py"),
                      # COP 9 (2026-11-27): the Incident Response harness reads the package's answers
