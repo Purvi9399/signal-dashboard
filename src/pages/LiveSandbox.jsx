@@ -138,22 +138,32 @@ const TABS = ["cops", "ground_truth", "coverage", "events", "observables", "metr
 const TAB_NAMES = { cops: "18 COPs", ground_truth: "Ground truth", coverage: "Question coverage",
   events: "Hook events", observables: "Observables", metrics: "Metrics", memory: "Memory" };
 
+// Local mode reports the built history's manifest ({sessions, digest}); cloud mode reports only whether the
+// archive is stored ({history_version, stored}), because the history lives in object storage, not on the API.
+function historyText(h) {
+  if (h && Array.isArray(h.sessions))
+    return `${h.sessions.length} earlier sessions, run through the same chain (history ${String(h.digest || "").slice(0, 12)})`;
+  if (h && h.history_version)
+    return `earlier sessions of history ${h.history_version}, run through the same chain (${h.stored
+      ? "stored; each run restores it" : "built on the first run"})`;
+  return "earlier sessions, run through the same chain (built on the first run)";
+}
+
 function Enterprise({ e }) {
   if (!e) return null;
   return (
     <div style={S.box}>
       <div style={{ fontWeight: 600 }}>Sandbox enterprise: {e.tenant_id} (reference {e.version})</div>
       <div style={S.small}>
-        All reference data below is SYNTHETIC, tenant-scoped and versioned (digest {e.digest.slice(0, 12)}). Approvals
+        All reference data below is SYNTHETIC, tenant-scoped and versioned (digest {String(e.digest || "").slice(0, 12)}). Approvals
         are checked by the COPs against the synthetic trust configuration. The decision store is the tenant's
-        {" "}{e.history ? e.history.sessions.length : 0} earlier sessions, run through the same chain
-        {e.history ? ` (history ${e.history.digest.slice(0, 12)})` : " (built on the first run)"}.
+        {" "}{historyText(e.history)}.
       </div>
       <Table cols={[["artifact", "Reference"], ["synthetic", "Synthetic", (r) => (r.synthetic ? "yes" : "no: from runs")],
                     ["version", "Version"], ["approved_by", "Approved by"],
-                    ["consumers", "Read by", (r) => (r.consumers || []).join(", ")]]} rows={e.references} />
+                    ["consumers", "Read by", (r) => (r.consumers || []).join(", ")]]} rows={e.references || []} />
       <div style={{ ...S.small, marginTop: 6 }}>
-        Not expressible as policy_store/1 rules: {e.unexpressed_policies.map((p) => `${p.policy_id} (${p.why})`).join("; ")}
+        Not expressible as policy_store/1 rules: {(e.unexpressed_policies || []).map((p) => `${p.policy_id} (${p.why})`).join("; ")}
       </div>
     </div>
   );
@@ -222,6 +232,7 @@ export default function LiveSandbox() {
 
   // Selecting a run clears everything shown for the previous one before anything new loads.
   const select = (id) => {
+    if (id === ridRef.current) return;       // re-selecting the shown run would clear it without reloading it
     ridRef.current = id;
     setRid(id); setRun(null); setLog([]); setData({}); setCop(null); setTab("cops");
   };
@@ -229,9 +240,20 @@ export default function LiveSandbox() {
   useEffect(() => {
     if (!rid) return;
     let stop = false;
+    let failures = 0;
     const tick = async () => {
-      const [r, l] = await Promise.all([get(`/api/runs/${rid}`), get(`/api/runs/${rid}/stages`)]);
+      let r, l;
+      try {
+        [r, l] = await Promise.all([get(`/api/runs/${rid}`), get(`/api/runs/${rid}/stages`)]);
+      } catch (e) {
+        // A dropped or non-JSON answer must not freeze the page on a run: retry a few times, then say so.
+        if (stop || ridRef.current !== rid) return;
+        if (++failures <= 5) setTimeout(tick, 1500);
+        else setApiErr(`could not load run ${rid}: ${e.message}`);
+        return;
+      }
       if (stop || ridRef.current !== rid) return;
+      failures = 0;
       setRun(r.body); setLog(l.body);
       if (r.body.status === "QUEUED" || r.body.status === "RUNNING") setTimeout(tick, 800);
       else { refreshRuns(); get("/api/enterprise").then((x) => x.status === 200 && setEnt(x.body)).catch(() => {}); }

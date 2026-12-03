@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, Component } from "react";
 import { C } from "./theme";
 import Overview from "./pages/Overview";
 import Sessions from "./pages/Sessions";
@@ -33,6 +33,21 @@ const NAV = [
   ["sandbox", "Live sandbox", "Run a scenario through the real chain"],
 ];
 
+// One page failing to render must not take the navigation (or the other pages) down with it.
+class PageBoundary extends Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  render() {
+    if (this.state.error)
+      return (
+        <p role="alert" className="text-sm" style={{ color: C.body }}>
+          This page could not be shown: {String(this.state.error.message || this.state.error)}
+        </p>
+      );
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState("overview");
   const [seen, setSeen] = useState({ overview: true });
@@ -42,6 +57,9 @@ export default function App() {
 
   useEffect(() => {
     let dead = false;
+    // The observables pages read Supabase. A build without VITE_SUPABASE_URL/KEY (the GCP staging image) has no
+    // such source: say so instead of fetching "undefined/rest/v1/..." and parsing the HTML fallback as JSON.
+    if (!URL || !KEY) { setStatus("observables source not configured in this build"); return; }
     (async () => {
       const all = [];
       try {
@@ -51,6 +69,8 @@ export default function App() {
             { headers: { apikey: KEY, Authorization: `Bearer ${KEY}`,
                          Range: `${from}-${from + 999}` } });
           if (!res.ok) throw new Error(res.status);
+          if (!(res.headers.get("content-type") || "").includes("json"))
+            throw new Error(`observables source answered ${res.headers.get("content-type") || "no content type"}, not JSON`);
           const b = await res.json();
           all.push(...b);
           if (!dead) setStatus(`${all.length.toLocaleString()} records`);
@@ -97,6 +117,7 @@ export default function App() {
       </aside>
 
       <main className="flex-1 min-w-0 p-6">
+        <PageBoundary key={page}>
         {page === "copsnet" ? (
           <CopsNetwork />
         ) : page === "copsdec" ? (
@@ -129,6 +150,7 @@ export default function App() {
             )}
           </>
         )}
+        </PageBoundary>
       </main>
     </div>
   );

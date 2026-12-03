@@ -166,3 +166,21 @@ def test_dashboard_is_served_and_paths_cannot_escape(cloud):
     finally:
         p.terminate()
         p.wait()
+
+
+def test_concurrent_downloads_of_one_run_do_not_fail(cloud, tmp_path):
+    """The dashboard asks for a run and its stages at once; both requests copy the run's outputs on first view."""
+    import threading
+    _, store, _, f = cloud
+    rid, errors = f["a1"]["run_id"], []
+
+    def pull():
+        try:
+            assert CL.download_prefix(CL.DirStore(str(store)), f"runs/{rid}/out", str(tmp_path / rid))
+        except Exception as e:  # noqa: BLE001
+            errors.append(repr(e))
+    ts = [threading.Thread(target=pull) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert errors == []
+    assert (tmp_path / rid / "trace.json").exists() and [p.name for p in tmp_path.iterdir()] == [rid]

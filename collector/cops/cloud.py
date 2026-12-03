@@ -65,6 +65,8 @@ class DirStore:
 
     def list(self, prefix):
         base = os.path.join(self.root, prefix)
+        if os.path.isfile(base):                 # an exact key is its own prefix, as in GCS
+            return [prefix]
         out = []
         if os.path.isdir(base):
             for d, _, fs in os.walk(base):
@@ -224,21 +226,34 @@ def upload_dir(store, local, prefix):
 
 
 def download_prefix(store, prefix, local):
-    """Copy every object under prefix into local (atomically: a partial copy is never left in place)."""
-    tmp = local + ".part"
-    shutil.rmtree(tmp, ignore_errors=True)
-    n = 0
-    for k in store.list(prefix + "/"):
-        dst = os.path.join(tmp, os.path.relpath(k, prefix))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(dst, "wb") as f:
-            f.write(store.get(k))
-        n += 1
-    if not n:
-        return False
-    shutil.rmtree(local, ignore_errors=True)
-    os.replace(tmp, local)
-    return True
+    """Copy every object under prefix into local (atomically: a partial copy is never left in place).
+    Safe under concurrent calls for the same run (the dashboard asks for a run and its stages at once): each call
+    downloads into its own temporary directory, and the first complete copy wins. Only used for COMPLETED runs,
+    whose outputs are immutable, so the copies are identical."""
+    import tempfile
+    parent = os.path.dirname(os.path.abspath(local))
+    os.makedirs(parent, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=os.path.basename(local) + ".part-", dir=parent)
+    try:
+        n = 0
+        for k in store.list(prefix + "/"):
+            dst = os.path.join(tmp, os.path.relpath(k, prefix))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(store.get(k))
+            n += 1
+        if not n:
+            return False
+        if os.path.isdir(local):
+            return True                      # another request finished the same copy first
+        try:
+            os.rename(tmp, local)
+        except OSError:
+            if not os.path.isdir(local):
+                raise
+        return True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ------------------------------------------------------------------ tenant history (built once)
