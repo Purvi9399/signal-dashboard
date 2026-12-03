@@ -1,38 +1,30 @@
-import { useState, useEffect, Component } from "react";
+import { useEffect, useState, Component } from "react";
 import { C } from "./theme";
-import Overview from "./pages/Overview";
-import Sessions from "./pages/Sessions";
-import Insights from "./pages/Insights";
-import SessionObservability from "./pages/SessionObservability";
-import CopsNetwork from "./pages/CopsNetwork";
-import CopsDecisions from "./pages/CopsDecisions";
-import LiveSandbox from "./pages/LiveSandbox";
-
-const URL = import.meta.env.VITE_SUPABASE_URL;
-const KEY = import.meta.env.VITE_SUPABASE_KEY;
-
-const COLUMNS = [
-  "session_id","tool","collector","operator_username","operator_email",
-  "observable_type","occurred_at","turn_id","agent_id","total_tokens",
-  "input_tokens","cache_read_tokens","cost_usd","cost_is_estimated",
-  "tool_name","tool_duration_ms","mcp_server","file_path","file_change_kind",
-  "command","exit_code","permission_decision","sensitivity_tier",
-  "secret_detected","reverted_to_earlier","outside_workspace","success",
-  "hung_seconds","prompt_text","contributing","attribution",
-  "policy_rule_matched","is_dependency_manifest","is_lockfile","workspace",
-  "model","sandboxed","plan_item",
-].join(",");
+import { useSignal } from "./lib/useSignal";
+import { href } from "./lib/signal";
+import Home from "./pages/Home";
+import AgentsSessions from "./pages/AgentsSessions";
+import ExecutionExplorer from "./pages/ExecutionExplorer";
+import Governance from "./pages/Governance";
+import Investigations from "./pages/Investigations";
+import Sandbox from "./pages/Sandbox";
 
 const NAV = [
-  ["overview", "Overview", "Overall view of your multi-agent systems"],
-  ["sessions", "Session analysis", "A detailed view of every session"],
-  ["insights", "Insights", "Trends and analysis across the estate"],
-  ["sessionobs", "Session observability", "The same activity at three levels"],
-  ["copsnet", "Metrics ↔ COPs", "Which metrics each of the 18 COPs uses"],
-  ["copsdec", "COP decisions", "Recorded COP decisions, explained"],
-  ["sandbox", "Live sandbox", "Run a scenario through the real chain"],
+  ["overview", "Overview", "Agents, sessions, telemetry and governance at a glance"],
+  ["agents", "Agents & Sessions", "Who ran, what they worked on, how it went"],
+  ["explorer", "Execution Explorer", "Events, observables, signals and metrics in order"],
+  ["governance", "Governance", "The 18 COPs, their questions and connections"],
+  ["investigations", "Investigations", "Decisions, evidence, verification and influence"],
+  ["sandbox", "Sandbox", "Run a controlled task through the pipeline"],
 ];
+const PAGES = { overview: Home, agents: AgentsSessions, explorer: ExecutionExplorer, governance: Governance,
+  investigations: Investigations, sandbox: Sandbox };
 
+// #/<page>?run=<run id>&cop=<cop id>&tab=<tab>: every view can be linked to and reloaded.
+function parse() {
+  const [p, q] = (window.location.hash.replace(/^#\/?/, "") || "overview").split("?");
+  return { page: PAGES[p] ? p : "overview", params: Object.fromEntries(new URLSearchParams(q || "")) };
+}
 // One page failing to render must not take the navigation (or the other pages) down with it.
 class PageBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -48,108 +40,61 @@ class PageBoundary extends Component {
   }
 }
 
-export default function App() {
-  const [page, setPage] = useState("overview");
-  const [seen, setSeen] = useState({ overview: true });
-  const [openSession, setOpenSession] = useState(null);
-  const [rows, setRows] = useState([]);
-  const [status, setStatus] = useState("loading");
+function SourceNote({ sig }) {
+  const { estate, rec } = sig;
+  const lines = [];
+  if (rec.state === "ready") lines.push(`Run service: ${rec.runs.length} recorded session${rec.runs.length === 1 ? "" : "s"}`);
+  else if (rec.state === "unavailable") lines.push("Run service: not reachable");
+  else lines.push("Run service: loading…");
+  lines.push(estate.state === "unconfigured" ? "Estate telemetry: not configured in this deployment"
+    : estate.state === "failed" ? `Estate telemetry: unavailable (${estate.note})`
+    : `Estate telemetry: ${estate.note || "loading…"}`);
+  return lines.map((l) => <div key={l}>{l}</div>);
+}
 
+export default function App() {
+  const [route, setRoute] = useState(parse);
+  const sig = useSignal();
   useEffect(() => {
-    let dead = false;
-    // The observables pages read Supabase. A build without VITE_SUPABASE_URL/KEY (the GCP staging image) has no
-    // such source: say so instead of fetching "undefined/rest/v1/..." and parsing the HTML fallback as JSON.
-    if (!URL || !KEY) { setStatus("observables source not configured in this build"); return; }
-    (async () => {
-      const all = [];
-      try {
-        for (let from = 0; from < 90000; from += 1000) {
-          const res = await fetch(
-            `${URL}/rest/v1/observables?select=${COLUMNS}&order=occurred_at.asc`,
-            { headers: { apikey: KEY, Authorization: `Bearer ${KEY}`,
-                         Range: `${from}-${from + 999}` } });
-          if (!res.ok) throw new Error(res.status);
-          if (!(res.headers.get("content-type") || "").includes("json"))
-            throw new Error(`observables source answered ${res.headers.get("content-type") || "no content type"}, not JSON`);
-          const b = await res.json();
-          all.push(...b);
-          if (!dead) setStatus(`${all.length.toLocaleString()} records`);
-          if (b.length < 1000) break;
-        }
-        if (!dead) { setRows(all); setStatus("ready"); }
-      } catch (e) { if (!dead) setStatus("failed: " + e.message); }
-    })();
-    return () => { dead = true; };
+    const on = () => setRoute(parse());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
+  const go = (page, params) => { window.location.hash = href(page, params); };
+  const Page = PAGES[route.page];
 
   return (
     <div className="min-h-screen flex" style={{ background: C.ground, color: C.ink }}>
-      <aside className="w-56 shrink-0 flex flex-col"
-             style={{ background: C.panel, borderRight: `1px solid ${C.rule}` }}>
+      <aside className="w-60 shrink-0 flex flex-col" style={{ background: C.panel, borderRight: `1px solid ${C.rule}` }}>
         <div className="px-5 py-5" style={{ borderBottom: `1px solid ${C.rule}` }}>
           <div className="flex items-baseline gap-2">
             <span className="inline-block w-2 h-2 rounded-full" style={{ background: C.accent }} />
             <span className="text-base">Project Signal</span>
           </div>
-          <div className="text-xs mt-1" style={{ color: C.mute }}>
-            Coding agent observability
-          </div>
+          <div className="text-xs mt-1" style={{ color: C.mute }}>Coding-agent observability and governance</div>
         </div>
         <nav className="py-2">
           {NAV.map(([id, label, hint]) => {
-            const on = page === id;
+            const on = route.page === id;
             return (
-              <button key={id}
-                      onClick={() => { setPage(id); setSeen((s) => ({ ...s, [id]: true })); }}
-                      className="w-full text-left px-5 py-2.5 block"
-                      style={{ background: on ? C.soft : "transparent",
-                               borderLeft: `2px solid ${on ? C.accent : "transparent"}` }}>
+              <a key={id} href={href(id)} aria-current={on ? "page" : undefined}
+                 className="w-full text-left px-5 py-2.5 block"
+                 style={{ background: on ? C.soft : "transparent", borderLeft: `2px solid ${on ? C.accent : "transparent"}` }}>
                 <div className="text-sm" style={{ color: on ? C.ink : C.body }}>{label}</div>
                 <div className="text-xs mt-0.5" style={{ color: C.mute }}>{hint}</div>
-              </button>
+              </a>
             );
           })}
         </nav>
-        <div className="mt-auto px-5 py-4 text-xs"
+        <div className="mt-auto px-5 py-4 text-xs leading-5" data-testid="sources"
              style={{ borderTop: `1px solid ${C.rule}`, color: C.mute }}>
-          {status}
+          <SourceNote sig={sig} />
         </div>
       </aside>
 
       <main className="flex-1 min-w-0 p-6">
-        <PageBoundary key={page}>
-        {page === "copsnet" ? (
-          <CopsNetwork />
-        ) : page === "copsdec" ? (
-          <CopsDecisions />
-        ) : page === "sandbox" ? (
-          <LiveSandbox />
-        ) : status !== "ready" ? (
-          <p className="text-sm" style={{ color: C.body }}>{status}</p>
-        ) : (
-          <>
-            {seen.overview && (
-              <div style={{ display: page === "overview" ? "block" : "none" }}>
-                <Overview rows={rows} />
-              </div>
-            )}
-            {seen.sessions && (
-              <div style={{ display: page === "sessions" ? "block" : "none" }}>
-                <Sessions rows={rows} onOpen={setOpenSession} />
-              </div>
-            )}
-            {seen.insights && (
-              <div style={{ display: page === "insights" ? "block" : "none" }}>
-                <Insights rows={rows} />
-              </div>
-            )}
-            {seen.sessionobs && (
-              <div style={{ display: page === "sessionobs" ? "block" : "none" }}>
-                <SessionObservability rows={rows} onOpen={setOpenSession} />
-              </div>
-            )}
-          </>
-        )}
+        <PageBoundary key={route.page}>
+          <Page sig={sig} params={route.params} go={go} />
         </PageBoundary>
       </main>
     </div>

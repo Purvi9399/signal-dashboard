@@ -1,5 +1,5 @@
-"""Regression: the staging dashboard (built without Supabase settings, served by the cloud-mode API) must open Live
-sandbox. Before the fix, App fetched "undefined/rest/v1/observables", the API's SPA fallback answered with
+"""Regression: the staging app (built without Supabase settings, served by the cloud-mode API) must render every
+section and open the Sandbox. Before the fix, App fetched "undefined/rest/v1/observables", the API's SPA fallback answered with
 index.html and the sidebar showed "Unexpected token '<'"; and LiveSandbox read history.sessions.length from the cloud
 /api/enterprise answer ({history_version, stored}), threw, and unmounted the whole app.
 
@@ -38,13 +38,23 @@ def site(tmp_path_factory):
         p.wait()
 
 
-def test_live_sandbox_renders_without_the_legacy_data_source(site):
+def test_every_section_renders_without_the_estate_data_source(site):
     assert "failed" not in site, site
     assert site["page_errors"] == []
-    assert len(site["scenarios"]) == 5 and site["enterprise"] and site["run_enabled"]
-    assert site["live_sandbox_after_navigation"]
+    assert {k: v["heading"] for k, v in site["sections"].items()} == {
+        "Overview": "Overview", "Agents & Sessions": "Agents & Sessions", "Execution Explorer": "Execution Explorer",
+        "Governance": "Governance", "Investigations": "Investigations", "Sandbox": "Sandbox"}
 
 
-def test_unconfigured_legacy_source_is_reported_not_fetched(site):
+def test_sandbox_offers_the_five_tasks_and_can_run(site):
+    assert len(site["tasks"]) == 5 and site["run_enabled"] and site["sandbox_after_navigation"]
+    assert not any("scenario_" in t for t in site["tasks"])
+
+
+def test_unconfigured_estate_source_is_reported_not_fetched(site):
     assert site["legacy_requests"] == []
-    assert "not configured" in site["legacy_status"] and "Unexpected token" not in site["legacy_status"]
+    assert "not configured" in site["sources"] and "Unexpected token" not in site["sources"]
+
+
+def test_no_internal_development_terms_on_screen(site):
+    assert site["forbidden"] == []

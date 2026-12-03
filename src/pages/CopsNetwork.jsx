@@ -87,7 +87,7 @@ export default function CopsNetwork() {
             <div key={id}><button className="text-sm underline" style={{ color: C.accent }}
                                   onClick={() => setSel({ kind: "metric", id })}>{id}</button></div>))}
         </Field>
-        <div className="text-xs mt-1" style={{ color: C.mute }}>{c.source}</div>
+        <div className="text-xs mt-1" style={{ color: C.mute }}>Defined in {c.source}</div>
       </>);
   }
 
@@ -95,9 +95,9 @@ export default function CopsNetwork() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-lg" style={{ color: C.ink }}>Metrics ↔ COPs</h1>
+        <h2 className="text-base" style={{ color: C.ink }}>Metrics that feed each COP</h2>
         <p className="text-sm" style={{ color: C.body }}>
-          Every metric-to-COP connection configured in collector/cops/specs.py. Click a metric or a COP.
+          Every configured metric-to-COP connection. Select a metric or a COP to see how it is calculated and read.
           {sel && <button className="ml-3 underline" style={{ color: C.accent }} onClick={() => setSel(null)}>clear</button>}
         </p>
       </div>
