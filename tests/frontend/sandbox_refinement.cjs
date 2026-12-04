@@ -82,7 +82,8 @@ const GROUPS = ["task", "telemetry", "curation", "reference", "metrics", "cops",
                       text: (await panel.innerText()).replace(/\n/g, " | ") };
     await shot(`04_panel_${g}`);
   }
-  out.cop_links = await p.locator("[data-panel=verify] a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  // COP rows of the per-COP lifecycle table (the timeline above it also links each COP)
+  out.cop_links = await p.locator("[data-panel=verify] [data-testid=lifecycle-table] a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   await p.locator("[data-group=cops] > button").click(); await p.waitForTimeout(200);
   const firstCop = p.locator("[data-panel=cops] tbody tr a").first();
   out.cop_click = { label: await firstCop.innerText(), href: await firstCop.getAttribute("href") };

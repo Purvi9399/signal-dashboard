@@ -4,7 +4,7 @@ import { PageHead, Card, Table, Pill, Unavailable, More, Stat, Link } from "../c
 import { API, get, href, RUN_KIND, taskTitle, copName, copOrder, metricName, COPS, words } from "../lib/signal";
 import {
   GROUPS, STAGE_NAMES, STATE_LABEL, isActive, stageState, groupState, groupSeconds, groupCounts, stageSeconds,
-  runIdentity, copOutcome, tally, consistency, whenTz, latestOnly, verifiedOperator, runSummary,
+  runIdentity, copOutcome, executed, proposed, tally, consistency, whenTz, latestOnly, verifiedOperator, runSummary,
 } from "../lib/sandboxModel";
 import { lifecycleView, summaryRow } from "../lib/actionLifecycle";
 import { ActionLine, ActionCounts, ActionTimeline, StagePill, ActionName } from "../components/ActionLifecycle";
@@ -544,6 +544,8 @@ function CopPanel({ run, out }) {
   );
 }
 
+const EXEC = { NOT_EXECUTED_DRY_RUN: "Not executed (dry run)", NOT_EXECUTED_NO_ACTION: "No action to execute" };
+
 // Lifecycle views of every COP in the trace, plus the approval requests the run stopped at (no decision stored).
 const views = (trace) => {
   const rt = (trace && trace.runtime) || {};
@@ -562,15 +564,16 @@ function VerifyPanel({ run, out }) {
     </>);
   const per = (out.trace.runtime || {}).persisted || {};
   const vs = Object.values(views(out.trace)).sort((a, b) => copOrder(a.cop) - copOrder(b.cop));
-  const nAct = vs.filter((v) => v.final.action && v.final.action !== "NONE").length;
-  const nExec = vs.filter((v) => v.stage === "EXECUTED").length;
+  const os = outcomes(out.trace);
+  const nProp = os.filter(proposed).length, nExec = os.filter(executed).length;
   const nReal = vs.filter((v) => v.outcome.external_effect).length;
   const timeline = [{ run_id: run.run_id, mode: (out.trace.runtime || {}).mode, cops: vs }];
   return (
     <>
-      <p className="text-sm mb-1" data-testid="action-totals">{nAct} COP{nAct === 1 ? "" : "s"} with a final action other than NONE, {nExec} executed{nExec ? " (simulated or sandbox only)" : ""}, {nReal} with a confirmed external effect.
-        {nExec === 0 ? " This sandbox does not enforce: authorised actions are dry-run records." : ""}</p>
-      <Note>Finding → verification → action → outcome. A verifier pass does not mean an action was executed. NONE is an explicit outcome. Dry-run WATCH and ALERT were not delivered.</Note>
+      <p className="text-sm mb-1" data-testid="action-totals">{nProp} action{nProp === 1 ? "" : "s"} proposed, {nExec} executed{nExec ? " (simulated or sandbox only)" : ""}, {nReal} with a confirmed external effect.
+        {nExec === 0 ? " Every proposed action is recorded as not executed: this sandbox does not enforce." : ""}</p>
+      <Note>Finding → verification → action → outcome. A verifier pass does not mean an action was executed. NONE is an explicit outcome. Dry-run WATCH and ALERT were not delivered.
+        {" "}Triage "fail" means a verified reading needs attention; it is not a failed verification.</Note>
       <div className="mt-2"><ActionCounts rows={vs.map(summaryRow)} testid="run-action-counts" /></div>
       <div className="mt-3"><ActionTimeline runs={timeline} /></div>
       <div className="mt-3" data-testid="lifecycle-table">
@@ -580,7 +583,7 @@ function VerifyPanel({ run, out }) {
                       ["proposed", "Proposed", (v) => <ActionName a={v.proposed.action} typed={v.proposed.typed} />],
                       ["authority", "Authority", (v) => <span title={v.authority.text}>{words(v.authority.decision)}</span>],
                       ["final", "Final", (v) => <ActionName a={v.final.action} />],
-                      ["stage", "Lifecycle", (v) => <StagePill stage={v.stage} />],
+                      ["stage", "Lifecycle", (v) => <span><StagePill stage={v.stage} /><span className="block text-xs" style={{ color: C.mute }}>{EXEC[v.execution_status] || words(v.execution_status)}</span></span>],
                       ["outcome", "Outcome", (v) => <span className="text-xs">{v.outcome.text}{v.outcome.intervention_note ? ` ${v.outcome.intervention_note}` : ""}{v.handoff ? ` Handoff to ${copName(v.handoff.receiver)}: ${v.handoff.handoff_recorded ? "recorded" : "not delivered"}.` : ""}</span>]]}
                rows={vs} />
       </div>
