@@ -377,6 +377,11 @@ def run_cops(records, session_id, run_id, tenant, store_path, progress=None, art
                                                           "interpretation", "severity", "action",
                                                           "decision_status", "verified", "execution_status",
                                                           "inputs_hash", "decided_at", "llm_calls", "tool_calls")})
+        # run_detail reads the ids from the COP result, which does not carry them, so the stored detail had them
+        # empty; the persisted cop_decisions row is the record of which run and session the decision belongs to
+        for k in ("run_id", "session_id", "tenant_id", "decided_at"):
+            if rec["detail"].get(k) is None:
+                rec["detail"][k] = row.get(k)
         recs.append(rec)
     metrics = [{k: e.get(k) for k in ("metric_event_id", "metric_id", "value", "state", "thresholds", "features",
                                       "evidence_refs", "required_fields", "basis", "basis_present", "source",

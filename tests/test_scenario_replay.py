@@ -45,6 +45,20 @@ def test_full_chain_runs_all_18_cops_and_persists_them(runs):
     assert all(r["persisted_row"]["llm_calls"] == 0 for r in t["runtime"]["records"])
 
 
+def test_decision_records_carry_their_run_session_and_action_lifecycle(runs):
+    """The stored decision record names its run and session (they were empty before), and every COP's proposed
+    action carries the runtime's ActionLifecycle, which the dashboard renders."""
+    t = runs[0]["ground_truth_edit"]
+    for r in t["runtime"]["records"]:
+        d = r["detail"]
+        assert d["run_id"] == t["run_id"] == r["persisted_row"]["run_id"]
+        assert d["session_id"] == t["session_id"] == r["persisted_row"]["session_id"]
+        assert d["tenant_id"] == r["persisted_row"]["tenant_id"]
+        lc = d["proposed_action"]["lifecycle"]
+        assert lc["stage"] in ("NO_ACTION_PROPOSED", "PROPOSAL_WITHDRAWN", "AUTHORISED_DRY_RUN")
+        assert lc["external_effect"] is False and lc["mode"] == "dry_run"
+
+
 def test_every_observable_traces_to_raw_lines(runs):
     t = runs[0]["ground_truth_edit"]
     tools = [o for o in t["ingest"]["observable_rows"] if o["observable_type"] == "tool_request"]

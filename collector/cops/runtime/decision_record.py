@@ -35,6 +35,10 @@ def run_detail(state, decision_id=None, run_key=None):
         "finding": {k: f.get(k) for k in ("finding_id", "label", "status", "confidence", "verified", "rationale",
                                           "severity", "claims", "missing_evidence", "missing_dependencies",
                                           "upstream_used", "qualifications", "lineage", "baseline")},
+        # the candidate a verifier rejected, as it was proposed (label, action, reason); never the published finding
+        "rejected_candidate": {k: (f.get("rejected_candidate") or {}).get(k)
+                               for k in ("label", "status", "reason", "confidence", "proposed_action", "origin")}
+        if f.get("rejected_candidate") else None,
         "verification_support": f.get("verification_support"),
         "sufficiency": state.get("sufficiency") or res.get("sufficiency"),
         "upstream_view": state.get("upstream_view"),
@@ -45,8 +49,11 @@ def run_detail(state, decision_id=None, run_key=None):
                                                    "evidence_refs", "tools_exposed", "latency_ms", "cost_usd",
                                                    "cost_basis")} for i in state.get("llm_invocations") or []],
         "stop_reason": state.get("stop_reason"),
-        "verifier_results": [{k: r.get(k) for k in ("check_id", "result", "reason_code", "detail", "effect",
-                                                    "subject")} for r in state.get("verifier_results") or []],
+        "verifier_results": [{**{k: r.get(k) for k in ("check_id", "result", "reason_code", "detail", "effect",
+                                                       "subject")},
+                              # the individual claims a check rejected (SC-01 and others record them here)
+                              **({"failures": _trim(r["failures"])} if r.get("failures") else {})}
+                             for r in state.get("verifier_results") or []],
         "triage": state.get("triage"),
         "proposed_action": pa,
         "node_timings": state.get("node_timings"),

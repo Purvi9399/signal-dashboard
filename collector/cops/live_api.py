@@ -309,6 +309,25 @@ def model_mode(row, invocations):
             "providers": sorted({i.get("provider") for i in invocations if i.get("provider")})}
 
 
+def lifecycle_summary(pa):
+    """The stored ActionLifecycle (runtime/actions.py), reduced to what a summary row shows. Read, never derived:
+    None when the decision carries no lifecycle."""
+    pa = pa or {}
+    lc = pa.get("lifecycle")
+    if not lc:
+        return None
+    return {k: lc.get(k) for k in ("stage", "candidate_action", "verified_action", "final_action",
+                                   "final_typed_action", "execution_status", "mode", "authorised", "substitute",
+                                   "external_effect", "simulated")} | {
+        "requested_action": pa.get("requested_action"), "source": "proposed_action.lifecycle"}
+
+
+def _pending(t):
+    """Approval requests the run stopped at (graph.await_approval interrupt). Such a COP has no stored decision:
+    the request in the trace is the only record, so it is returned as that, marked persisted=False."""
+    return {p.get("cop"): p for p in (t.get("runtime") or {}).get("interrupted") or [] if p.get("cop")}
+
+
 def cops(rid):
     st = _store(rid)
     if st is None:
@@ -325,11 +344,26 @@ def cops(rid):
                     "decision_status": row["decision_status"], "severity": row["severity"],
                     "verified": row["verified"], "action": row["action"],
                     "execution_status": row["execution_status"],
+                    "lifecycle": lifecycle_summary(row.get("proposed_action")),
                     "verifier_summary": _verifier_summary(row.get("verifier_results")),
                     "vs01": rec.get("vs01"),
                     "model": model_mode(row, [i for i in inv if i["decision_id"] == row["decision_id"]]),
                     "hypothesis": hyp.get(row["cop"]),
                     "order": order.index(row["cop"]) if row["cop"] in order else None})
+    have = {o["cop"] for o in out}
+    for cop, p in _pending(t).items():
+        if cop in have:
+            continue
+        f = p.get("finding") or {}
+        out.append({"cop": cop, "decision_id": None, "label": f.get("label"), "decision_status": f.get("status"),
+                    "severity": None, "verified": f.get("verified"), "action": p.get("action"),
+                    "execution_status": "AWAITING_APPROVAL", "persisted": False,
+                    "lifecycle": {"stage": "AWAITING_APPROVAL", "requested_action": p.get("action"),
+                                  "final_action": p.get("action"), "final_typed_action": p.get("typed_action"),
+                                  "execution_status": "AWAITING_APPROVAL", "external_effect": False,
+                                  "source": "runtime.interrupted (approval request; no decision stored yet)"},
+                    "verifier_summary": {}, "vs01": None, "model": None, "hypothesis": hyp.get(cop),
+                    "order": order.index(cop) if cop in order else None})
     out.sort(key=lambda x: (x["order"] is None, x["order"]))
     return out
 
@@ -341,24 +375,51 @@ def _verifier_summary(vr):
     return s
 
 
+def handoff(t, cop, pa, triage):
+    """PASS_TO_COP / REQUEST_COP_SUPPORT: the receiving COP the referral names, the referral record, and whether
+    the receiver's decision in this run actually consumed anything from this COP (runtime.consumption)."""
+    rcpt_task = ((pa or {}).get("dry_run_receipt") or {}).get("task") or {}
+    ref = (triage or {}).get("referral") or {}
+    receiver = rcpt_task.get("receiver") or ref.get("receiver")
+    if not receiver and not ref:
+        return None
+    consumed = [c for c in (t.get("runtime") or {}).get("consumption") or []
+                if c.get("consumer") == receiver and c.get("producer") == cop]
+    decided = any(r.get("cop") == receiver for r in (t.get("runtime") or {}).get("records") or [])
+    return {"receiver": receiver, "referral_id": rcpt_task.get("referral_id") or ref.get("referral_id"),
+            "referral_status": rcpt_task.get("status") or ref.get("status"), "kind": ref.get("kind"),
+            "reason": ref.get("reason"), "returns": ref.get("returns"), "receipt_note": rcpt_task.get("created"),
+            "receiver_decided_in_run": decided, "receiver_consumed": consumed,
+            "handoff_recorded": bool(consumed)}
+
+
 def cop_detail(rid, cop):
     st = _store(rid)
     if st is None:
         return None
+    t = _trace(rid) or {}
     rows = st.decisions(run_id=rid, cop=cop)
     if not rows:
-        return None
+        p = _pending(t).get(cop)
+        if p is None:
+            return None
+        return {"decision": None, "persisted": False, "pending_approval": p,
+                "source": "runtime.interrupted: the run stopped at this approval request; no decision is stored"}
     row = rows[-1]
-    t = _trace(rid) or {}
     rec = next((r for r in t.get("runtime", {}).get("records", []) if r["cop"] == cop), {})
     did = row["decision_id"]
     tools = st.select("cop_tool_calls", "decision_id = ?", (did,))
     inv = st.select("cop_llm_invocations", "decision_id = ?", (did,))
+    pa = row.get("proposed_action") or {}
+    triage = (row.get("finding") or {}).get("triage") or (rec.get("detail") or {}).get("triage")
+    approvals = [a for a in (t.get("runtime") or {}).get("approvals") or []
+                 if (a.get("request") or {}).get("cop") == cop]
     return {"decision": row, "questions": rec.get("questions"), "vs01": rec.get("vs01"),
             "missing_evidence": rec.get("missing_evidence"), "missing_dependencies": rec.get("missing_dependencies"),
             "upstream_used": rec.get("upstream_used"), "memory_write": rec.get("memory_write"),
             "tool_calls": tools, "llm_invocations": inv, "model": model_mode(row, inv),
-            "provenance": provenance(rid, row, tools)}
+            "provenance": provenance(rid, row, tools),
+            "triage": triage, "approvals": approvals, "handoff": handoff(t, cop, pa, triage)}
 
 
 def provenance(rid, row, tools):
@@ -475,6 +536,50 @@ def scenarios():
     return out
 
 
+_ACTIONS_CACHE = {}
+
+
+def run_actions(rid):
+    """One row per COP of a completed run: finding, stored lifecycle stage, requested and final action. A completed
+    run's outputs are immutable, so the rows are cached per run."""
+    if rid in _ACTIONS_CACHE:
+        return _ACTIONS_CACHE[rid]
+    rows = cops(rid)
+    if rows is None:
+        return None
+    t = _trace(rid) or {}
+    camp = t.get("campaign") or {}
+    out = {"run_id": rid, "session_id": t.get("session_id"), "scenario_id": t.get("scenario_id"),
+           "variant": t.get("variant"), "run_kind": t.get("run_kind"),
+           "campaign_id": camp.get("campaign_id"), "campaign": camp.get("campaign"),
+           "episode": camp.get("episode"), "key": camp.get("key"), "action_mode": camp.get("action_mode"),
+           "mode": (t.get("runtime") or {}).get("mode"),
+           "cops": [{k: r.get(k) for k in ("cop", "order", "label", "decision_status", "verified", "action",
+                                          "execution_status", "lifecycle", "persisted")} for r in rows]}
+    _ACTIONS_CACHE[rid] = out
+    return out
+
+
+def actions(reg, limit=60):
+    """Campaign-level action view: the action rows of the most recent completed runs, oldest first, each tagged
+    with the campaign its trace names (stress-test runs) or none (single Sandbox runs)."""
+    out = []
+    for run in reg.list(limit):
+        if run["status"] != "COMPLETED":
+            continue
+        rid = run["run_id"]
+        if STORE is not None and not os.path.exists(os.path.join(run_dir(rid), "trace.json")):
+            try:
+                CL.download_prefix(STORE, f"runs/{rid}/out", run_dir(rid))
+            except Exception:  # noqa: BLE001
+                continue
+        r = run_actions(rid)
+        if r is not None:
+            out.append({**r, "created_at": run.get("created_at"), "scenario": run.get("scenario")})
+    out.sort(key=lambda r: (r.get("created_at") or "", r["run_id"]))
+    return out
+
+
 # ------------------------------------------------------------------ HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -556,6 +661,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, enterprise())
         if parts == ["api", "runs"]:
             return self._send(200, self.reg.list())
+        if parts == ["api", "actions"]:
+            return self._send(200, actions(self.reg, int((q.get("limit") or ["60"])[0] or 60)))
         if len(parts) < 3 or parts[:2] != ["api", "runs"] or not RUN_ID_RE.match(parts[2]):
             return self._send(404, {"error": "not found"})
         rid = parts[2]

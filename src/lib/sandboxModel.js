@@ -126,8 +126,9 @@ export function copOutcome(rec) {
   };
 }
 
-// An action counts as executed only when the backend says so; NOT_EXECUTED_* (dry run, no action) never does.
-export const executed = (o) => !!o.execution_status && !String(o.execution_status).startsWith("NOT_EXECUTED");
+// An action counts as executed only when the backend says so (EXECUTED_MOCK, EXECUTED_SANDBOX). NOT_EXECUTED_*,
+// AWAITING_APPROVAL, APPROVAL_REJECTED and EXECUTION_FAILED never do.
+export const executed = (o) => !!o.execution_status && String(o.execution_status).startsWith("EXECUTED_");
 export const proposed = (o) => !!o.action && o.action !== "NONE";
 
 export function tally(list, key) {

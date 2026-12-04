@@ -4,8 +4,10 @@ import { PageHead, Card, Table, Pill, Unavailable, More, Stat, Link } from "../c
 import { API, get, href, RUN_KIND, taskTitle, copName, copOrder, metricName, COPS, words } from "../lib/signal";
 import {
   GROUPS, STAGE_NAMES, STATE_LABEL, isActive, stageState, groupState, groupSeconds, groupCounts, stageSeconds,
-  runIdentity, copOutcome, executed, proposed, tally, consistency, whenTz, latestOnly, verifiedOperator, runSummary,
+  runIdentity, copOutcome, tally, consistency, whenTz, latestOnly, verifiedOperator, runSummary,
 } from "../lib/sandboxModel";
+import { lifecycleView, summaryRow } from "../lib/actionLifecycle";
+import { ActionLine, ActionCounts, ActionTimeline, StagePill, ActionName } from "../components/ActionLifecycle";
 
 // Sandbox: run one controlled coding task through the Signal pipeline and follow it stage by stage.
 // Every figure on this page is read from the run service (collector/cops/live_api.py): the run record, its
@@ -515,8 +517,6 @@ function MetricsPanel({ run, out }) {
 const outcomes = (trace) => ((trace && trace.runtime && trace.runtime.records) || []).map(copOutcome)
   .sort((a, b) => copOrder(a.cop) - copOrder(b.cop));
 const SUPPORT = { SUPPORTED: "Supported", PROVISIONALLY_SUPPORTED: "Provisionally supported", INSUFFICIENT_EVIDENCE: "Insufficient evidence" };
-const EXEC = { NOT_EXECUTED_DRY_RUN: "Not executed (dry run)", NOT_EXECUTED_NO_ACTION: "No action to execute" };
-const execText = (o) => EXEC[o.execution_status] || (o.execution_status ? words(o.execution_status) : "Not recorded");
 
 function CopPanel({ run, out }) {
   const d = sd(run, "cop_evaluation");
@@ -537,12 +537,21 @@ function CopPanel({ run, out }) {
                     ["substantive", "Finding", (o) => (o.substantive ? "yes" : "no")],
                     ["support", "Verification support", (o) => SUPPORT[o.support] || UNKNOWN("Not recorded")],
                     ["missing", "Missing evidence", (o) => (o.missing_evidence.length ? `${o.missing_evidence.length} item${o.missing_evidence.length === 1 ? "" : "s"}` : "none")],
-                    ["exec", "Action status", (o) => (proposed(o) ? `${words(o.action)}: ${execText(o)}` : "No action proposed")]]}
+                    ["exec", "Final action · lifecycle", (o) => <ActionLine row={views(out.trace)[o.cop] || {}} />]]}
              rows={os} />
-      <Note>Each COP opens in Investigations with this run selected.</Note>
+      <Note>Each COP opens in Investigations with this run selected. A finding such as SUFFICIENT describes evidence; the action is shown separately.</Note>
     </>
   );
 }
+
+// Lifecycle views of every COP in the trace, plus the approval requests the run stopped at (no decision stored).
+const views = (trace) => {
+  const rt = (trace && trace.runtime) || {};
+  const m = {};
+  (rt.records || []).forEach((r) => { m[r.cop] = lifecycleView(r, { trace }); });
+  (rt.interrupted || []).forEach((p) => { if (p.cop && !m[p.cop]) m[p.cop] = lifecycleView({ pending_approval: p }); });
+  return m;
+};
 
 function VerifyPanel({ run, out }) {
   const p = sd(run, "persist_trace");
@@ -551,25 +560,30 @@ function VerifyPanel({ run, out }) {
       <p className="text-sm">{p.cop_records != null ? `${p.cop_records} decisions stored.` : "Persistence has not reported yet."}</p>
       <NotStored out={out} what="trace" />
     </>);
-  const os = outcomes(out.trace);
   const per = (out.trace.runtime || {}).persisted || {};
-  const nProp = os.filter(proposed).length, nExec = os.filter(executed).length;
+  const vs = Object.values(views(out.trace)).sort((a, b) => copOrder(a.cop) - copOrder(b.cop));
+  const nAct = vs.filter((v) => v.final.action && v.final.action !== "NONE").length;
+  const nExec = vs.filter((v) => v.stage === "EXECUTED").length;
+  const nReal = vs.filter((v) => v.outcome.external_effect).length;
+  const timeline = [{ run_id: run.run_id, mode: (out.trace.runtime || {}).mode, cops: vs }];
   return (
     <>
-      <p className="text-sm mb-1">{nProp} action{nProp === 1 ? "" : "s"} proposed, {nExec} executed.
-        {nExec === 0 ? " Every proposed action is recorded as not executed: this sandbox does not enforce." : ""}</p>
-      <Note>A verifier pass does not mean an action was executed. Triage "fail" means a verified reading needs attention; it is not a failed verification.</Note>
-      <Table cols={[["cop", "COP", (o) => <a href={href("investigations", { run: run.run_id, cop: o.cop })} className="underline" style={{ color: C.ink }}>{copName(o.cop)}</a>],
-                    ["cand", "Candidate finding", (o) => (o.candidate ? words(o.candidate_verification) || "yes" : "none")],
-                    ["checks", "Verifier checks", (o) => Object.entries(o.checks).map(([k, v]) => `${v} ${words(k)}`).join(", ") || "—"],
-                    ["support", "Support", (o) => SUPPORT[o.support] || "Not recorded"],
-                    ["published", "Published", (o) => (o.published ? "yes" : "no")],
-                    ["triage", "Triage", (o) => <span title={o.triage_reason || ""}>{o.triage ? words(o.triage) : "Not recorded"}</span>],
-                    ["action", "Proposed action", (o) => (proposed(o) ? words(o.action) : "none")],
-                    ["auth", "Authority", (o) => (!proposed(o) ? "—" : `${o.authority_tier ? words(o.authority_tier) : "tier not recorded"}${o.authorised ? ", authorised" : o.authorised === false ? ", not authorised" : ""}${o.requires_approval ? ", needs approval" : ""}`)],
-                    ["exec", "Execution", (o) => execText(o)],
-                    ["outcome", "Recorded outcome", (o) => (o.execution_outcome ? String(o.execution_outcome) : "none")]]}
-             rows={os} />
+      <p className="text-sm mb-1" data-testid="action-totals">{nAct} COP{nAct === 1 ? "" : "s"} with a final action other than NONE, {nExec} executed{nExec ? " (simulated or sandbox only)" : ""}, {nReal} with a confirmed external effect.
+        {nExec === 0 ? " This sandbox does not enforce: authorised actions are dry-run records." : ""}</p>
+      <Note>Finding → verification → action → outcome. A verifier pass does not mean an action was executed. NONE is an explicit outcome. Dry-run WATCH and ALERT were not delivered.</Note>
+      <div className="mt-2"><ActionCounts rows={vs.map(summaryRow)} testid="run-action-counts" /></div>
+      <div className="mt-3"><ActionTimeline runs={timeline} /></div>
+      <div className="mt-3" data-testid="lifecycle-table">
+        <Table cols={[["cop", "COP", (v) => <a href={href("investigations", { run: run.run_id, cop: v.cop })} className="underline" style={{ color: C.ink }}>{copName(v.cop)}</a>],
+                      ["finding", "Finding", (v) => <span>{v.finding.label || "—"}<span className="block text-xs" style={{ color: C.mute }}>{SUPPORT[v.finding.support] || words(v.finding.status)}</span></span>],
+                      ["ver", "Verification", (v) => <span title={Object.entries(v.verification.tally).map(([k, n]) => `${n} ${k}`).join(", ")}>{v.verification.result ? <Pill v={v.verification.result} /> : "—"}</span>],
+                      ["proposed", "Proposed", (v) => <ActionName a={v.proposed.action} typed={v.proposed.typed} />],
+                      ["authority", "Authority", (v) => <span title={v.authority.text}>{words(v.authority.decision)}</span>],
+                      ["final", "Final", (v) => <ActionName a={v.final.action} />],
+                      ["stage", "Lifecycle", (v) => <StagePill stage={v.stage} />],
+                      ["outcome", "Outcome", (v) => <span className="text-xs">{v.outcome.text}{v.outcome.intervention_note ? ` ${v.outcome.intervention_note}` : ""}{v.handoff ? ` Handoff to ${copName(v.handoff.receiver)}: ${v.handoff.handoff_recorded ? "recorded" : "not delivered"}.` : ""}</span>]]}
+               rows={vs} />
+      </div>
       <Note>Stored: {per.cop_decisions ?? "?"} decisions, {per.cop_tool_calls ?? "?"} tool calls, {per.cop_memory_records ?? "?"} memory records, {per.cop_memory_access_log ?? "?"} memory reads.
         {" "}{p.stored === true ? "Written to durable storage." : p.stored === false ? "Durable storage was not confirmed." : "This deployment does not report a durable-storage confirmation."}</Note>
     </>
@@ -594,7 +608,8 @@ function RunSummary({ run, out }) {
         <Stat label="COPs evaluated" value={s.cops} />
         <Stat label="Findings" value={tr ? sup.SUPPORTED || 0 : null}
               sub={tr ? `supported · ${sup.PROVISIONALLY_SUPPORTED || 0} provisional · ${sup.INSUFFICIENT_EVIDENCE || 0} insufficient evidence · ${rejected} with a failed verifier check` : null} />
-        <Stat label="Actions" value={tr ? `${s.proposed} proposed` : null} sub={tr ? `${s.executed} executed` : null} />
+        <Stat label="Actions" value={tr ? `${s.proposed} proposed` : null}
+              sub={tr ? `${s.executed} executed${s.executed ? " (simulated or sandbox only)" : ""} · see Verification, actions & persistence` : null} />
         <Stat label="Storage" value={s.persisted ? `${s.persisted.cop_decisions} stored` : null}
               sub={s.stored === true ? "durable storage confirmed" : s.persisted ? "durable storage not reported" : null} />
       </div>
